@@ -46,19 +46,23 @@ enum NotificationFeedResult<Item> {
 /// pages are merged by notification identity instead of overlap position so
 /// aggregated notifications can move without dropping rows below them.
 struct NotificationFeedState<Item> {
+    struct PendingGap: Equatable {
+        let cursor: String
+        var insertionIndex: Int
+    }
+
     private let itemID: (Item) -> String
 
     private(set) var items: [Item] = []
     private(set) var startCursor: String?
     private(set) var endCursor: String?
     private(set) var hasNextPage = false
-    private(set) var pendingGapCursor: String?
-    private(set) var pendingGapInsertionIndex: Int?
     private(set) var errorMessage: String?
     private(set) var isLatestLoading = false
     private(set) var isGapLoading = false
     private(set) var isOlderLoading = false
 
+    private var pendingGaps: [PendingGap] = []
     private var epoch = 0
     private var latestRequestID = 0
     private var gapRequestID = 0
@@ -74,8 +78,16 @@ struct NotificationFeedState<Item> {
         isLatestLoading || isGapLoading || isOlderLoading
     }
 
+    var pendingGapCursor: String? {
+        pendingGaps.first?.cursor
+    }
+
+    var pendingGapInsertionIndex: Int? {
+        pendingGaps.first?.insertionIndex
+    }
+
     var hasPendingGap: Bool {
-        pendingGapCursor != nil && pendingGapInsertionIndex != nil
+        !pendingGaps.isEmpty
     }
 
     mutating func reset() {
@@ -147,8 +159,7 @@ extension NotificationFeedState {
 
     mutating func beginGapRequest() -> NotificationFeedRequest? {
         guard !isGapLoading,
-              let cursor = pendingGapCursor,
-              pendingGapInsertionIndex != nil
+              let firstGap = pendingGaps.first
         else {
             return nil
         }
@@ -157,7 +168,7 @@ extension NotificationFeedState {
         isGapLoading = true
         return NotificationFeedRequest(
             kind: .gap,
-            cursor: cursor,
+            cursor: firstGap.cursor,
             direction: .after,
             epoch: epoch,
             requestID: gapRequestID,
@@ -270,12 +281,14 @@ private extension NotificationFeedState {
     }
 
     private mutating func applyLatestPage(_ page: NotificationFeedPage<Item>) {
-        // Invalidate older work before an authoritative first-page commit so
-        // late completion cannot rewrite rows, cursors, errors, or loading.
+        // Invalidate older work and any in-flight gap completions before an
+        // authoritative first-page commit so late completion cannot rewrite
+        // rows, cursors, errors, or loading.
         invalidateOlder()
+        invalidateInFlightGap()
+
         let incoming = deduplicated(page.items)
         let previousItems = items
-        let previousIDs = Set(previousItems.map(itemID))
         let incomingIDs = Set(incoming.map(itemID))
 
         // A full first page with no following page is authoritative. Retaining
@@ -285,53 +298,79 @@ private extension NotificationFeedState {
             startCursor = page.startCursor
             endCursor = page.endCursor
             hasNextPage = false
-            invalidateGap()
+            pendingGaps.removeAll()
             return
         }
 
         if previousItems.isEmpty {
             items = incoming
+            startCursor = page.startCursor
             endCursor = page.endCursor
             hasNextPage = page.hasNextPage
-        } else {
-            // Incoming order is server order. Removing all incoming identities
-            // first replaces stale aggregate payloads and moves them to the
-            // correct order before retaining older known rows.
-            items = incoming + previousItems.filter { !incomingIDs.contains(itemID($0)) }
-            hasNextPage = hasNextPage || page.hasNextPage
+            pendingGaps.removeAll()
+            return
         }
+
+        // Incoming order is server order. Removing all incoming identities
+        // first replaces stale aggregate payloads and moves them to the
+        // correct order before retaining older known rows.
+        items = incoming + previousItems.filter { !incomingIDs.contains(itemID($0)) }
+        hasNextPage = hasNextPage || page.hasNextPage
         startCursor = page.startCursor
 
         // A first-page overlap is not enough to prove continuity: an aggregate
         // may have moved to the top while unseen rows still follow the page.
-        // Only an existing final item closes the gap.
-        let connectsToKnownRows = incoming.last.map { previousIDs.contains(itemID($0)) } ?? true
-        invalidateGap()
-        let shouldOpenGap = !previousItems.isEmpty && !connectsToKnownRows && !incoming.isEmpty
-        if shouldOpenGap, let cursor = page.endCursor {
-            pendingGapCursor = cursor
-            pendingGapInsertionIndex = incoming.count
+        // Only an existing final item closes gaps above it; unfilled gaps below
+        // the matched row remain pending with updated insertion indices.
+        let matchedPreviousIndex = incoming.last.flatMap { last in
+            previousItems.firstIndex(where: { itemID($0) == itemID(last) })
         }
+
+        var updatedGaps: [PendingGap] = []
+        updatedGaps.reserveCapacity(pendingGaps.count + 1)
+
+        if matchedPreviousIndex == nil,
+           !incoming.isEmpty,
+           let endCursor = page.endCursor
+        {
+            updatedGaps.append(PendingGap(cursor: endCursor, insertionIndex: incoming.count))
+        }
+
+        for gap in pendingGaps {
+            if let matchedPreviousIndex, matchedPreviousIndex >= gap.insertionIndex {
+                continue
+            }
+            let boundedGapIndex = min(max(0, gap.insertionIndex), previousItems.count)
+            let survivingBeforeGap = previousItems.prefix(boundedGapIndex).reduce(into: 0) { count, item in
+                if !incomingIDs.contains(itemID(item)) {
+                    count += 1
+                }
+            }
+            updatedGaps.append(
+                PendingGap(cursor: gap.cursor, insertionIndex: incoming.count + survivingBeforeGap)
+            )
+        }
+
+        pendingGaps = updatedGaps
     }
 
     private mutating func applyGapPage(
         _ page: NotificationFeedPage<Item>,
         requestedCursor: String?
     ) {
-        guard let insertionIndex = pendingGapInsertionIndex else {
+        guard let activeGap = pendingGaps.first else {
             return
         }
 
         let incoming = deduplicated(page.items)
         guard !incoming.isEmpty else {
-            clearGap()
+            pendingGaps.removeFirst()
             return
         }
 
         let incomingIDs = Set(incoming.map(itemID))
         let existingItems = items
-        let existingIDs = Set(existingItems.map(itemID))
-        let boundedIndex = min(insertionIndex, existingItems.count)
+        let boundedIndex = min(max(0, activeGap.insertionIndex), existingItems.count)
         let removedBeforeInsertion = existingItems.prefix(boundedIndex).reduce(into: 0) { count, item in
             if incomingIDs.contains(itemID(item)) {
                 count += 1
@@ -340,18 +379,51 @@ private extension NotificationFeedState {
         let adjustedInsertionIndex = max(0, boundedIndex - removedBeforeInsertion)
 
         var merged = existingItems.filter { !incomingIDs.contains(itemID($0)) }
-        merged.insert(contentsOf: incoming, at: min(adjustedInsertionIndex, merged.count))
+        let insertionPoint = min(adjustedInsertionIndex, merged.count)
+        merged.insert(contentsOf: incoming, at: insertionPoint)
         items = merged
 
-        let connectsToKnownRows = incoming.last.map { existingIDs.contains(itemID($0)) } ?? true
+        // FUN-4: the gap is bridged only when the page tail reaches a row at or
+        // below the active gap. A tail matching a row above the gap (for example
+        // an aggregate that the server moved down) does not close the gap.
+        let matchedExistingIndex = incoming.last.flatMap { last -> Int? in
+            guard let index = existingItems.firstIndex(where: { itemID($0) == itemID(last) }),
+                  index >= boundedIndex else {
+                return nil
+            }
+            return index
+        }
+        let connectsToKnownRows = matchedExistingIndex != nil
         let nextCursor = page.endCursor
         let shouldContinueGap = page.hasNextPage && !connectsToKnownRows && nextCursor != requestedCursor
+
+        var updatedGaps: [PendingGap] = []
+        updatedGaps.reserveCapacity(pendingGaps.count)
+
         if shouldContinueGap, let nextCursor {
-            pendingGapCursor = nextCursor
-            pendingGapInsertionIndex = adjustedInsertionIndex + incoming.count
-        } else {
-            clearGap()
+            updatedGaps.append(
+                PendingGap(cursor: nextCursor, insertionIndex: insertionPoint + incoming.count)
+            )
         }
+
+        for subsequentGap in pendingGaps.dropFirst() {
+            if let matchedExistingIndex, matchedExistingIndex >= subsequentGap.insertionIndex {
+                continue
+            }
+            let boundedGapIndex = min(max(0, subsequentGap.insertionIndex), existingItems.count)
+            let removedBeforeGap = existingItems.prefix(boundedGapIndex).reduce(into: 0) { count, item in
+                if incomingIDs.contains(itemID(item)) {
+                    count += 1
+                }
+            }
+            let shiftedIndex = min(
+                merged.count,
+                max(0, boundedGapIndex - removedBeforeGap) + incoming.count
+            )
+            updatedGaps.append(PendingGap(cursor: subsequentGap.cursor, insertionIndex: shiftedIndex))
+        }
+
+        pendingGaps = updatedGaps
     }
 
     private mutating func appendPage(_ page: NotificationFeedPage<Item>) {
@@ -382,10 +454,9 @@ private extension NotificationFeedState {
         return candidates.filter { seen.insert(itemID($0)).inserted }
     }
 
-    private mutating func invalidateGap() {
+    private mutating func invalidateInFlightGap() {
         gapEpoch &+= 1
         isGapLoading = false
-        clearGap()
     }
 
     private mutating func invalidateOlder() {
@@ -394,7 +465,6 @@ private extension NotificationFeedState {
     }
 
     private mutating func clearGap() {
-        pendingGapCursor = nil
-        pendingGapInsertionIndex = nil
+        pendingGaps.removeAll()
     }
 }

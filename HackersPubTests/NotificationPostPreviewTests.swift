@@ -105,19 +105,55 @@ struct NotificationPostPreviewTests {
         #expect(!(preview is any ReactionCapablePostProtocol))
     }
 
-    @Test("[POST-20][TL-10] avatar accessibility labels remove actor HTML and fall back to handles")
+    @Test("[POST-20][TL-10] avatar accessibility labels preserve emoji alt text and fall back to handles")
     func avatarAccessibilityLabelsUsePlainNamesOrHandles() {
         let actorNameWithCustomEmoji = #"<img alt=":wave:" src="https://e.t/w"><strong>Ada</strong>"#
 
         #expect(
-            notificationActorAccessibilityLabel(name: actorNameWithCustomEmoji, handle: "@ada@example.com") == "Ada"
+            notificationActorAccessibilityLabel(name: actorNameWithCustomEmoji, handle: "@ada@example.com")
+                == ":wave: Ada"
         )
         #expect(
             notificationActorAccessibilityLabel(
                 name: #"<img class="emoji" alt=":wave:" src="https://example.com/wave.png">"#,
                 handle: "@ada@example.com"
+            ) == ":wave:"
+        )
+        #expect(
+            notificationActorAccessibilityLabel(
+                name: #"<img class="emoji" src="https://example.com/wave.png">"#,
+                handle: "@ada@example.com"
             ) == "@ada@example.com"
         )
+        #expect(
+            notificationActorAccessibilityLabel(
+                name: #"<img alt="   " src="https://example.com/wave.png">"#,
+                handle: "@ada@example.com"
+            ) == "@ada@example.com"
+        )
+    }
+
+    @Test("FUN-18: previewPlainText preserves img alt text, strips unsafe blocks, and decodes &amp; last")
+    func previewPlainTextPreservesImageAltTextAndDecodesAmpersandLast() {
+        #expect(previewPlainText("&amp;lt;script&amp;gt;") == "&lt;script&gt;")
+        #expect(
+            previewPlainText(#"&lt;b&gt; &quot;hi&quot; &#39;a&#x27; &amp;&nbsp;done"#)
+                == #"<b> "hi" 'a' & done"#
+        )
+        #expect(
+            previewPlainText(#"<img alt=":wave:" src="https://example.com/wave.png">Hello"#)
+                == ":wave: Hello"
+        )
+        #expect(
+            previewPlainText(#"<img alt=':cat &amp;lt; dog:' src='https://example.com/cat.png'>"#)
+                == ":cat &lt; dog:"
+        )
+        #expect(
+            previewPlainText("<script>alert(1)</script><style>.x{}</style><p>Safe</p><p>Text</p>")
+                == "Safe Text"
+        )
+        #expect(previewPlainText("1 < 2") == "1 < 2")
+        #expect(previewPlainText("<script>alert(1)</script>") == nil)
     }
 
     private func requirePreviewOnlyAdapter<Source: NotificationPostPreviewSource>(_ sourceType: Source.Type) {

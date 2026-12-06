@@ -55,22 +55,22 @@ struct NotificationRowView: View {
     @ViewBuilder
     private var notificationContent: some View {
         let actors = notification.actors.edges.map(\.node)
-        let actorNamesHTML = actors.map { actor in
-            actor.name ?? actor.handle
+        let actorDisplayNames = actors.map { actor in
+            NotificationActorDisplayName(nameHTML: actor.name, handle: actor.handle)
         }
 
         if notification.asFollowNotification != nil {
             notificationSummary(
                 icon: "person.badge.plus",
                 color: .blue,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .followed
             )
         } else if let mentionNotification = notification.asMentionNotification {
             notificationWithPost(
                 icon: "at",
                 color: .purple,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .mentioned,
                 preview: mentionNotification.post.map(NotificationPostPreview.init)
             )
@@ -78,7 +78,7 @@ struct NotificationRowView: View {
             notificationWithPost(
                 icon: "arrowshape.turn.up.left",
                 color: .green,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .replied,
                 preview: replyNotification.post.map(NotificationPostPreview.init)
             )
@@ -86,17 +86,17 @@ struct NotificationRowView: View {
             notificationWithPost(
                 icon: "quote.bubble",
                 color: .orange,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .quoted,
                 preview: quoteNotification.post.map(NotificationPostPreview.init)
             )
         } else if let reactNotification = notification.asReactNotification {
-            reactionNotification(actorNamesHTML: actorNamesHTML, notification: reactNotification)
+            reactionNotification(actors: actorDisplayNames, notification: reactNotification)
         } else if let shareNotification = notification.asShareNotification {
             notificationWithPost(
                 icon: "arrow.2.squarepath",
                 color: .blue,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .shared,
                 preview: shareNotification.post.map(NotificationPostPreview.init)
             )
@@ -104,7 +104,7 @@ struct NotificationRowView: View {
             notificationWithPost(
                 icon: "chart.bar",
                 color: .indigo,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .pollEnded,
                 preview: pollEndedNotification.post.map(NotificationPostPreview.init)
             )
@@ -112,7 +112,7 @@ struct NotificationRowView: View {
             notificationWithPost(
                 icon: "arrow.2.squarepath",
                 color: .blue,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .sharedPostUpdated,
                 preview: sharedPostUpdatedNotification.post.map(NotificationPostPreview.init)
             )
@@ -120,7 +120,7 @@ struct NotificationRowView: View {
             notificationWithPost(
                 icon: "quote.bubble",
                 color: .orange,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .quotedPostUpdated,
                 preview: quotedPostUpdatedNotification.post.map(NotificationPostPreview.init)
             )
@@ -128,14 +128,14 @@ struct NotificationRowView: View {
             notificationSummary(
                 icon: "building.2",
                 color: .blue,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .organizationInvitation
             )
         } else if notification.asOrganizationConversionRequestNotification != nil {
             notificationSummary(
                 icon: "arrow.triangle.2.circlepath",
                 color: .purple,
-                actorNamesHTML: actorNamesHTML,
+                actors: actorDisplayNames,
                 kind: .organizationConversionRequest
             )
         } else {
@@ -148,7 +148,7 @@ struct NotificationRowView: View {
     private func notificationSummary(
         icon: String,
         color: Color,
-        actorNamesHTML: [String],
+        actors: [NotificationActorDisplayName],
         kind: NotificationMessageKind
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -156,7 +156,7 @@ struct NotificationRowView: View {
                 Image(systemName: icon)
                     .foregroundStyle(color)
                     .frame(width: 20, height: 20)
-                notificationText(actorNamesHTML, kind: kind)
+                notificationText(actors, kind: kind)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -165,7 +165,7 @@ struct NotificationRowView: View {
     private func notificationWithPost(
         icon: String,
         color: Color,
-        actorNamesHTML: [String],
+        actors: [NotificationActorDisplayName],
         kind: NotificationMessageKind,
         preview: NotificationPostPreview?
     ) -> some View {
@@ -174,7 +174,7 @@ struct NotificationRowView: View {
                 Image(systemName: icon)
                     .foregroundStyle(color)
                     .frame(width: 20, height: 20)
-                notificationText(actorNamesHTML, kind: kind)
+                notificationText(actors, kind: kind)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let preview {
@@ -186,7 +186,7 @@ struct NotificationRowView: View {
     }
 
     private func reactionNotification(
-        actorNamesHTML: [String],
+        actors: [NotificationActorDisplayName],
         notification: HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsReactNotification
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -211,7 +211,7 @@ struct NotificationRowView: View {
                 }
                 .frame(width: 20, height: 20)
 
-                notificationText(actorNamesHTML, kind: .reacted)
+                notificationText(actors, kind: .reacted)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let preview = notification.post.map(NotificationPostPreview.init) {
@@ -239,8 +239,15 @@ struct NotificationRowView: View {
             .padding(.leading, 32)
     }
 
-    private func notificationText(_ actorNamesHTML: [String], kind: NotificationMessageKind) -> some View {
-        let message = NotificationMessageFormatter.format(actorNames: actorNamesHTML, kind: kind)
+    private func notificationText(
+        _ actors: [NotificationActorDisplayName],
+        kind: NotificationMessageKind
+    ) -> some View {
+        let message = NotificationMessageFormatter.format(
+            actors: actors,
+            kind: kind,
+            hasMoreActors: notification.actors.pageInfo.hasNextPage
+        )
         return HTMLTextView(html: message.html, font: .subheadline)
             .accessibilityLabel(message.accessibilityText)
     }
