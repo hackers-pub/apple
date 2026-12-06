@@ -100,16 +100,71 @@ struct PushNotificationTapRoutingTests {
         #expect(!navigation.ownsPostRoute(generation))
     }
 
-    @Test func foregroundPresentationDependsOnNotificationsVisibility() {
+    @Test func matchingForegroundPushUsesNotificationsVisibilityAndRefreshes() {
         let coordinator = makeCoordinator()
+        let payload = PushNotificationPayload(userInfo: ["v": 1, "accountNodeId": sessionA.accountID])
         var foregroundCount = 0
         var visible = false
+        coordinator.currentAccountNodeID = { sessionA.accountID }
         coordinator.onForegroundNotification = { foregroundCount += 1 }
         coordinator.isNotificationsVisible = { visible }
 
-        #expect(coordinator.foregroundPresentationOptions() == [.banner, .list, .sound])
+        #expect(coordinator.foregroundPresentationOptions(for: payload) == [.banner, .list, .sound])
+        #expect(foregroundCount == 1)
         visible = true
-        #expect(coordinator.foregroundPresentationOptions() == [.list])
+        #expect(coordinator.foregroundPresentationOptions(for: payload) == [.list])
         #expect(foregroundCount == 2)
+    }
+
+    @Test func foregroundPushForThePreviousAccountIsSuppressed() {
+        let coordinator = makeCoordinator()
+        coordinator.currentAccountNodeID = { sessionB.accountID }
+        expectForegroundSuppression(replyPayload(account: sessionA.accountID), by: coordinator)
+    }
+
+    @Test func foregroundPushIsSuppressedWhenSignedOut() {
+        expectForegroundSuppression(replyPayload(account: sessionA.accountID), by: makeCoordinator())
+    }
+
+    @Test func foregroundPushIsSuppressedWhenTheSignedInViewerIsUnknown() {
+        let authManager = AuthManager(authenticatedSessionToken: sessionA.sessionToken) { _ in
+            throw CancellationError()
+        }
+        #expect(authManager.isAuthenticated)
+        #expect(authManager.currentAccount == nil)
+
+        let coordinator = makeCoordinator()
+        coordinator.currentAccountNodeID = { authManager.currentAccount?.id }
+        expectForegroundSuppression(replyPayload(account: sessionA.accountID), by: coordinator)
+    }
+
+    @Test func foregroundPushWithoutATargetAccountIsSuppressed() {
+        let coordinator = makeCoordinator()
+        coordinator.currentAccountNodeID = { sessionA.accountID }
+        expectForegroundSuppression(PushNotificationPayload(userInfo: ["v": 1]), by: coordinator)
+    }
+
+    @Test(arguments: [nil as Int?, 2])
+    func matchingForegroundPushWithMissingOrNewerVersionPresentsAndRefreshes(_ version: Int?) {
+        let coordinator = makeCoordinator()
+        var foregroundCount = 0
+        coordinator.currentAccountNodeID = { sessionA.accountID }
+        coordinator.onForegroundNotification = { foregroundCount += 1 }
+        var userInfo: [AnyHashable: Any] = ["accountNodeId": sessionA.accountID]
+        userInfo["v"] = version
+        let payload = PushNotificationPayload(userInfo: userInfo)
+        #expect(coordinator.foregroundPresentationOptions(for: payload) == [.banner, .list, .sound])
+        #expect(foregroundCount == 1)
+    }
+
+    private func expectForegroundSuppression(
+        _ payload: PushNotificationPayload,
+        by coordinator: PushNotificationCoordinator,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        var foregroundCount = 0
+        coordinator.onForegroundNotification = { foregroundCount += 1 }
+        #expect(coordinator.foregroundPresentationOptions(for: payload).isEmpty, sourceLocation: sourceLocation)
+        #expect(foregroundCount == 0, sourceLocation: sourceLocation)
     }
 }
