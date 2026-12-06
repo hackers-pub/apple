@@ -32,7 +32,7 @@ public extension HackersPub {
         GetPasskeyRegistrationOptionsMutation.Data.self
       ] }
 
-      /// Generate WebAuthn registration options for adding a new passkey. Pass a fresh `sessionId` UUID, then send the authenticator's response to `verifyPasskeyRegistration`. Requires authentication.
+      /// Generate WebAuthn registration options requiring user verification and a discoverable credential for sign-in without a username. Options are bound to the authenticated session for five minutes. Send the authenticator's response to `verifyPasskeyRegistration`. Requires authentication.
       public var getPasskeyRegistrationOptions: HackersPub.JSON { __data["getPasskeyRegistrationOptions"] }
     }
   }

@@ -48,7 +48,7 @@ public extension HackersPub {
         LoginByUsernameMutation.Data.self
       ] }
 
-      /// Initiate passwordless sign-in by username. Sends a magic link to all email addresses on the account. The link embeds `{token}` and `{code}` as URI Template variables in `verifyUrl`. Complete the flow by calling `completeLoginChallenge` with those values.
+      /// Initiate passwordless sign-in by username. Sends a magic link to all verified email addresses when email sign-in is enabled; otherwise sends a passkey-only notice with an indistinguishable, unusable challenge. The link embeds `{token}` and `{code}` as URI Template variables in `verifyUrl`. Complete the flow by calling `completeLoginChallenge` with those values. An existing account without verified email addresses returns `EmailLoginUnavailableError`.
       public var loginByUsername: LoginByUsername { __data["loginByUsername"] }
 
       /// LoginByUsername

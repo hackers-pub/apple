@@ -8,6 +8,7 @@ public extension HackersPub.Unions {
     name: "PublishArticleDraftResult",
     possibleTypes: [
       HackersPub.Objects.ActorSuspendedError.self,
+      HackersPub.Objects.ArticleDraftConflictError.self,
       HackersPub.Objects.InvalidInputError.self,
       HackersPub.Objects.NotAuthenticatedError.self,
       HackersPub.Objects.OrganizationPermissionError.self,

@@ -64,7 +64,7 @@ public extension HackersPub {
         ] }
 
         public var id: HackersPub.ID { __data["id"] }
-        /// Unpublished article drafts belonging to this account, most recently updated first. Only visible to the account holder.
+        /// Unpublished article drafts owned by this workspace account, most recently updated first. This is the account's own personal drafts or, for an organization, the drafts shared with its accepted members. Visible only to the account holder and accepted organization members.
         public var articleDrafts: ArticleDrafts { __data["articleDrafts"] }
 
         /// Viewer.ArticleDrafts
@@ -134,7 +134,7 @@ public extension HackersPub {
               public var uuid: HackersPub.UUID { __data["uuid"] }
               public var title: String { __data["title"] }
               public var content: HackersPub.Markdown { __data["content"] }
-              /// The rendered HTML of the draft's markdown content.
+              /// The rendered HTML of the draft's markdown content. Draft media are resolved to their object storage URLs; note that those URLs are not access-controlled beyond being hard to guess, so a shared URL keeps working for anyone who already has it.
               public var contentHtml: HackersPub.HTML { __data["contentHtml"] }
               public var tags: [String] { __data["tags"] }
               public var created: HackersPub.DateTime { __data["created"] }

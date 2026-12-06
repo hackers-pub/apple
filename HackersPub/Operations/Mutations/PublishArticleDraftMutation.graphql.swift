@@ -53,6 +53,7 @@ public extension HackersPub {
         PublishArticleDraftMutation.Data.self
       ] }
 
+      /// Publish an article draft as its owning workspace account, deleting the draft and sending an ActivityPub `Create` activity. An optional `revision` rejects a concurrent edit, and `attributionMode` with `attributionAccountId` choose the credited co-author for an organization draft. Requires authentication.
       public var publishArticleDraft: PublishArticleDraft { __data["publishArticleDraft"] }
 
       /// PublishArticleDraft

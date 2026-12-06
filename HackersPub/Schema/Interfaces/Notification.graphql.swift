@@ -9,7 +9,9 @@ public extension HackersPub.Interfaces {
     name: "Notification",
     keyFields: nil,
     implementingObjects: [
+      "ArticleTranslationSourceChangedNotification",
       "FollowNotification",
+      "InvitationGrantedNotification",
       "MentionNotification",
       "OrganizationConversionRequestNotification",
       "OrganizationInvitationNotification",

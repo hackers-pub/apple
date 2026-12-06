@@ -2,6 +2,9 @@
 Accept a pending organization conversion request. The authenticated personal account must match the admin chosen by the converting account.
 """
 input AcceptOrganizationConversionInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """UUID of the pending `OrganizationConversionRequest` to accept."""
@@ -9,6 +12,9 @@ input AcceptOrganizationConversionInput {
 }
 
 type AcceptOrganizationConversionPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The accepting admin's organization membership."""
@@ -24,6 +30,9 @@ union AcceptOrganizationConversionResult = AcceptOrganizationConversionPayload |
 Accept a pending organization invitation for the authenticated personal account.
 """
 input AcceptOrganizationInvitationInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -33,6 +42,9 @@ input AcceptOrganizationInvitationInput {
 }
 
 type AcceptOrganizationInvitationPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The accepted organization membership."""
@@ -51,7 +63,7 @@ type Account implements Node {
   actor: Actor!
 
   """
-  Unpublished article drafts belonging to this account, most recently updated first. Only visible to the account holder.
+  Unpublished article drafts owned by this workspace account, most recently updated first. This is the account's own personal drafts or, for an organization, the drafts shared with its accepted members. Visible only to the account holder and accepted organization members.
   """
   articleDrafts(after: String, before: String, first: Int, last: Int): AccountArticleDraftsConnection!
 
@@ -81,6 +93,16 @@ type Account implements Node {
   The visibility applied to new boosts/shares when the user does not choose one explicitly at creation time.
   """
   defaultShareVisibility: PostVisibility!
+
+  """
+  Whether verified email addresses can authenticate this account. `null` for non-owners and organizations; notifications still use email when this is `false`.
+  """
+  emailLoginEnabled: Boolean
+
+  """
+  The deadline for requesting an email addition, changing the primary address, or removing an address after a recent sign-in. `null` for stale sessions, non-owners and organizations. Native clients can obtain a fresh bearer session through the existing login mutations.
+  """
+  emailManagementAvailableUntil: DateTime
 
   """
   Private email credentials, visible only to this authenticated personal account's owner; `null` for other viewers and organizations. New registrations are limited to five verified addresses; existing legacy addresses remain visible.
@@ -172,7 +194,7 @@ type Account implements Node {
   notificationEmailDigestWeekly: Boolean!
 
   """
-  This account's notifications, newest first. Only visible to the account holder, or to accepted members when this is an organization account. Notifications whose actor list is empty (e.g., the actor was deleted) are automatically excluded.
+  This account's notifications, newest first. Only visible to the account holder, or to accepted members when this is an organization account. Notifications whose actor list is empty are automatically excluded, except system-authored invitation notifications.
   """
   notifications(after: String, before: String, first: Int, last: Int): AccountNotificationsConnection!
 
@@ -218,6 +240,11 @@ type Account implements Node {
   pushNotificationPreviewPolicy: PushNotificationPreviewPolicy!
 
   """
+  Number of unused one-time recovery codes (at most ten). `null` for non-owners and organizations; plaintext codes are never queryable.
+  """
+  recoveryCodeCount: Int
+
+  """
   The account's own report history, newest first: what they reported, when, their written reason, and the processing status. Detailed outcome information is deliberately not exposed here, so reports cannot be used to probe moderation boundaries.  Resolvable by the account owner and moderators only.
   """
   reports(after: String, before: String, first: Int, last: Int): AccountReportsConnection
@@ -244,6 +271,11 @@ type Account implements Node {
   """
   usernameChanged: DateTime
   uuid: UUID!
+
+  """
+  Whether the authenticated viewer may act as this `Account`: `true` for the personal account holder and for accepted members of an organization account (any role, not just admins). Use it to decide whether the viewer can access the account's shared article drafts.
+  """
+  viewerCanActAs: Boolean!
 
   """
   Whether the authenticated viewer may open settings for this `Account`. This is `true` for the personal account holder and for accepted administrators of an organization account.
@@ -299,6 +331,70 @@ type AccountEmail {
   When ownership was confirmed; `null` for a legacy address awaiting verification.
   """
   verified: DateTime
+}
+
+"""
+An expected failure managing the authenticated personal account's email addresses. No ownership change occurred.
+"""
+type AccountEmailError {
+  """The reason the requested email operation could not complete."""
+  code: AccountEmailErrorCode!
+
+  """
+  Seconds until another verification request is allowed; `null` unless this is a rate-limit error.
+  """
+  retryAfter: Int
+}
+
+"""
+Expected email-management failures. Clients should localize these codes rather than display server messages.
+"""
+enum AccountEmailErrorCode {
+  """This account already has this verified address."""
+  ALREADY_REGISTERED
+
+  """
+  The verification email could not be sent. The request still counts toward sending limits.
+  """
+  DELIVERY_FAILED
+
+  """
+  The challenge or code is incorrect, expired, exhausted, consumed, or belongs to another session.
+  """
+  INVALID_CODE
+
+  """The address has an invalid format or exceeds the supported length."""
+  INVALID_EMAIL
+
+  """
+  The last verified email address cannot be removed, even when a passkey exists.
+  """
+  LAST_EMAIL
+
+  """The account has reached the limit of five verified email addresses."""
+  LIMIT_REACHED
+
+  """The requested address does not belong to this personal account."""
+  NOT_FOUND
+
+  """Choose another primary address before removing the current one."""
+  PRIMARY_EMAIL
+
+  """
+  Too many verification emails were requested. Wait for `retryAfter` seconds.
+  """
+  RATE_LIMITED
+
+  """Sign in again with an existing credential before making this change."""
+  REAUTHENTICATION_REQUIRED
+
+  """
+  The address is unavailable for this account, including a concurrent ownership claim.
+  """
+  UNAVAILABLE
+
+  """Only a verified address can become the primary notification address."""
+  UNVERIFIED
 }
 
 type AccountInviteesConnection {
@@ -425,6 +521,127 @@ type AccountReportsConnectionEdge {
   cursor: String!
   node: Flag!
 }
+
+"""
+Purpose of a fresh WebAuthn assertion. A proof cannot be reused for another action or session.
+"""
+enum AccountSecurityAction {
+  """Restore email sign-in using a registered passkey."""
+  DISABLE
+
+  """Disable email sign-in and issue the first recovery-code set."""
+  ENABLE
+
+  """Replace all unused recovery codes with ten newly generated codes."""
+  REGENERATE
+
+  """Authorize adding a passkey while email sign-in is disabled."""
+  REGISTER
+
+  """Authorize removing a passkey while retaining at least one."""
+  REVOKE
+}
+
+"""
+A session-bound WebAuthn challenge for exactly one security action, expiring after five minutes.
+"""
+type AccountSecurityAuthenticationOptions {
+  """
+  Pass this identifier to the requested security mutation; it cannot be used with `loginByPasskey`.
+  """
+  challengeId: UUID!
+
+  """
+  WebAuthn request options requiring user verification and an existing account credential.
+  """
+  options: JSON!
+}
+
+"""
+An expected failure changing the authenticated account's security settings. No setting change occurred.
+"""
+type AccountSecurityError {
+  """The reason the requested security operation could not complete."""
+  code: AccountSecurityErrorCode!
+}
+
+"""Expected security-setting failures, localized by clients."""
+enum AccountSecurityErrorCode {
+  """Email sign-in is already disabled; regenerate recovery codes instead."""
+  ALREADY_ENABLED
+
+  """
+  The assertion or registration authorization is invalid, expired, consumed, or bound to another session, purpose, or security generation.
+  """
+  INVALID_ASSERTION
+
+  """
+  Email sign-in is enabled, so this strict-mode operation is unavailable.
+  """
+  NOT_ENABLED
+
+  """The authenticated personal account or current session is unavailable."""
+  NOT_FOUND
+
+  """Register at least one passkey before disabling email sign-in."""
+  PASSKEY_REQUIRED
+}
+
+"""
+Record that an authorized editor compared a translation against a specific source revision and decided it needs no change, for example after a typo fix in the original. It moves the reviewed baseline without touching the translated text or the public translator credit, and it credits the acknowledging individual as the version's reviewer, which is separate from that credit.
+
+The revision must be named explicitly: an acknowledgement speaks only for the revision that was actually read. If the original moved while the comparison was open, passing the older revision leaves the translation in `NEEDS_REVIEW`, which is intended. Both the private draft (when the language has one) and the published version are advanced, because publishing copies the draft's baseline. When the published version's baseline actually moves, its public freshness changes, so the article's object version advances and an ActivityPub `Update` is sent; acknowledging a private draft alone sends nothing. Requires authentication and the same authority that governs editing the article.
+"""
+input AcknowledgeArticleTranslationSourceInput {
+  """
+  The unpublished `ArticleDraft.uuid` whose translation drafts are being reviewed. Pass exactly one of this and `sourceId`.
+  """
+  articleDraftId: UUID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """
+  The translated language being acknowledged, never the original language.
+  """
+  language: Locale!
+
+  """
+  The published `Article.sourceId` whose translation is being reviewed. Pass exactly one of this and `articleDraftId`.
+  """
+  sourceId: UUID
+
+  """
+  The `ArticleSourceRevision.uuid` that was actually compared, normally the `currentSourceRevision` the editor rendered.
+  """
+  sourceRevisionId: UUID!
+
+  """
+  The `ArticleTranslationDraft.revision` being acknowledged, when the language has a private draft. A mismatch returns `ArticleDraftConflictError` instead of acknowledging text the reviewer never saw.
+  """
+  translationDraftRevision: Int
+}
+
+type AcknowledgeArticleTranslationSourcePayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+
+  """
+  The published version whose baseline advanced, or `null` when the language has not been published yet.
+  """
+  content: ArticleContent
+
+  """
+  The private draft whose baseline advanced, or `null` when the language has no private draft.
+  """
+  translationDraft: ArticleTranslationDraft
+}
+
+union AcknowledgeArticleTranslationSourceResult = AcknowledgeArticleTranslationSourcePayload | ActorSuspendedError | ArticleDraftConflictError | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError
 
 """
 An ActivityPub actor: the public identity used for federation. Actors can be local (originating from this instance, `local: true`) or federated (from another instance, `local: false`). Local actors have an associated `Account`; only `PERSONAL` accounts hold direct login credentials, while `ORGANIZATION` accounts are controlled through memberships. When in doubt, use `Actor` for display and `Account` for viewer, organization, or moderation state.
@@ -929,6 +1146,10 @@ input AddAccountMigrationAliasInput {
   Previous account to import from, written as `@user@host`, `user@host`, or an HTTP(S) actor/profile URL. The value is resolved before storage so aliases always contain actor IRIs.
   """
   actor: String!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
@@ -937,6 +1158,10 @@ type AddAccountMigrationAliasPayload {
   The updated local account. Read `Account.actor.aliases` for the canonical set of previous actor IRIs now advertised as `alsoKnownAs`.
   """
   account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -954,6 +1179,10 @@ input AddReactionToPostInput {
   Optional `Account` id to react as. Omit to react as the authenticated personal account; pass an organization account where the viewer is an accepted member to react as that organization.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   customEmojiId: ID
   emoji: String
@@ -961,6 +1190,9 @@ input AddReactionToPostInput {
 }
 
 type AddReactionToPostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   reaction: Reaction
 }
@@ -1041,9 +1273,37 @@ type Article implements Node & Post & Reactable {
   content: HTML!
 
   """
+  The best content variant for `language`: BCP 47 negotiation among `contentVariants` first, then the default variant. Omit `language` to get the default variant. Use this to render a post in the reader's language.
+  """
+  contentVariant(
+    """The preferred language, usually the viewer's locale."""
+    language: Locale
+  ): PostContentVariant!
+
+  """
+  Every stored content variant of this post, default first. Not paginated: it mirrors the bounded language alternatives of one ActivityPub object. It lists content-bearing variants only; a title- or summary-only language entry never appears by itself.
+  """
+  contentVariants: [PostContentVariant!]!
+
+  """
   All available language versions of this article's content. Pass `language` to get only the best-matching locale (BCP 47 negotiation). Pass `includeBeingTranslated: true` to also include language versions whose LLM translation is still in progress.  Empty when the article is censored or its author is hidden by a moderation sanction, and the viewer is neither its author nor a moderator.
   """
-  contents(includeBeingTranslated: Boolean = false, language: Locale): [ArticleContent!]!
+  contents(
+    """
+    Whether to include language versions whose LLM translation is still in progress. Defaults to `false`.
+    """
+    includeBeingTranslated: Boolean = false
+
+    """
+    Preferred BCP 47 locale for content negotiation. Omit it to return every eligible language version.
+    """
+    language: Locale
+  ): [ArticleContent!]!
+
+  """
+  The snapshot this article's published original currently corresponds to, which is the right-hand side of the translator's source comparison. `null` for a remote article, and for a local article that has had no snapshot recorded; the latter is why an unknown baseline can neither be compared nor cleared until the next edit. Its text is private editing data, so only authorized editors can read the snapshot itself.
+  """
+  currentSourceRevision: ArticleSourceRevision
 
   """
   Every reply below this post (replies, replies to replies, and so on), flattened in depth-first order with siblings ordered by `published`. A node's parent (`replyTarget`) always appears before the node itself, including across pages, so clients can rebuild the tree from `replyTarget` ids alone. Subtrees rooted at a censored post, a post by a sanction-hidden actor, or a post invisible to the viewer are pruned along with that post. Traversal depth is capped at `maxDepth`; fetch a deeper branch from the deepest returned post's own `descendants`. Only forward pagination (`first`/`after`) is supported. Pass `actingAccountId` for an organization perspective.
@@ -1066,7 +1326,7 @@ type Article implements Node & Post & Reactable {
   engagementStats: PostEngagementStats!
 
   """
-  Plain-text excerpt of the post. Returns `summary` when set; otherwise falls back to the HTML content stripped of tags. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
+  Plain-text excerpt of the post. Returns `summary` when its text is nonblank; otherwise falls back to the HTML content stripped of tags. Sensitive posts without a nonblank summary return an empty string so previews do not reveal their body without a content warning. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
   """
   excerpt: String!
 
@@ -1146,7 +1406,15 @@ type Article implements Node & Post & Reactable {
   The year the article was first published, used as part of its URL path (e.g., `/@alice/2024/my-article`). `null` for articles federated in from remote instances.
   """
   publishedYear: Int
+
+  """
+  Who may embed this post as a quote. Posts with `FOLLOWERS`, `DIRECT`, or `NONE` visibility always use `SELF` regardless of a broader received policy.
+  """
   quotePolicy: QuotePolicy!
+
+  """
+  The cross-instance approval state when this post quotes another post. `null` means no request is outstanding or the request was approved.
+  """
   quoteTargetState: QuoteTargetState
 
   """
@@ -1190,7 +1458,12 @@ type Article implements Node & Post & Reactable {
   ): PostRepliesConnection!
 
   """
-  The post this post is a reply to. `null` for top-level posts, and also when the parent is not visible to the authenticated viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
+  Whether this post has a recorded reply target, including when the parent cannot be retrieved or shown to the viewer. Use `replyTarget` to read the parent when it is available to the viewer.
+  """
+  reply: Boolean!
+
+  """
+  The post this post is a reply to. Returns `null` for top-level posts, unresolved parents, and parents hidden from the viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Use `reply` to distinguish replies with no visible parent from top-level posts. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
   """
   replyTarget(
     """
@@ -1247,6 +1520,11 @@ type Article implements Node & Post & Reactable {
   Author-assigned tags for this article. `null` for articles federated in from remote instances.  Empty when the post is censored, or its author is hidden by a moderation sanction, and the viewer is neither the author nor a moderator, since the tags are part of the censored content.
   """
   tags: [String!]
+
+  """
+  Private translation drafts attached to this published article, one per language. Visible only to the author and accepted organization members; remote articles and unauthorized viewers receive an empty list. Readers keep seeing `contents` until a draft is published.
+  """
+  translationDrafts: [ArticleTranslationDraft!]!
   updated: DateTime!
 
   """
@@ -1258,6 +1536,11 @@ type Article implements Node & Post & Reactable {
   The post row's primary key, stable for the lifetime of the post. ⚠️ This is **not** the UUID embedded in `Post.url` for source-backed local posts: local notes that originate here use `Note.sourceId` (= `noteSourceTable.id`), local questions use `Question.sourceId`, and local articles use `Article.publishedYear` + `Article.slug`. The row PK is the right token for posts with no local source row: federated remote posts, local share wrappers (boosts, which carry no source and copy the shared post's URL), and remote `Question`s. `actorByHandle.postByUuid` accepts either the row PK or a source UUID, but resolving by `uuid` for a source-backed local post yields a URL that differs from `Post.url`.
   """
   uuid: UUID!
+
+  """
+  Whether the authenticated viewer may manage this local article's translations (the `translationDrafts` field and the translation mutations). This is `true` for the personal author and accepted members of the organization author; moderators, unauthenticated viewers, and remote articles receive `false`.
+  """
+  viewerCanManageTranslations: Boolean!
 
   """
   Whether the selected viewer account is allowed to quote this post, based on `quotePolicy`, visibility, and block state. A censored post cannot be quoted by anyone (including its author or a moderator), so this is `false` for censored posts. Always `false` for unauthenticated requests. Pass `actingAccountId` for an organization perspective.
@@ -1300,6 +1583,11 @@ type Article implements Node & Post & Reactable {
   ): Boolean!
 
   """
+  Whether the authenticated viewer may read this local article's private analytics. This is `true` for the personal author, accepted members of the organization author, and moderators; unauthenticated viewers and remote articles receive `false`.
+  """
+  viewerCanViewAnalytics: Boolean!
+
+  """
   Whether the authenticated viewer has bookmarked this post. Always `false` for unauthenticated requests.
   """
   viewerHasBookmarked: Boolean!
@@ -1323,7 +1611,258 @@ type Article implements Node & Post & Reactable {
     """
     actingAccountId: ID
   ): Boolean!
+
+  """
+  The audience allowed to view this post and whether it appears in public timelines. The value cannot be changed after the post has been federated.
+  """
   visibility: PostVisibility!
+}
+
+"""
+Private analytics for one source-backed local `Article`. Its personal author, an accepted member of its organization author, or a moderator can read this snapshot.
+"""
+type ArticleAnalytics {
+  """
+  Current engagement counts. Unlike view fields, these are cumulative and do not change with `range`.
+  """
+  engagement: ArticleAnalyticsEngagement!
+
+  """
+  Up to 10 external hostnames with at least 3 selected-range views, ordered by views and then hostname.
+  """
+  externalDomains: [ArticleAnalyticsExternalDomain!]!
+
+  """
+  Initial federation delivery snapshot, or `null` when the article predates collection or no publication snapshot was recorded.
+  """
+  federation: ArticleAnalyticsFederation
+
+  """First UTC date in a fixed range, or `null` when `range` is `ALL`."""
+  from: Date
+
+  """
+  Displayed-language breakdown. Every row below 3 views is combined so returned counts still sum to `totalViews`.
+  """
+  languages: [ArticleAnalyticsLanguage!]!
+
+  """
+  When a view aggregate for this article was most recently updated, or `null` before its first counted view.
+  """
+  lastUpdated: DateTime
+
+  """
+  External views hidden by the 3-view threshold, the top-10 limit, or the per-article daily domain-cardinality cap. Add this to `externalDomains.views` to recover the `OTHER_EXTERNAL` category total.
+  """
+  otherExternalViews: Int!
+
+  """Range represented by every view aggregate in this snapshot."""
+  range: ArticleAnalyticsRange!
+
+  """Five server-derived referrer categories, including zero-count rows."""
+  referrers: [ArticleAnalyticsReferrer!]!
+
+  """Current UTC date and inclusive end of the selected range."""
+  to: Date!
+
+  """
+  Counted reads in the selected range after 2-second client eligibility and 30-minute token deduplication. This is not a unique-person count.
+  """
+  totalViews: Int!
+
+  """
+  Zero-filled UTC view trend with at most 90 points, ordered oldest first.
+  """
+  trend: [ArticleAnalyticsTrendPoint!]!
+
+  """Calendar interval used by `trend`."""
+  trendInterval: ArticleAnalyticsTrendInterval!
+}
+
+"""
+Distinct remote-server delivery outcomes for one channel. A server is `accepted` if any message succeeded, otherwise `pending` if any message remains pending, and `failed` only when every message failed.
+"""
+type ArticleAnalyticsDeliveryChannel {
+  """Distinct attempted servers that accepted at least one delivery."""
+  acceptedServers: Int!
+
+  """
+  Distinct remote servers with an attempted initial Article `Create` delivery.
+  """
+  attemptedServers: Int!
+
+  """Distinct attempted servers whose deliveries all failed permanently."""
+  failedServers: Int!
+
+  """
+  Distinct attempted servers with no accepted delivery and at least one delivery still pending.
+  """
+  pendingServers: Int!
+
+  """
+  `acceptedServers` divided by `attemptedServers`, or `null` when no remote server was attempted. This measures delivery, not reach.
+  """
+  successRate: Float
+}
+
+"""
+Current cumulative engagement counters for the local Article post. These counts are not filtered by the selected view range.
+"""
+type ArticleAnalyticsEngagement {
+  """Current quote count."""
+  quotes: Int!
+
+  """Current reaction count."""
+  reactions: Int!
+
+  """Current reply count."""
+  replies: Int!
+
+  """Current share count."""
+  shares: Int!
+}
+
+"""
+A normalized external referrer hostname with at least 3 views in the selected range. At most the 10 highest-volume domains are returned.
+"""
+type ArticleAnalyticsExternalDomain {
+  """
+  Lowercase ASCII hostname after presentation prefixes such as `www` and `m` are removed. Never contains a URL path or query.
+  """
+  domain: String!
+
+  """
+  This hostname's share of all selected-range views from `0` through `1`.
+  """
+  share: Float!
+
+  """Counted views from this hostname."""
+  views: Int!
+}
+
+"""
+Federation snapshot for the article's initial `Create`. Server identifiers are hashed and never exposed; updates are not included.
+"""
+type ArticleAnalyticsFederation {
+  """Initial `Create` deliveries sent directly to follower servers."""
+  direct: ArticleAnalyticsDeliveryChannel!
+
+  """Latest publication or delivery-status update represented here."""
+  lastUpdated: DateTime!
+
+  """When the local article was initially published."""
+  published: DateTime!
+
+  """
+  Initial `Create` deliveries sent to accepted generic relays or the eligible tags.pub relay.
+  """
+  relay: ArticleAnalyticsDeliveryChannel!
+
+  """
+  Accepted remote followers of the article author at publication time. This is a snapshot, not a delivered or reached audience.
+  """
+  remoteFollowers: Int!
+}
+
+"""
+Views of one displayed language version, classified at view time. Rows with fewer than 3 views are combined into one protected row.
+"""
+type ArticleAnalyticsLanguage {
+  """
+  Displayed BCP 47 language, or `null` for the combined other/insufficient-data row.
+  """
+  language: Locale
+
+  """
+  Whether this was original content rather than a translation, or `null` for the combined protected row.
+  """
+  original: Boolean
+
+  """This row's share of selected-range views from `0` through `1`."""
+  share: Float!
+
+  """
+  Counted views. The protected row includes every language/original combination below the 3-view threshold.
+  """
+  views: Int!
+}
+
+"""
+UTC calendar range used for private article analytics. The selected range includes the current UTC day.
+"""
+enum ArticleAnalyticsRange {
+  """
+  All views collected since article analytics became available. Views from before collection began are not backfilled.
+  """
+  ALL
+
+  """The current UTC day and the preceding 89 days."""
+  NINETY_DAYS
+
+  """The current UTC day and the preceding 6 days."""
+  SEVEN_DAYS
+
+  """The current UTC day and the preceding 29 days."""
+  THIRTY_DAYS
+}
+
+"""Counted article views in one privacy-safe referrer category."""
+type ArticleAnalyticsReferrer {
+  """Server-derived referrer category."""
+  category: ArticleAnalyticsReferrerCategory!
+
+  """This category's share of selected-range views from `0` through `1`."""
+  share: Float!
+
+  """Counted views attributed to this category."""
+  views: Int!
+}
+
+"""
+Privacy-preserving source category derived from a referrer's hostname. Full referrer URLs are never accepted or stored.
+"""
+enum ArticleAnalyticsReferrerCategory {
+  """A missing, invalid, IP-literal, or otherwise unknown referrer."""
+  DIRECT_OR_UNKNOWN
+
+  """Navigation from a hostname already known as a fediverse instance."""
+  FEDIVERSE
+
+  """Navigation from this Hackers' Pub instance."""
+  HACKERS_PUB
+
+  """
+  Navigation from another external hostname that is not classified as search or fediverse traffic.
+  """
+  OTHER_EXTERNAL
+
+  """Navigation from an allowlisted search engine."""
+  SEARCH
+}
+
+"""
+UTC calendar interval used for a trend point. Longer ranges use coarser intervals so a trend contains at most 90 points.
+"""
+enum ArticleAnalyticsTrendInterval {
+  """One UTC calendar day."""
+  DAY
+
+  """One UTC calendar month."""
+  MONTH
+
+  """One UTC week beginning on Monday."""
+  WEEK
+
+  """One UTC calendar year."""
+  YEAR
+}
+
+"""One UTC-aligned point in an article view trend."""
+type ArticleAnalyticsTrendPoint {
+  """First UTC date in this point's day, week, month, or year."""
+  start: Date!
+
+  """Counted article views in this interval."""
+  views: Int!
 }
 
 """
@@ -1350,9 +1889,14 @@ type ArticleContent implements Node {
   ogImageUrl: URL
 
   """
-  The source language this content was translated from. Non-null only for LLM-translated versions; `null` for original content.
+  The source language this content was translated from. Non-null for every translated version, whether human-written or automatic; `null` for the original content.
   """
   originalLanguage: Locale
+
+  """
+  How this version was produced. `null` for the original-language content. Use this rather than `translator` to decide whether a version is automatic, human, or AI-assisted: the account reference can become `null` when its account is deleted, but the provenance does not change.
+  """
+  provenance: ArticleContentProvenance
   published: DateTime!
 
   """
@@ -1361,12 +1905,32 @@ type ArticleContent implements Node {
   rawContent: Markdown!
 
   """
-  `null` when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither its author nor a moderator.  Otherwise the LLM-generated summary for this language version: `null` until generation completes. Check `summaryStarted` to distinguish between "not requested" and "in progress".
+  Whether this published version was reviewed against the original's current revision. `null` for the original-language version, where review does not apply. `NEEDS_REVIEW` is what a reader-facing "the original has changed" notice is based on; `UNKNOWN_BASELINE` must be worded as unverified freshness instead, because no baseline was ever recorded. Readable without authentication so server-rendered pages can show the notice.
+  """
+  reviewState: ArticleTranslationReviewState
+
+  """
+  When this version was last confirmed against its baseline. Restricted to viewers who can edit the article; it survives the deletion of the reviewing account.
+  """
+  reviewed: DateTime
+
+  """
+  The original's snapshot this version was reviewed against. It is private editing data, so it resolves to `null` for viewers who cannot edit the article; use `reviewState` for the public signal.
+  """
+  reviewedSourceRevision: ArticleSourceRevision
+
+  """
+  The individual who last confirmed this version against its baseline, by publishing it against a reviewed revision or by acknowledging that no translation change was needed. An editing record rather than a credit (`translator` is the public credit), and restricted to viewers who can edit the article.
+  """
+  reviewer: Account
+
+  """
+  `null` when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither its author nor a moderator.  Otherwise the LLM-generated summary for this language version: `null` until generation completes or the result is discarded. A non-`null` `summaryStarted` indicates queued, running, retrying, or failed work.
   """
   summary: String
 
   """
-  When LLM summary generation was started for this content version. `null` if summary generation has not been requested.
+  When summary work was claimed for this content version. `null` before a request and after completion or deliberate discard; a claim remains set while queued, running, retrying, or awaiting operator recovery after retries are exhausted.
   """
   summaryStarted: DateTime
 
@@ -1381,12 +1945,12 @@ type ArticleContent implements Node {
   toc: JSON!
 
   """
-  The account that requested this translation. May differ from `translator` if translations are requested on behalf of others.
+  The account that requested an automatic translation. Non-null only for an unreviewed `LLM` version; human-managed versions have a `translator` and `null` here.
   """
   translationRequester: Account
 
   """
-  The account whose LLM translation produced this content version. `null` for original (non-translated) content.
+  The account credited as the translator of this version. For a human-managed translation this is the credited individual; for an automatic translation it is `null` (use `translationRequester` instead). `null` for original content and after the account is deleted; `provenance` remains authoritative.
   """
   translator: Account
   updated: DateTime!
@@ -1398,29 +1962,286 @@ type ArticleContent implements Node {
 }
 
 """
-An unpublished article draft. Visible only to the owning account. Drafts are promoted to `Article`s via the `publishArticleDraft` mutation.
+How a published `ArticleContent` version was produced. Stored explicitly so that deleting a translator account never relabels human work as automatic and automatic jobs can refuse to overwrite anything that is not `LLM`.
+"""
+enum ArticleContentProvenance {
+  """
+  A person-supplied translation that did not start from an automatic draft.
+  """
+  HUMAN
+
+  """An unreviewed automatic translation generated by the platform."""
+  LLM
+
+  """
+  A human-managed version that started from an automatic draft and was reviewed before publication, so it should be presented as an AI-assisted translation.
+  """
+  LLM_REVIEWED
+
+  """
+  A protected legacy classification for a version whose provenance cannot be established. It is treated as human-managed for the purpose of automatic-translation guards.
+  """
+  UNKNOWN
+}
+
+"""
+An unpublished article draft. A draft belongs to a workspace account: the owner's personal account, or an organization whose accepted members share it. Visible only to the owner and accepted organization members (not even moderators can read them), and promoted to an `Article` via the `publishArticleDraft` mutation.
 """
 type ArticleDraft implements Node {
+  """
+  The workspace account that owns this draft: a personal account, or an organization whose accepted members can edit it.
+  """
   account: Account!
   content: Markdown!
 
-  """The rendered HTML of the draft's markdown content."""
+  """
+  The rendered HTML of the draft's markdown content. Draft media are resolved to their object storage URLs; note that those URLs are not access-controlled beyond being hard to guess, so a shared URL keeps working for anyone who already has it.
+  """
   contentHtml: HTML!
   created: DateTime!
+
+  """
+  The personal account that created the draft. This is an editing record, not an author credit, and it never changes. `null` only after the creator's account was deleted.
+  """
+  creator: Account
+
+  """
+  The snapshot this draft's current title and body correspond to. Pass its `uuid` to `acknowledgeArticleTranslationSource` to record that a translation was reviewed against it. `null` until the draft's original language is chosen and its first snapshot is recorded.
+  """
+  currentSourceRevision: ArticleSourceRevision
   id: ID!
+
+  """
+  The original language of this draft, chosen before translations are added. It is `null` on legacy drafts until their next save. It is not the published language: `publishArticleDraft` takes that separately, though it should normally match.
+  """
+  language: Locale
+
+  """
+  Optimistic concurrency token. Send it back as the `revision` input of `saveArticleDraft` (or `moveArticleDraftToOrganization` / `publishArticleDraft`) to update this exact version; a mismatch is reported as `ArticleDraftConflictError` instead of overwriting.
+  """
+  revision: Int!
   tags: [String!]!
   title: String!
+
+  """
+  Private translation drafts owned by this article draft, one per language. They are visible only to the workspace's authorized editors and are published through `publishArticleDraft` or `publishArticleTranslation`.
+  """
+  translationDrafts: [ArticleTranslationDraft!]!
   updated: DateTime!
+  uuid: UUID!
+}
+
+"""
+Returned when a save, delete, move, or publish targets a draft revision that no longer matches the stored one, e.g. because another member saved first. `currentRevision` is the revision the server currently holds; reload the draft or retry the operation against that revision. The client must not discard its local text automatically.
+"""
+type ArticleDraftConflictError {
+  """The revision currently stored on the server."""
+  currentRevision: Int!
+}
+
+"""
+An immutable snapshot of an article original's title and Markdown body, used as the baseline a translation was reviewed against and as the left-hand side of the source comparison shown to translators. Snapshots hold unpublished draft text before publication, so they are readable only by accounts authorized to edit the owning draft or article, and never through a public article endpoint.
+"""
+type ArticleSourceRevision implements Node {
+  """The original's Markdown body at the time of the snapshot."""
+  content: Markdown!
+
+  """
+  When the snapshot was recorded. Display only: revisions are compared by identity, because this is the recording transaction's start time and can invert against commit order.
+  """
+  created: DateTime!
+  id: ID!
+
+  """
+  The original's language at the time of the snapshot. Kept on the snapshot so a baseline keeps its language even if the draft's language later changes.
+  """
+  language: Locale!
+
+  """The original's title at the time of the snapshot."""
+  title: String!
+
+  """
+  Pass this to `publishArticleTranslation` or `acknowledgeArticleTranslationSource` to say which revision was actually reviewed.
+  """
+  uuid: UUID!
+}
+
+"""
+A private, language-specific translation draft attached to an article draft or a published article. It is never public: readers keep seeing the last published version (or nothing) until it is published. Reach it through `ArticleDraft.translationDrafts` or `Article.translationDrafts`; it has no `node(id:)` entry point.
+"""
+type ArticleTranslationDraft {
+  """
+  The original's snapshot this draft was written against, which is the left-hand side of the source comparison. `null` for an unknown baseline. Captured when the draft is created and never advanced by saving; only publishing against a reviewed revision or acknowledging one moves it.
+  """
+  baselineSourceRevision: ArticleSourceRevision
+  content: Markdown!
+
+  """
+  Rendered HTML of the translation draft, with both its own and the parent's media resolved. Draft media URLs are not access-controlled beyond being hard to guess, so a shared URL keeps working.
+  """
+  contentHtml: HTML!
+  created: DateTime!
+
+  """
+  The original's current snapshot, which is the right-hand side of the source comparison. `null` when the original has no snapshot yet, in which case no comparison can be shown.
+  """
+  currentSourceRevision: ArticleSourceRevision
+
+  """BCP 47 language tag of this translation."""
+  language: Locale!
+
+  """
+  Where the starting text came from. Fixed at creation, so copying an automatic translation into a draft cannot later be presented as person-supplied.
+  """
+  provenance: ArticleTranslationProvenance!
+
+  """
+  Whether a public version exists and whether this draft has unpublished changes.
+  """
+  publicationState: ArticleTranslationPublicationState!
+
+  """
+  The draft revision last published, or `null` if never published. Compare with `revision` for a precise unpublished-changes check.
+  """
+  publishedRevision: Int
+
+  """
+  Whether this draft's baseline is the original's current revision. `NEEDS_REVIEW` means publishing it now would not present the translation as current; `UNKNOWN_BASELINE` means no baseline was recorded at all, which the UI must word as unverified freshness rather than as a known source change.
+  """
+  reviewState: ArticleTranslationReviewState!
+
+  """
+  When the draft was last confirmed against its baseline. It survives the deletion of the reviewing account.
+  """
+  reviewed: DateTime
+
+  """
+  The individual who last confirmed this draft against its baseline. This is an editing record, not a credit: use `translator` for the public credit. `null` when nobody has reviewed it or that account was deleted.
+  """
+  reviewer: Account
+
+  """
+  Optimistic concurrency token, independent per language. Send it to `saveArticleTranslationDraft` to reject a concurrent edit instead of overwriting it.
+  """
+  revision: Int!
+
+  """
+  Whether the original has changed since the revision this draft was based on (or its baseline is unknown). Equivalent to `reviewState != CURRENT`.
+  """
+  sourceChanged: Boolean! @deprecated(reason: "Use `reviewState`, which distinguishes an unknown baseline from a known source change.")
+
+  """
+  The translation's title. Empty while the translator has not written one; such a draft is not ready to publish.
+  """
+  title: String!
+
+  """
+  The account credited as the translator of this draft. It defaults to the author for a personal original or the authenticated individual for an organization, and is not changed by a later editor's save. `null` after the credited account is deleted.
+  """
+  translator: Account
+  updated: DateTime!
+  uuid: UUID!
+}
+
+"""
+Where the starting text of a private `ArticleTranslationDraft` came from. It is fixed when the draft is created and cannot be changed by editing, so copying automatic text into a draft never silently turns it into a person-supplied translation.
+"""
+enum ArticleTranslationProvenance {
+  """
+  The translator started from an empty draft or wrote the text themselves.
+  """
+  HUMAN
+
+  """
+  The draft was seeded from an existing automatic translation (or reopened from an AI-assisted published version).
+  """
+  LLM
+
+  """
+  The draft was reopened from a legacy published version whose provenance is unknown; publishing it preserves that uncertainty.
+  """
+  UNKNOWN
+}
+
+"""
+Publication state of a private `ArticleTranslationDraft`, kept separate from source-review state so a draft can be both published and stale.
+"""
+enum ArticleTranslationPublicationState {
+  """
+  A public version exists and this draft revision is the one that was published.
+  """
+  PUBLISHED
+
+  """
+  A public version exists but the draft has private changes (title, body, credit, or baseline) that are not public yet.
+  """
+  PUBLISHED_WITH_CHANGES
+
+  """
+  No public version exists for this language yet; publishing the draft would add a new language version.
+  """
+  UNPUBLISHED
+}
+
+"""
+Whether a language version has been reviewed against the original it is published alongside. It is computed from recorded source revisions, never from `updated` timestamps, which cannot tell a translation published after an edit apart from one based on it.
+"""
+enum ArticleTranslationReviewState {
+  """The version was reviewed against the original's current revision."""
+  CURRENT
+
+  """
+  The original has a newer revision than the one this version was reviewed against, so it may not include the latest changes.
+  """
+  NEEDS_REVIEW
+
+  """
+  No baseline was ever recorded, so freshness cannot be verified. This covers versions published before revision tracking and automatic translations whose input could not be matched to a revision. It must not be presented as a known source change.
+  """
+  UNKNOWN_BASELINE
+}
+
+"""
+Notification that the original of an article this account is credited with translating has changed, so the affected translations need review. Repeated source edits coalesce into this one row per article: `sourceRevision` always names the newest published revision and `languages` is recomputed, so a language reviewed in between drops out. Reading it is not approval: the translation stays in `NEEDS_REVIEW` until someone publishes or acknowledges it.
+"""
+type ArticleTranslationSourceChangedNotification implements Node & Notification {
+  account: Account!
+  actors(after: String, before: String, first: Int, last: Int): NotificationActorsConnection!
+
+  """
+  The article whose original changed, or `null` once it has been deleted. Use its `publishedYear` and `slug` to open the translation management screen.
+  """
+  article: Article
+  created: DateTime!
+  id: ID!
+
+  """
+  The languages that need review, sorted. A recipient who has since lost access to the workspace receives an empty list, because the set of languages under way is itself private editing information.
+  """
+  languages: [Locale!]!
+
+  """
+  The newest published source revision at the time this notification was last raised, which the translation editor compares against. It is private editing data: a recipient who has since lost access to the workspace receives `null`.
+  """
+  sourceRevision: ArticleSourceRevision
   uuid: UUID!
 }
 
 union AssignFlagCaseResult = FlagCase | NotAuthenticatedError | NotAuthorizedError
 
 """
-Associate an uploaded `Medium` with an article draft so it can be referenced in the draft's Markdown as `hp-medium:{key}`. Must be called before publishing if the draft's content uses `hp-medium:` references. Requires authentication.
+Associate an uploaded `Medium` with an article draft so it can be referenced in the draft's Markdown as `hp-medium:{key}`. A missing draft is created unless `createIfMissing` is `false`, which keeps pre-upgrade composers working while the current composer requires the draft it already created. The viewer must own the draft or be an accepted member of its owning organization. Re-attaching the same key to the same medium is idempotent; pointing an existing key at a different medium is rejected. Requires authentication.
 """
 input AttachArticleDraftMediumInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
+
+  """
+  When `true` (the default), a missing draft is created, which keeps pre-upgrade composers working during the rollout. Set `false` to require the draft to already exist, so a publish or delete racing an attachment cannot recreate it.
+  """
+  createIfMissing: Boolean
   draftId: UUID!
 
   """Key used in article markdown as hp-medium:KEY. Defaults to mediumId."""
@@ -1429,6 +2250,9 @@ input AttachArticleDraftMediumInput {
 }
 
 type AttachArticleDraftMediumPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   key: String!
   medium: Medium!
@@ -1449,6 +2273,10 @@ input AttachArticleSourceMediumInput {
   UUID of the `ArticleSource` to attach the medium to. The viewer must be the article's author.
   """
   articleSourceId: UUID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Key used in article markdown as hp-medium:KEY. Defaults to mediumId."""
@@ -1459,6 +2287,9 @@ input AttachArticleSourceMediumInput {
 }
 
 type AttachArticleSourceMediumPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """
@@ -1478,12 +2309,20 @@ input BlockActorInput {
   """
   actingAccountId: ID
   actorId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
 type BlockActorPayload {
   blockee: Actor!
   blocker: Actor!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -1493,11 +2332,17 @@ union BlockActorResult = BlockActorPayload | InvalidInputError | NotAuthenticate
 Save a post to the viewer's bookmarks. Bookmarks are private and not federated. Idempotent. Requires authentication.
 """
 input BookmarkPostInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   postId: ID!
 }
 
 type BookmarkPostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   post: Post!
 }
@@ -1564,6 +2409,9 @@ union CreateInvitationLinkResult = InvalidInputError | InvitationLinkPayload | N
 Import a media object from a remote URL and store it locally. Use this instead of the two-step `startMediumUpload` / `finishMediumUpload` flow when the image is already accessible via URL. Requires authentication.
 """
 input CreateMediumInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Image URL to import. Data URLs, HTTP, and HTTPS are supported."""
@@ -1571,6 +2419,9 @@ input CreateMediumInput {
 }
 
 type CreateMediumPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   medium: Medium!
 }
@@ -1590,6 +2441,10 @@ input CreateNoteInput {
   How to display the personal member when `actingAccountId` is an organization. Defaults to `ACTING_ACCOUNT_ONLY`; invalid when publishing as a personal account.
   """
   attributionMode: PostAttributionMode
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   content: Markdown!
   language: Locale!
@@ -1611,6 +2466,9 @@ input CreateNoteMediumInput {
 }
 
 type CreateNotePayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   note: Note!
 }
@@ -1625,6 +2483,10 @@ input CreateOrganizationInput {
   Markdown profile bio for the organization account. Pass an empty string for no bio.
   """
   bio: String!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Display name for the organization profile."""
@@ -1637,6 +2499,9 @@ input CreateOrganizationInput {
 }
 
 type CreateOrganizationPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The creator's accepted administrator membership in the organization."""
@@ -1661,6 +2526,10 @@ input CreateQuestionInput {
   How to display the personal member when `actingAccountId` is an organization. Defaults to `ACTING_ACCOUNT_ONLY`; invalid when publishing as a personal account.
   """
   attributionMode: PostAttributionMode
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -1699,6 +2568,9 @@ input CreateQuestionInput {
 }
 
 type CreateQuestionPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The newly published `Question` post."""
@@ -1756,9 +2628,12 @@ A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `dat
 scalar DateTime
 
 """
-Permanently delete the authenticated viewer's personal account, or an organization account administered by the viewer. This hard-deletes the local account data, reserves the account's current `username`, commits the deleted actor's tombstone and preserved keys, then attempts to enqueue one actor-level ActivityPub `Delete` to followers. A transient delivery queue failure is logged after commit and does not resurrect the account. Personal account deletion fails if it would leave an accepted organization membership with no members or no administrators. Session-store cleanup is best-effort and only applies when the viewer deletes their own personal account.
+Permanently delete the authenticated viewer's personal account, or an organization account administered by the viewer. This hard-deletes the local account data, reserves the account's current `username`, and enqueues one actor-level ActivityPub `Delete` to followers in the same transaction as the deleted actor's tombstone and preserved keys. If that durable enqueue fails, the deletion is rolled back. Personal account deletion also fails if it would leave an accepted organization membership with no members or no administrators. Session-store cleanup is best-effort and only applies when the viewer deletes their own personal account.
 """
 input DeleteAccountInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -1768,6 +2643,9 @@ input DeleteAccountInput {
 }
 
 type DeleteAccountPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """When the account was deleted."""
@@ -1787,19 +2665,52 @@ type DeleteAccountPayload {
 union DeleteAccountResult = AccountDeletionUnavailableError | DeleteAccountPayload | InvalidInputError | LastOrganizationAdminError | LastOrganizationMemberError | NotAuthenticatedError | NotAuthorizedError
 
 """
-Permanently delete an article draft. Only the draft's owner may delete it. Requires authentication.
+Permanently delete an article draft. The draft's owner (or an accepted member of its owning organization) may delete it. Pass `revision` to delete only the exact version the client saw. Requires authentication.
 """
 input DeleteArticleDraftInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   id: ID!
+
+  """
+  Optional `ArticleDraft.revision`. When given, the delete is rejected with `ArticleDraftConflictError` if the draft changed.
+  """
+  revision: Int
 }
 
 type DeleteArticleDraftPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   deletedDraftId: ID!
 }
 
-union DeleteArticleDraftResult = DeleteArticleDraftPayload | InvalidInputError | NotAuthenticatedError
+union DeleteArticleDraftResult = ArticleDraftConflictError | DeleteArticleDraftPayload | InvalidInputError | NotAuthenticatedError
+
+"""
+Delete a private translation draft. This never removes an already published translation: the public version stays until it is explicitly replaced or withdrawn. Requires authentication.
+"""
+input DeleteArticleTranslationDraftInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+  id: UUID!
+  revision: Int
+}
+
+type DeleteArticleTranslationDraftPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+  deletedDraftId: UUID!
+}
+
+union DeleteArticleTranslationDraftResult = ArticleDraftConflictError | DeleteArticleTranslationDraftPayload | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError
 
 union DeleteInvitationLinkResult = InvitationLinkNotFoundError | InvitationLinkPayload | NotAuthenticatedError
 
@@ -1825,6 +2736,10 @@ input DeletePostInput {
   Optional `Account` ID that changes viewer-relative checks to an organization account managed by the authenticated viewer. Omit this argument to use the authenticated viewer's personal account.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global ID of the post to delete."""
@@ -1832,11 +2747,65 @@ input DeletePostInput {
 }
 
 type DeletePostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   deletedPostId: ID!
 }
 
 union DeletePostResult = DeletePostPayload | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError | SharedPostDeletionNotAllowedError
+
+"""
+Input for `disableAccountPasskeyOnly`, including a fresh purpose-bound passkey assertion.
+"""
+input DisableAccountPasskeyOnlyInput {
+  """The authenticator's signed assertion with user verification."""
+  authenticationResponse: JSON!
+
+  """
+  Identifier from `getAccountSecurityAuthenticationOptions` for this operation and session.
+  """
+  challengeId: UUID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """Preferred language for the security-change email notice."""
+  locale: Locale!
+
+  """
+  Passkey client platform: `web`, `android`, or `ios`; determines accepted origins.
+  """
+  platform: String = "web"
+}
+
+"""
+The committed security setting, plus credentials available only in this response when applicable.
+"""
+type DisableAccountPasskeyOnlyPayload {
+  """
+  Updated account; select its private security fields to update the client.
+  """
+  account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+
+  """
+  Replacement passkey session when the caller used recovery sign-in; `null` for an existing passkey session. Replace the client's cookie or bearer token before further requests because this change invalidates recovery sessions.
+  """
+  session: Session
+}
+
+"""
+A successful security-change payload or an authentication or security-setting error.
+"""
+union DisableAccountPasskeyOnlyResult = AccountSecurityError | DisableAccountPasskeyOnlyPayload | NotAuthenticatedError
 
 """A document in a specific language."""
 type Document {
@@ -1863,6 +2832,16 @@ type DuplicateReportError {
 
 scalar Email
 
+"""
+Returned by `loginByUsername` when a personal account exists but has no verified email address. Email sign-in is unavailable; an already registered passkey may still authenticate the account. Email-address lookup retains its generic not-found response.
+"""
+type EmailLoginUnavailableError {
+  """
+  Always `true`: no verification code was issued because the account has no verified email address.
+  """
+  emailLoginUnavailable: Boolean!
+}
+
 type EmojiReactionGroup implements ReactionGroup {
   emoji: String!
   reactors(after: String, before: String, first: Int, last: Int): ReactionGroupReactorsConnection!
@@ -1874,14 +2853,76 @@ type EmptySearchQueryError {
 }
 
 """
+Input for `enableAccountPasskeyOnly`, including a fresh purpose-bound passkey assertion.
+"""
+input EnableAccountPasskeyOnlyInput {
+  """The authenticator's signed assertion with user verification."""
+  authenticationResponse: JSON!
+
+  """
+  Identifier from `getAccountSecurityAuthenticationOptions` for this operation and session.
+  """
+  challengeId: UUID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """Preferred language for the security-change email notice."""
+  locale: Locale!
+
+  """
+  Passkey client platform: `web`, `android`, or `ios`; determines accepted origins.
+  """
+  platform: String = "web"
+}
+
+"""
+The committed security setting, plus credentials available only in this response when applicable.
+"""
+type EnableAccountPasskeyOnlyPayload {
+  """
+  Updated account; select its private security fields to update the client.
+  """
+  account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+
+  """
+  Exactly ten one-time codes, each with 128 bits of entropy. Save offline; do not normalize these into a client cache or telemetry. This plaintext cannot be retrieved later.
+  """
+  recoveryCodes: [String!]!
+
+  """
+  Replacement passkey session. Replace the client's current cookie or bearer token before further requests.
+  """
+  session: Session!
+}
+
+"""
+A successful security-change payload or an authentication or security-setting error.
+"""
+union EnableAccountPasskeyOnlyResult = AccountSecurityError | EnableAccountPasskeyOnlyPayload | NotAuthenticatedError
+
+"""
 Step 2 of direct image upload: confirm that the PUT to the pre-signed URL from `startMediumUpload` has completed, returning the resulting `Medium`. Requires authentication.
 """
 input FinishMediumUploadInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   uploadId: UUID!
 }
 
 type FinishMediumUploadPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   medium: Medium!
 }
@@ -2203,10 +3244,17 @@ input FollowActorInput {
   """
   actingAccountId: ID
   actorId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
 type FollowActorPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   followee: Actor!
   follower: Actor!
@@ -2216,6 +3264,9 @@ union FollowActorResult = ActorSuspendedError | FollowActorPayload | InvalidInpu
 
 """Follow a hashtag. Requires authentication."""
 input FollowHashtagInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Hashtag name to follow (with or without leading `#`)."""
@@ -2223,6 +3274,9 @@ input FollowHashtagInput {
 }
 
 type FollowHashtagPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The normalized hashtag name that was followed."""
@@ -2242,6 +3296,47 @@ type FollowNotification implements Node & Notification {
   id: ID!
   uuid: UUID!
 }
+
+"""
+A purpose-bound challenge or an authentication or account-security failure.
+"""
+union GetAccountSecurityAuthenticationOptionsResult = AccountSecurityAuthenticationOptions | AccountSecurityError | NotAuthenticatedError
+
+"""Input for granting invitation slots directly to one account."""
+input GrantInvitationsInput {
+  """The `Account` global id that should receive the slots."""
+  accountId: ID!
+
+  """
+  Number of slots to add, from 1 to 10000. This is a safety cap, not a product limit.
+  """
+  amount: Int!
+
+  """
+  Optional moderator note retained in the distribution history (maximum 500 characters).
+  """
+  note: String
+}
+
+"""The result of a successful direct invitation grant."""
+type GrantInvitationsPayload {
+  """The account whose balance changed."""
+  account: Account!
+
+  """The committed ledger row for this grant."""
+  distribution: InvitationDistribution!
+
+  """Number of slots granted by this call."""
+  granted: Int!
+
+  """The account's balance after this grant."""
+  newBalance: Int!
+
+  """The account's balance before this grant."""
+  previousBalance: Int!
+}
+
+union GrantInvitationsResult = GrantInvitationsPayload | InvalidInputError | NotAuthenticatedError | NotAuthorizedError
 
 """An HTML string."""
 scalar HTML
@@ -2275,6 +3370,142 @@ type Invitation {
   inviter: Account!
   locale: Locale!
   message: Markdown
+}
+
+"""
+An append-only record of one committed invitation distribution. Each row is written in the same transaction as the balance change it describes. Failed attempts and duplicate task retries do not create new rows.
+"""
+type InvitationDistribution implements Node {
+  """
+  Number of accounts whose balance actually changed. Accounts at the balance ceiling are skipped and excluded.
+  """
+  accountsAffected: Int!
+
+  """
+  The moderator who triggered a manual or direct-grant distribution. Null for scheduled runs and deleted actors.
+  """
+  actor: Account
+
+  """
+  The actor's username at distribution time, retained if the actor is later deleted.
+  """
+  actorUsername: String
+
+  """
+  Number of invitation slots added. This counts slots, not invitation links.
+  """
+  amount: Int!
+
+  """
+  When the transaction actually executed. For a delayed automatic run this is later than `periodEnd`.
+  """
+  created: DateTime!
+
+  """
+  Bulk distributions only: the previous cutoff used to select active accounts.
+  """
+  cutoffDate: DateTime
+
+  """
+  Bulk distributions only: accounts with at least one post in the eligibility window.
+  """
+  eligibleAccountsCount: Int
+  id: ID!
+
+  """What triggered this distribution."""
+  kind: InvitationDistributionKind!
+
+  """Optional moderator note attached to a direct grant."""
+  note: String
+
+  """
+  Bulk distributions only: the new logical cutoff written by this run. It is the scheduled tick for `SCHEDULED` and the execution time for `MANUAL`.
+  """
+  periodEnd: DateTime
+
+  """
+  The account that received a direct grant. Null for bulk runs and deleted accounts.
+  """
+  target: Account
+
+  """
+  The target's username at grant time, retained if the account is later deleted.
+  """
+  targetUsername: String
+
+  """Bulk distributions only: the policy target before capacity skips."""
+  topThirdCount: Int
+
+  """The distribution's UUID, stable across lookups."""
+  uuid: UUID!
+}
+
+"""A paginated page of committed invitation distributions."""
+type InvitationDistributionConnection {
+  """Rows in this page, newest first."""
+  edges: [InvitationDistributionEdge!]!
+
+  """Pagination state for this page."""
+  pageInfo: InvitationDistributionPageInfo!
+}
+
+"""One row in the invitation distribution history."""
+type InvitationDistributionEdge {
+  """
+  Opaque cursor for this row. Pass it as `after` to continue from this row.
+  """
+  cursor: String!
+
+  """The distribution record for this row."""
+  node: InvitationDistribution!
+}
+
+"""
+Why an invitation distribution happened. `SCHEDULED` is the worker's automatic run, `MANUAL` is a moderator pressing the bulk regenerate button, and `GRANT` is a moderator granting slots to one specific account.
+"""
+enum InvitationDistributionKind {
+  """Direct grant to one account."""
+  GRANT
+
+  """Bulk regeneration triggered by a moderator."""
+  MANUAL
+
+  """Automatic worker distribution."""
+  SCHEDULED
+}
+
+"""Pagination state for the invitation distribution history."""
+type InvitationDistributionPageInfo {
+  """Cursor of the last row in this page."""
+  endCursor: String
+
+  """Whether more rows exist after this page."""
+  hasNextPage: Boolean!
+
+  """Whether more rows exist before this page."""
+  hasPreviousPage: Boolean!
+
+  """Cursor of the first row in this page."""
+  startCursor: String
+}
+
+"""
+Notification that this account received invitation slots. A direct grant names the moderator in `actors`; an automatic or bulk distribution has no actor and is system-authored.
+"""
+type InvitationGrantedNotification implements Node & Notification {
+  account: Account!
+  actors(after: String, before: String, first: Int, last: Int): NotificationActorsConnection!
+
+  """Number of invitation slots this account received in this distribution."""
+  amount: Int!
+
+  """
+  True when the distribution was automatic or a bulk regeneration, so no moderator actor is named. Direct grants always carry the moderator actor; the model rejects a zero-balance grant whose moderator has no actor row.
+  """
+  automatic: Boolean!
+  created: DateTime!
+  id: ID!
+  uuid: UUID!
 }
 
 """
@@ -2326,6 +3557,11 @@ A snapshot of the invitation-regeneration state used by the admin UI to preview 
 """
 type InvitationRegenerationStatus {
   """
+  Whether the worker is allowed to distribute invitations automatically. A moderator can flip this kill switch without a deployment.
+  """
+  autoDistributionEnabled: Boolean!
+
+  """
   The earliest `published` timestamp a post must have to count an account as eligible.  Equals `lastRegenerated` once a regeneration has been recorded; otherwise defaults to one week before now.
   """
   cutoffDate: DateTime!
@@ -2334,7 +3570,7 @@ type InvitationRegenerationStatus {
   eligibleAccountsCount: Int!
 
   """
-  When the regeneration was last triggered, or null if it has never been run.
+  The logical end of the last completed eligibility window, or null if no regeneration or automatic distribution has run. For a delayed automatic tick this is the tick, not the wall-clock execution time; use `InvitationDistribution.created` for that.
   """
   lastRegenerated: DateTime
 
@@ -2379,6 +3615,9 @@ enum InviteInviterError {
 Invite a personal account to join an organization. Only accepted organization administrators can invite or re-read a pending invite.
 """
 input InviteOrganizationMemberInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global `Account` id of the organization that will receive the member."""
@@ -2392,6 +3631,9 @@ input InviteOrganizationMemberInput {
 }
 
 type InviteOrganizationMemberPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The pending or existing organization membership invitation."""
@@ -2440,6 +3682,9 @@ type LastOrganizationMemberError {
 Leave an organization as the authenticated member. The last member or last administrator cannot leave; delete the organization or add another administrator first.
 """
 input LeaveOrganizationInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global `Account` id of the organization to leave."""
@@ -2447,6 +3692,9 @@ input LeaveOrganizationInput {
 }
 
 type LeaveOrganizationPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The membership row that was removed."""
@@ -2479,6 +3727,11 @@ The result of `loginByPasskey`: a `Session` on success, or `AccountBannedError` 
 """
 union LoginByPasskeyResult = AccountBannedError | Session
 
+"""
+A recovery session and one-time registration grant, or a ban error. Invalid credentials return `null`.
+"""
+union LoginByRecoveryCodeResult = AccountBannedError | RecoveryLoginPayload
+
 """A login challenge for an account."""
 type LoginChallenge {
   account: Account!
@@ -2486,12 +3739,31 @@ type LoginChallenge {
   token: UUID!
 }
 
-union LoginResult = AccountNotFoundError | LoginChallenge
+"""
+Returned when no sign-in message was accepted by the email provider. The challenge may still be retried with a new request.
+"""
+type LoginEmailDeliveryFailedError {
+  """Always `true`: the provider did not accept any sign-in message."""
+  emailDeliveryFailed: Boolean!
+}
+
+"""
+Returned when the sign-in email throttle rejects this request. Wait `retryAfter` seconds before trying again.
+"""
+type LoginRateLimitedError {
+  """Seconds until the throttle window resets."""
+  retryAfter: Int!
+}
+
+union LoginResult = AccountNotFoundError | EmailLoginUnavailableError | LoginChallenge | LoginEmailDeliveryFailedError | LoginRateLimitedError
 
 """
 Advance this member's read marker for one organization and return the resulting badge state.
 """
 input MarkOrganizationNotificationsAsReadInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -2518,6 +3790,10 @@ input MarkOrganizationNotificationsAsReadInput {
 type MarkOrganizationNotificationsAsReadPayload {
   """Badge state after storing the member read marker."""
   badge: OrganizationNotificationBadge!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -2680,10 +3956,68 @@ type ModerationStatistics {
   totalReports: Int!
 }
 
+"""
+Move a personally owned article draft to an organization you can post for, so its accepted members gain access and it publishes as the organization. The draft's creator record and attached media are preserved. Organization-to-personal and organization-to-organization moves are not supported. Requires authentication.
+"""
+input MoveArticleDraftToOrganizationInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """Global ID of the personally owned draft to move."""
+  id: ID!
+
+  """Organization `Account` to move the draft to."""
+  organizationAccountId: ID!
+
+  """The `ArticleDraft.revision` the client is editing from."""
+  revision: Int!
+}
+
+type MoveArticleDraftToOrganizationPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+
+  """
+  The moved draft, now owned by the destination organization with its `revision` incremented and `creator` unchanged.
+  """
+  draft: ArticleDraft!
+}
+
+union MoveArticleDraftToOrganizationResult = ArticleDraftConflictError | InvalidInputError | MoveArticleDraftToOrganizationPayload | NotAuthenticatedError | OrganizationPermissionError
+
 type Mutation {
-  acceptOrganizationConversion(input: AcceptOrganizationConversionInput!): AcceptOrganizationConversionResult!
-  acceptOrganizationInvitation(input: AcceptOrganizationInvitationInput!): AcceptOrganizationInvitationResult!
-  addAccountMigrationAlias(input: AddAccountMigrationAliasInput!): AddAccountMigrationAliasResult!
+  acceptOrganizationConversion(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: AcceptOrganizationConversionInput!
+  ): AcceptOrganizationConversionResult!
+  acceptOrganizationInvitation(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: AcceptOrganizationInvitationInput!
+  ): AcceptOrganizationInvitationResult!
+
+  """
+  Acknowledge that a translation needs no change for a given source revision. Requires authentication.
+  """
+  acknowledgeArticleTranslationSource(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: AcknowledgeArticleTranslationSourceInput!
+  ): AcknowledgeArticleTranslationSourceResult!
+  addAccountMigrationAlias(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: AddAccountMigrationAliasInput!
+  ): AddAccountMigrationAliasResult!
 
   """
   Add a news feed exclusion pattern (a `URLPattern` string) and hide matching links from the feed list.  Idempotent on the pattern string.  Requires a moderator account.  An invalid pattern raises `InvalidInputError`.
@@ -2711,7 +4045,12 @@ type Mutation {
     """How strongly to lift the sharer's links.  Defaults to `NORMAL`."""
     promotion: NewsPromotion = NORMAL
   ): AddNewsPreferredSharerResult!
-  addReactionToPost(input: AddReactionToPostInput!): AddReactionToPostResult!
+  addReactionToPost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: AddReactionToPostInput!
+  ): AddReactionToPostResult!
 
   """
   File an appeal against a moderation action taken on you (`Sanction.uuid` is the `sanctionId`).  Only the sanctioned user can appeal, within 14 days of the action, once per action; dismissals cannot be appealed.  The review outcome arrives as a moderation notification.  Requires authentication.  Banned users cannot sign in to appeal, so they appeal by replying to the sanction email; a moderator then files the appeal on their behalf via `onBehalfOf`.
@@ -2746,13 +4085,33 @@ type Mutation {
     """
     moderatorId: ID
   ): AssignFlagCaseResult
-  attachArticleDraftMedium(input: AttachArticleDraftMediumInput!): AttachArticleDraftMediumResult!
-  attachArticleSourceMedium(input: AttachArticleSourceMediumInput!): AttachArticleSourceMediumResult!
-  blockActor(input: BlockActorInput!): BlockActorResult!
-  bookmarkPost(input: BookmarkPostInput!): BookmarkPostResult!
+  attachArticleDraftMedium(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: AttachArticleDraftMediumInput!
+  ): AttachArticleDraftMediumResult!
+  attachArticleSourceMedium(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: AttachArticleSourceMediumInput!
+  ): AttachArticleSourceMediumResult!
+  blockActor(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: BlockActorInput!
+  ): BlockActorResult!
+  bookmarkPost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: BookmarkPostInput!
+  ): BookmarkPostResult!
 
   """
-  Exchange the `(token, code)` pair from a magic link email for a session. Returns `null` when the challenge does not exist or the code does not match, and `AccountBannedError` when the credential is valid but the account is permanently suspended (banned). The returned `Session.id` is the bearer token to include in the `Authorization` header for subsequent authenticated requests.
+  Exchange the `(token, code)` pair from a magic link email for a session. Returns `null` when the challenge does not exist or the code does not match, email sign-in is disabled, or email credentials were revoked, and `AccountBannedError` when the credential is valid but the account is permanently suspended (banned). The returned `Session.id` is the bearer token to include in the `Authorization` header for subsequent authenticated requests.
   """
   completeLoginChallenge(
     """The code of the login challenge."""
@@ -2778,12 +4137,56 @@ type Mutation {
   Create a new shareable invitation link. Deducts `invitationsLeft` from the authenticated account's balance immediately. Requires authentication.
   """
   createInvitationLink(expires: String, invitationsLeft: Int!, message: Markdown): CreateInvitationLinkResult!
-  createMedium(input: CreateMediumInput!): CreateMediumResult!
-  createNote(input: CreateNoteInput!): CreateNoteResult!
-  createOrganization(input: CreateOrganizationInput!): CreateOrganizationResult!
-  createQuestion(input: CreateQuestionInput!): CreateQuestionResult!
-  deleteAccount(input: DeleteAccountInput!): DeleteAccountResult!
-  deleteArticleDraft(input: DeleteArticleDraftInput!): DeleteArticleDraftResult!
+  createMedium(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: CreateMediumInput!
+  ): CreateMediumResult!
+  createNote(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: CreateNoteInput!
+  ): CreateNoteResult!
+  createOrganization(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: CreateOrganizationInput!
+  ): CreateOrganizationResult!
+  createQuestion(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: CreateQuestionInput!
+  ): CreateQuestionResult!
+  deleteAccount(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: DeleteAccountInput!
+  ): DeleteAccountResult!
+
+  """
+  Permanently delete an article draft. The draft's owner or an accepted member of its owning organization may delete it, and an optional `revision` guards against deleting a newer version. Requires authentication.
+  """
+  deleteArticleDraft(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: DeleteArticleDraftInput!
+  ): DeleteArticleDraftResult!
+
+  """
+  Delete a private translation draft without touching any published version. Requires authentication.
+  """
+  deleteArticleTranslationDraft(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: DeleteArticleTranslationDraftInput!
+  ): DeleteArticleTranslationDraftResult!
 
   """
   Delete an invitation link and refund its remaining `invitationsLeft` back to the creator's account balance. Only the link's creator may delete it.
@@ -2794,13 +4197,63 @@ type Mutation {
   Delete unreferenced media older than the grace period.  Requires a moderator account.
   """
   deleteOrphanMedia: DeleteOrphanMediaResult!
-  deletePost(input: DeletePostInput!): DeletePostResult!
-  finishMediumUpload(input: FinishMediumUploadInput!): FinishMediumUploadResult!
-  followActor(input: FollowActorInput!): FollowActorResult!
-  followHashtag(input: FollowHashtagInput!): FollowHashtagResult!
+  deletePost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: DeletePostInput!
+  ): DeletePostResult!
 
   """
-  Generate WebAuthn authentication options for passkey sign-in. Pass a fresh client-generated UUID as `sessionId`; this same `sessionId` must be passed back to `loginByPasskey`.
+  Restore verified-email sign-in after a fresh passkey assertion. Deletes remaining recovery codes and invalidates recovery sessions and pending recovery registration grants; previously revoked sessions and links stay invalid.
+  """
+  disableAccountPasskeyOnly(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: DisableAccountPasskeyOnlyInput!
+  ): DisableAccountPasskeyOnlyResult!
+
+  """
+  Disable email sign-in after a fresh existing-passkey assertion. Issues ten recovery codes shown only in this response, invalidates old email links and email or legacy sessions, and returns a replacement passkey session. Save the codes before leaving.
+  """
+  enableAccountPasskeyOnly(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: EnableAccountPasskeyOnlyInput!
+  ): EnableAccountPasskeyOnlyResult!
+  finishMediumUpload(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: FinishMediumUploadInput!
+  ): FinishMediumUploadResult!
+  followActor(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: FollowActorInput!
+  ): FollowActorResult!
+  followHashtag(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: FollowHashtagInput!
+  ): FollowHashtagResult!
+
+  """
+  Prepare an assertion for one security operation on the signed-in personal account. Existing keys and user verification are required; a recent login alone never authorizes a security change.
+  """
+  getAccountSecurityAuthenticationOptions(
+    """
+    The operation this assertion may authorize, once, on the current session.
+    """
+    action: AccountSecurityAction!
+  ): GetAccountSecurityAuthenticationOptionsResult!
+
+  """
+  Generate WebAuthn authentication options requiring user verification for passkey sign-in without a username. Pass a fresh client-generated UUID as `sessionId`; this same `sessionId` must be passed back to `loginByPasskey`.
   """
   getPasskeyAuthenticationOptions(
     """Temporary session ID for passkey authentication."""
@@ -2808,9 +4261,19 @@ type Mutation {
   ): JSON!
 
   """
-  Generate WebAuthn registration options for adding a new passkey. Pass a fresh `sessionId` UUID, then send the authenticator's response to `verifyPasskeyRegistration`. Requires authentication.
+  Generate WebAuthn registration options requiring user verification and a discoverable credential for sign-in without a username. Options are bound to the authenticated session for five minutes. Send the authenticator's response to `verifyPasskeyRegistration`. Requires authentication.
   """
   getPasskeyRegistrationOptions(accountId: ID!): JSON!
+
+  """
+  Grant a moderator-specified number of invitation slots to one account. The account row is locked for the duration of the transaction, the balance is checked against the integer ceiling, and the grant is recorded in the invitation distribution ledger.
+  """
+  grantInvitations(
+    """
+    The account to grant slots to, the number of slots to add, and an optional moderator note.
+    """
+    input: GrantInvitationsInput!
+  ): GrantInvitationsResult!
   invite(
     email: Email!
     locale: Locale!
@@ -2821,11 +4284,21 @@ type Mutation {
     """
     verifyUrl: URITemplate!
   ): InviteResult!
-  inviteOrganizationMember(input: InviteOrganizationMemberInput!): InviteOrganizationMemberResult!
-  leaveOrganization(input: LeaveOrganizationInput!): LeaveOrganizationResult!
+  inviteOrganizationMember(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: InviteOrganizationMemberInput!
+  ): InviteOrganizationMemberResult!
+  leaveOrganization(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: LeaveOrganizationInput!
+  ): LeaveOrganizationResult!
 
   """
-  Initiate passwordless email sign-in. Sends a magic link to the matching account's email address. The link embeds `{token}` and `{code}` as URI Template variables in `verifyUrl`. Complete the flow by calling `completeLoginChallenge` with those values.
+  Initiate passwordless email sign-in. Sends a magic link to the matching account's email address when enabled; otherwise sends a passkey-only notice with an indistinguishable, unusable challenge. The link embeds `{token}` and `{code}` as URI Template variables in `verifyUrl`. Complete the flow by calling `completeLoginChallenge` with those values.
   """
   loginByEmail(
     """The email of the account to sign in."""
@@ -2853,7 +4326,20 @@ type Mutation {
   ): LoginByPasskeyResult
 
   """
-  Initiate passwordless sign-in by username. Sends a magic link to all email addresses on the account. The link embeds `{token}` and `{code}` as URI Template variables in `verifyUrl`. Complete the flow by calling `completeLoginChallenge` with those values.
+  Use a saved one-time recovery code to sign in when all passkeys are unavailable. Returns `null` for missing accounts, disabled recovery, wrong or consumed codes, or throttled requests; valid banned credentials return `AccountBannedError`. Email never becomes a recovery method.
+  """
+  loginByRecoveryCode(
+    """
+    One saved 128-bit code. Hexadecimal letters are case-insensitive; spaces and hyphens are ignored.
+    """
+    code: String!
+
+    """Public username of the personal account to recover."""
+    username: String!
+  ): LoginByRecoveryCodeResult
+
+  """
+  Initiate passwordless sign-in by username. Sends a magic link to all verified email addresses when email sign-in is enabled; otherwise sends a passkey-only notice with an indistinguishable, unusable challenge. The link embeds `{token}` and `{code}` as URI Template variables in `verifyUrl`. Complete the flow by calling `completeLoginChallenge` with those values. An existing account without verified email addresses returns `EmailLoginUnavailableError`.
   """
   loginByUsername(
     """The locale for the sign-in email."""
@@ -2887,52 +4373,174 @@ type Mutation {
     """
     upTo: UUID
   ): DateTime!
-  markOrganizationNotificationsAsRead(input: MarkOrganizationNotificationsAsReadInput!): MarkOrganizationNotificationsAsReadResult!
+  markOrganizationNotificationsAsRead(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: MarkOrganizationNotificationsAsReadInput!
+  ): MarkOrganizationNotificationsAsReadResult!
+
+  """
+  Move a personally owned article draft to an organization you can post for, so its accepted members gain access and it publishes as the organization. The draft's creator record and attached media are preserved. Requires authentication.
+  """
+  moveArticleDraftToOrganization(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: MoveArticleDraftToOrganizationInput!
+  ): MoveArticleDraftToOrganizationResult!
 
   """
   Mutes an actor on behalf of the selected viewer account. Muting is local-only and one-directional: it hides the actor from the viewer's feeds and suppresses notifications from them (except replies and mentions when the viewer also follows them), but unlike `blockActor` it does not federate, does not remove follow relationships, and leaves the actor visible on their profile and in threads. Idempotent: muting an already-muted actor succeeds. Rejects muting yourself with `InvalidInputError`.
   """
-  muteActor(input: MuteActorInput!): MuteActorResult!
-  pinHashtag(input: PinHashtagInput!): PinHashtagResult!
-  pinPost(input: PinPostInput!): PinPostResult!
-  publishArticleDraft(input: PublishArticleDraftInput!): PublishArticleDraftResult!
+  muteActor(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: MuteActorInput!
+  ): MuteActorResult!
+  pinHashtag(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: PinHashtagInput!
+  ): PinHashtagResult!
+  pinPost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: PinPostInput!
+  ): PinPostResult!
+
+  """
+  Publish an article draft as its owning workspace account, deleting the draft and sending an ActivityPub `Create` activity. An optional `revision` rejects a concurrent edit, and `attributionMode` with `attributionAccountId` choose the credited co-author for an organization draft. Requires authentication.
+  """
+  publishArticleDraft(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: PublishArticleDraftInput!
+  ): PublishArticleDraftResult!
+
+  """
+  Publish a private translation draft to the article's public content and send an ActivityPub `Update`. Requires authentication.
+  """
+  publishArticleTranslation(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: PublishArticleTranslationInput!
+  ): PublishArticleTranslationResult!
 
   """
   Recompute popularity scores for every news link.  Requires a moderator account.  Idempotent: safe to trigger at any time, and running it twice on unchanged data yields identical scores.  Normally scores stay fresh on their own (incrementally on share, plus a periodic sweep); this is the manual full rebuild and dev backstop.
   """
   recomputeNewsScores: RecomputeNewsScoresResult!
+
+  """
+  Record an eligible source-backed local article read. Clients should call this only after the article has remained visible in a focused page for 2 continuous seconds. The server excludes identifiable bots and signed-in editors, then deduplicates the opaque per-article token for 30 minutes. No IP address or browser fingerprint is stored.
+  """
+  recordArticleView(
+    """Stable local source UUID from `Article.sourceId`."""
+    articleSourceId: UUID!
+
+    """
+    Language version actually displayed when eligibility completed. The server verifies that this version exists and derives its original/translation status from stored content.
+    """
+    language: Locale!
+
+    """
+    Hostname from the browser referrer, without scheme, user info, port, path, query, or fragment. Omit when no valid hostname is available; full URLs must never be sent.
+    """
+    referrerHostname: String
+
+    """
+    Opaque random token scoped to this article. It is hashed before storage and used only for best-effort 30-minute deduplication; it must not encode an IP address or browser fingerprint.
+    """
+    visitorToken: String!
+  ): RecordArticleViewPayload!
   redeemInvitationLink(email: Email!, id: UUID!, locale: Locale!, verifyUrl: URITemplate!): RedeemInvitationLinkResult!
 
   """
-  Re-fetch a remote actor or post and overwrite its cached row. Moderator-only; raises `NotAuthenticatedError` for guests, `NotAuthorizedError` for non-moderators, and `InvalidInputError` when the URI cannot be resolved, resolves to neither an actor nor a post, or points at a local object.
+  Re-fetch a remote actor or post and overwrite its cached row. Moderator-only; raises `NotAuthenticatedError` for guests, `NotAuthorizedError` for non-moderators, and `InvalidInputError` when the URI cannot be resolved, resolves to neither an actor nor a post, points at a local object, or the selected account cannot sign. Uses an unsigned origin request when `fetchAsAccountId` is omitted or `null`.
   """
-  refreshRemoteObject(input: RefreshRemoteObjectInput!): RefreshRemoteObjectResult!
+  refreshRemoteObject(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RefreshRemoteObjectInput!
+  ): RefreshRemoteObjectResult!
 
   """
-  Grant +1 invitation to the top third of accounts with at least one post since the last regeneration cutoff, and persist the new last-regen timestamp.
+  Replace all recovery codes after a fresh passkey assertion. The ten plaintext codes appear only in this response; previous codes, recovery sessions, and pending recovery registration grants are invalidated. Email sign-in stays disabled.
+  """
+  regenerateAccountRecoveryCodes(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RegenerateAccountRecoveryCodesInput!
+  ): RegenerateAccountRecoveryCodesResult!
+
+  """
+  Grant +1 invitation to the top third of accounts with at least one post since the last regeneration cutoff, and persist the new last-regen timestamp. The automated worker uses the same operation with a scheduled-tick idempotency key.
   """
   regenerateInvitations: RegenerateInvitationsResult!
 
   """
   Deprecated APNS-only registration mutation kept for existing iOS clients. New clients should call `registerPushNotificationTarget`.
   """
-  registerApnsDeviceToken(input: RegisterApnsDeviceTokenInput!): RegisterApnsDeviceTokenResult! @deprecated(reason: "Use `registerPushNotificationTarget` with `service: APNS` instead.")
+  registerApnsDeviceToken(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RegisterApnsDeviceTokenInput!
+  ): RegisterApnsDeviceTokenResult! @deprecated(reason: "Use `registerPushNotificationTarget` with `service: APNS` instead.")
 
   """
   Deprecated FCM-only registration mutation kept for existing Android clients. New clients should call `registerPushNotificationTarget`.
   """
-  registerFcmDeviceToken(input: RegisterFcmDeviceTokenInput!): RegisterFcmDeviceTokenResult! @deprecated(reason: "Use `registerPushNotificationTarget` with `service: FCM` instead.")
+  registerFcmDeviceToken(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RegisterFcmDeviceTokenInput!
+  ): RegisterFcmDeviceTokenResult! @deprecated(reason: "Use `registerPushNotificationTarget` with `service: FCM` instead.")
 
   """
   Register or refresh a push notification target for the authenticated viewer. `APNS` and `FCM` require `token`; `WEB_PUSH` requires `endpoint`, `p256dh`, and `auth` from the browser `PushSubscription`.
   """
-  registerPushNotificationTarget(input: RegisterPushNotificationTargetInput!): RegisterPushNotificationTargetResult!
-  removeAccountMigrationAlias(input: RemoveAccountMigrationAliasInput!): RemoveAccountMigrationAliasResult!
+  registerPushNotificationTarget(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RegisterPushNotificationTargetInput!
+  ): RegisterPushNotificationTargetResult!
+
+  """
+  Remove a secondary address from the authenticated personal account after authentication within ten minutes. The primary and last verified addresses cannot be removed; login links issued to a removed address are invalidated. Existing signed-in sessions remain valid.
+  """
+  removeAccountEmail(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RemoveAccountEmailInput!
+  ): RemoveAccountEmailResult!
+  removeAccountMigrationAlias(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RemoveAccountMigrationAliasInput!
+  ): RemoveAccountMigrationAliasResult!
 
   """
   Remove an `Actor` from the selected viewer account's followers. This deletes the follower relationship without blocking the actor; remote followers receive an ActivityPub `Reject` for the original `Follow`.
   """
-  removeFollower(input: RemoveFollowerInput!): RemoveFollowerResult!
+  removeFollower(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RemoveFollowerInput!
+  ): RemoveFollowerResult!
 
   """
   Remove a news feed exclusion pattern by id, un-hiding links it no longer matches.  Requires a moderator account.
@@ -2949,8 +4557,18 @@ type Mutation {
     """The curation row's UUID (`NewsPreferredSharer.id`)."""
     id: UUID!
   ): RemoveNewsPreferredSharerResult!
-  removeOrganizationMember(input: RemoveOrganizationMemberInput!): RemoveOrganizationMemberResult!
-  removeReactionFromPost(input: RemoveReactionFromPostInput!): RemoveReactionFromPostResult!
+  removeOrganizationMember(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RemoveOrganizationMemberInput!
+  ): RemoveOrganizationMemberResult!
+  removeReactionFromPost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RemoveReactionFromPostInput!
+  ): RemoveReactionFromPostResult!
 
   """
   Report a post (`Note`, `Article`, or `Question`) or a user (`Actor`) for violating the code of conduct.  Requires authentication.  The free-form `reason` needs no knowledge of specific provisions; it must be between 10 and 4096 characters. Reports on the same target are grouped into one case for moderators, but each reporter can have only one open report per target (`DuplicateReportError` otherwise).  The reporter's identity is kept strictly confidential.
@@ -2971,8 +4589,28 @@ type Mutation {
     """
     targetId: ID!
   ): ReportContentResult!
-  requestArticleTranslation(input: RequestArticleTranslationInput!): RequestArticleTranslationResult!
-  requestOrganizationConversion(input: RequestOrganizationConversionInput!): RequestOrganizationConversionResult!
+
+  """
+  Send a verification code to a new or legacy unverified email address. Requires a personal account and a session authenticated within ten minutes; the request does not reserve the address or enable sign-in. Sending is limited per account and recipient.
+  """
+  requestAccountEmailVerification(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RequestAccountEmailVerificationInput!
+  ): RequestAccountEmailVerificationResult!
+  requestArticleTranslation(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RequestArticleTranslationInput!
+  ): RequestArticleTranslationResult!
+  requestOrganizationConversion(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RequestOrganizationConversionInput!
+  ): RequestOrganizationConversionResult!
 
   """
   Resolve an appeal: `DISMISSED` keeps the original action, `WITHDRAWN` reverts its enforcement, and `REDUCED`/`INCREASED` replace it with the given `replacement` action on the same case. The appellant is notified under the moderation team's collective identity.  Preferably reviewed by a different moderator than the original decision-maker; the UI surfaces a warning via `FlagAppeal.action.moderator`, but this is not enforced.  Requires a moderator account.
@@ -2996,17 +4634,68 @@ type Mutation {
   ): ResolveFlagAppealResult!
 
   """
-  Delete a passkey from the account. Returns the deleted passkey's global ID, or `null` if the passkey was not found. Requires authentication and ownership of the passkey.
+  Delete a passkey from the account. Returns the deleted passkey's global ID, or `null` if the passkey was not found. Requires authentication and ownership of the passkey. When email sign-in is disabled, a fresh `REVOKE` assertion is required and removing the last key fails with `LAST_PASSKEY`.
   """
-  revokePasskey(passkeyId: ID!): ID
-  revokeQuote(input: RevokeQuoteInput!): RevokeQuoteResult!
+  revokePasskey(
+    passkeyId: ID!
+
+    """
+    Passkey client platform: `web`, `android`, or `ios`; determines accepted origins.
+    """
+    platform: String = "web"
+
+    """
+    Fresh assertion from an existing passkey for `REVOKE`, paired with `securityChallengeId`.
+    """
+    securityAuthenticationResponse: JSON
+
+    """
+    Purpose `REVOKE` challenge for this session, required in passkey-only mode.
+    """
+    securityChallengeId: UUID
+  ): ID
+  revokeQuote(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: RevokeQuoteInput!
+  ): RevokeQuoteResult!
 
   """Revoke a session by its ID."""
   revokeSession(
     """The ID of the session to log out."""
     sessionId: UUID!
   ): Session
-  saveArticleDraft(input: SaveArticleDraftInput!): SaveArticleDraftResult!
+
+  """
+  Create or update an article draft. Omit `id` and `uuid` to create a new draft. Pass `actingAccountId` to create it in an organization workspace you can post for, and `revision` to reject a concurrent edit with `ArticleDraftConflictError`. Requires authentication.
+  """
+  saveArticleDraft(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: SaveArticleDraftInput!
+  ): SaveArticleDraftResult!
+
+  """
+  Create or update a private translation draft, returning it and the existing draft for its language when one is already present. Requires authentication.
+  """
+  saveArticleTranslationDraft(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: SaveArticleTranslationDraftInput!
+  ): SaveArticleTranslationDraftResult!
+
+  """
+  Enable or disable the worker's automatic invitation distribution without a deployment. The setting is stored in `admin_state` and is checked before each scheduled tick.
+  """
+  setInvitationAutoDistributionEnabled(
+    """
+    Whether the worker runs automatic invitation distribution. `true` enables it, and `false` disables it.
+    """
+    enabled: Boolean!
+  ): SetInvitationAutoDistributionEnabledResult!
 
   """
   Set (or clear with `NONE`) a moderator score penalty on a news link, demoting it in the `POPULAR` feed.  Requires a moderator account.  Returns the updated link, or `null` if no link has that id.
@@ -3018,11 +4707,31 @@ type Mutation {
     """The penalty level to apply (`NONE` clears it)."""
     penalty: NewsPenalty!
   ): SetNewsScorePenaltyResult
-  sharePost(input: SharePostInput!): SharePostResult!
-  startMediumUpload(input: StartMediumUploadInput!): StartMediumUploadResult!
 
   """
-  Subscribe this instance's instance actor to an ActivityPub relay by its actor URL (the `Follow`'s `object` is the relay actor itself). Requires a moderator account. The relay actor is resolved (and persisted) via ActivityPub if not already known. Idempotent: subscribing to an already-subscribed relay returns the existing subscription. Raises `InvalidInputError` (`actorUrl`) when the URL does not resolve to a remote actor (a local actor cannot be a relay).
+  Choose a verified address for ordinary notification digests. Requires a personal account and authentication within ten minutes; other verified addresses remain usable for sign-in. When using Gravatar, the public avatar is synchronized from this address.
+  """
+  setPrimaryAccountEmail(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: SetPrimaryAccountEmailInput!
+  ): SetPrimaryAccountEmailResult!
+  sharePost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: SharePostInput!
+  ): SharePostResult!
+  startMediumUpload(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: StartMediumUploadInput!
+  ): StartMediumUploadResult!
+
+  """
+  Subscribe this instance's instance actor to an ActivityPub relay by its actor URL (the `Follow`'s `object` is the relay actor itself). After acceptance, initial public local Article `Create` activities are also sent to the relay. Requires a moderator account. The relay actor is resolved (and persisted) via ActivityPub if not already known. Idempotent: subscribing to an already-subscribed relay returns the existing subscription. Raises `InvalidInputError` (`actorUrl`) when the URL does not resolve to a remote actor (a local actor cannot be a relay).
   """
   subscribeRelay(
     """The relay actor's URL, e.g. `https://relay.example/actor`."""
@@ -3030,7 +4739,7 @@ type Mutation {
   ): SubscribeRelayResult!
 
   """
-  Record a moderation decision on an open case and apply its effects: `DISMISS` dismisses the case; `WARNING` records a warning; `CENSOR` hides the reported post from listings (its permalink keeps a notice); `SUSPEND` suspends the target for the given window; `BAN` suspends permanently.  Every action except `DISMISS` requires `violatedProvisions`.  For a **local** target, the reported user is notified in-app and (for sanctions) by email, always under the moderation team's collective identity, and can appeal within 14 days (a `DISMISS` notifies only when `messageToUser` is set).  A **remote** target has no local notification or appeal: a `WARNING` is only recorded, a `CENSOR` hides the locally cached post, and a `SUSPEND` or `BAN` applies a temporary or permanent federation block.  When a reporter opted in (see `FlagCase.forwardingEnabled`) a `Flag` activity carrying `forwardSummary` is sent to the remote instance from the instance actor; in that case a non-empty `forwardSummary` is required for non-dismiss actions (`InvalidInputError` otherwise) so the internal `rationale` is never externalized.  That forwarding is best-effort and happens after the decision is committed: a send failure is logged server-side and does not fail this mutation (the action still succeeds).  Requires a moderator account.
+  Record a moderation decision on an open case and apply its effects: `DISMISS` dismisses the case; `WARNING` records a warning; `CENSOR` hides the reported post from listings (its permalink keeps a notice); `SUSPEND` suspends the target for the given window; `BAN` suspends permanently.  Every action except `DISMISS` requires `violatedProvisions`.  For a **local** target, the reported user is notified in-app and (for sanctions) by email, always under the moderation team's collective identity, and can appeal within 14 days (a `DISMISS` notifies only when `messageToUser` is set).  A **remote** target has no local notification or appeal: a `WARNING` is only recorded, a `CENSOR` hides the locally cached post, and a `SUSPEND` or `BAN` applies a temporary or permanent federation block.  When a reporter opted in (see `FlagCase.forwardingEnabled`) a `Flag` activity carrying `forwardSummary` is sent to the remote instance from the instance actor; in that case a non-empty `forwardSummary` is required for non-dismiss actions (`InvalidInputError` otherwise) so the internal `rationale` is never externalized.  The decision and durable `Flag` enqueue commit atomically: if the activity cannot be stored for delivery, the decision is rolled back and the mutation fails.  Requires a moderator account.
   """
   takeModerationAction(
     """The decision."""
@@ -3067,33 +4776,88 @@ type Mutation {
     """
     violatedProvisions: [String!]
   ): TakeModerationActionResult!
-  unblockActor(input: UnblockActorInput!): UnblockActorResult!
-  unbookmarkPost(input: UnbookmarkPostInput!): UnbookmarkPostResult!
-  unfollowActor(input: UnfollowActorInput!): UnfollowActorResult!
-  unfollowHashtag(input: UnfollowHashtagInput!): UnfollowHashtagResult!
+  unblockActor(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnblockActorInput!
+  ): UnblockActorResult!
+  unbookmarkPost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnbookmarkPostInput!
+  ): UnbookmarkPostResult!
+  unfollowActor(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnfollowActorInput!
+  ): UnfollowActorResult!
+  unfollowHashtag(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnfollowHashtagInput!
+  ): UnfollowHashtagResult!
 
   """
   Removes a mute previously created by `muteActor` on behalf of the selected viewer account. Idempotent: unmuting an actor that was not muted succeeds. Rejects targeting yourself with `InvalidInputError`.
   """
-  unmuteActor(input: UnmuteActorInput!): UnmuteActorResult!
-  unpinHashtag(input: UnpinHashtagInput!): UnpinHashtagResult!
-  unpinPost(input: UnpinPostInput!): UnpinPostResult!
+  unmuteActor(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnmuteActorInput!
+  ): UnmuteActorResult!
+  unpinHashtag(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnpinHashtagInput!
+  ): UnpinHashtagResult!
+  unpinPost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnpinPostInput!
+  ): UnpinPostResult!
 
   """
   Deprecated APNS-only unregister mutation kept for existing iOS clients. New clients should call `unregisterPushNotificationTarget`.
   """
-  unregisterApnsDeviceToken(input: UnregisterApnsDeviceTokenInput!): UnregisterApnsDeviceTokenResult! @deprecated(reason: "Use `unregisterPushNotificationTarget` with `service: APNS` instead.")
+  unregisterApnsDeviceToken(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnregisterApnsDeviceTokenInput!
+  ): UnregisterApnsDeviceTokenResult! @deprecated(reason: "Use `unregisterPushNotificationTarget` with `service: APNS` instead.")
 
   """
   Deprecated FCM-only unregister mutation kept for existing Android clients. New clients should call `unregisterPushNotificationTarget`.
   """
-  unregisterFcmDeviceToken(input: UnregisterFcmDeviceTokenInput!): UnregisterFcmDeviceTokenResult! @deprecated(reason: "Use `unregisterPushNotificationTarget` with `service: FCM` instead.")
+  unregisterFcmDeviceToken(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnregisterFcmDeviceTokenInput!
+  ): UnregisterFcmDeviceTokenResult! @deprecated(reason: "Use `unregisterPushNotificationTarget` with `service: FCM` instead.")
 
   """
   Remove a push notification target owned by the authenticated viewer. `APNS` and `FCM` identify targets by `token`; `WEB_PUSH` identifies targets by `endpoint`.
   """
-  unregisterPushNotificationTarget(input: UnregisterPushNotificationTargetInput!): UnregisterPushNotificationTargetResult!
-  unsharePost(input: UnsharePostInput!): UnsharePostResult!
+  unregisterPushNotificationTarget(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnregisterPushNotificationTargetInput!
+  ): UnregisterPushNotificationTargetResult!
+  unsharePost(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UnsharePostInput!
+  ): UnsharePostResult!
 
   """
   Unsubscribe this instance's instance actor from a relay (sends an `Undo` of the original `Follow` and removes the subscription). Requires a moderator account. Returns the removed subscription's global id, or `null` when no subscription has that id.
@@ -3102,8 +4866,18 @@ type Mutation {
     """The `RelaySubscription`'s global id."""
     id: ID!
   ): UnsubscribeRelayResult
-  updateAccount(input: UpdateAccountInput!): UpdateAccountPayload!
-  updateArticle(input: UpdateArticleInput!): UpdateArticleResult!
+  updateAccount(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UpdateAccountInput!
+  ): UpdateAccountPayload!
+  updateArticle(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UpdateArticleInput!
+  ): UpdateArticleResult!
 
   """
   Move an open moderation case between `PENDING` and `REVIEWING`. Resolution happens exclusively through `takeModerationAction`. Requires a moderator account.  Returns `null` when the case is not open.
@@ -3115,15 +4889,79 @@ type Mutation {
     """The new status; only `PENDING` or `REVIEWING`."""
     status: FlagStatus!
   ): UpdateFlagCaseStatusResult
-  updateNote(input: UpdateNoteInput!): UpdateNoteResult!
-  updateNotificationEmailDigestSettings(input: UpdateNotificationEmailDigestSettingsInput!): UpdateNotificationEmailDigestSettingsPayload!
-  updateOrganizationMemberRole(input: UpdateOrganizationMemberRoleInput!): UpdateOrganizationMemberRoleResult!
+  updateNote(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UpdateNoteInput!
+  ): UpdateNoteResult!
+  updateNotificationEmailDigestSettings(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UpdateNotificationEmailDigestSettingsInput!
+  ): UpdateNotificationEmailDigestSettingsPayload!
+  updateOrganizationMemberRole(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: UpdateOrganizationMemberRoleInput!
+  ): UpdateOrganizationMemberRoleResult!
 
   """
-  Complete passkey registration by verifying the authenticator response from `getPasskeyRegistrationOptions`. On success, the new `Passkey` is returned. Requires authentication.
+  Confirm the emailed code and add the verified address, or verify an existing legacy row. Requires the initiating session but does not require renewed authentication while its approved challenge is still valid. Five incorrect attempts exhaust the request.
   """
-  verifyPasskeyRegistration(accountId: ID!, name: String!, platform: String = "web", registrationResponse: JSON!): PasskeyRegistrationResult!
-  voteOnPoll(input: VoteOnPollInput!): VoteOnPollResult!
+  verifyAccountEmail(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: VerifyAccountEmailInput!
+  ): VerifyAccountEmailResult!
+
+  """
+  Complete passkey registration by verifying the authenticator response from `getPasskeyRegistrationOptions`. On success, the new `Passkey` is returned. Requires authentication. Passkey-only accounts also require exactly one fresh `REGISTER` assertion or a session-bound recovery grant; invalid proof fails with `INVALID_ASSERTION`.
+  """
+  verifyPasskeyRegistration(
+    accountId: ID!
+
+    """
+    A label that distinguishes this passkey from the account's other passkeys. Surrounding whitespace is trimmed, and a blank name is rejected with a `BAD_USER_INPUT` error.
+    """
+    name: String!
+    platform: String = "web"
+
+    """
+    One-time ten-minute grant from `loginByRecoveryCode`, consumed only after successful registration with its recovery session. Cannot be combined with assertion arguments.
+    """
+    recoveryRegistrationToken: String
+    registrationResponse: JSON!
+
+    """
+    Fresh existing-key assertion for `REGISTER`. Must accompany `securityChallengeId` and cannot be combined with a recovery grant.
+    """
+    securityAuthenticationResponse: JSON
+
+    """
+    Purpose `REGISTER` challenge for this session; required with `securityAuthenticationResponse` in passkey-only mode unless a recovery grant is provided.
+    """
+    securityChallengeId: UUID
+  ): PasskeyRegistrationResult!
+  voteOnPoll(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: VoteOnPollInput!
+  ): VoteOnPollResult!
+
+  """
+  Withdraw a published translation from an article and send an ActivityPub `Update`. Requires authentication.
+  """
+  withdrawArticleTranslation(
+    """
+    Mutation-specific parameters and an optional `clientMutationId` for response correlation.
+    """
+    input: WithdrawArticleTranslationInput!
+  ): WithdrawArticleTranslationResult!
 }
 
 input MuteActorInput {
@@ -3134,10 +4972,17 @@ input MuteActorInput {
 
   """The global ID of the `Actor` to mute."""
   actorId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
 type MuteActorPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The actor that was muted."""
@@ -3304,6 +5149,19 @@ type Note implements Node & Post & Reactable {
   content: HTML!
 
   """
+  The best content variant for `language`: BCP 47 negotiation among `contentVariants` first, then the default variant. Omit `language` to get the default variant. Use this to render a post in the reader's language.
+  """
+  contentVariant(
+    """The preferred language, usually the viewer's locale."""
+    language: Locale
+  ): PostContentVariant!
+
+  """
+  Every stored content variant of this post, default first. Not paginated: it mirrors the bounded language alternatives of one ActivityPub object. It lists content-bearing variants only; a title- or summary-only language entry never appears by itself.
+  """
+  contentVariants: [PostContentVariant!]!
+
+  """
   Every reply below this post (replies, replies to replies, and so on), flattened in depth-first order with siblings ordered by `published`. A node's parent (`replyTarget`) always appears before the node itself, including across pages, so clients can rebuild the tree from `replyTarget` ids alone. Subtrees rooted at a censored post, a post by a sanction-hidden actor, or a post invisible to the viewer are pruned along with that post. Traversal depth is capped at `maxDepth`; fetch a deeper branch from the deepest returned post's own `descendants`. Only forward pagination (`first`/`after`) is supported. Pass `actingAccountId` for an organization perspective.
   """
   descendants(
@@ -3324,7 +5182,7 @@ type Note implements Node & Post & Reactable {
   engagementStats: PostEngagementStats!
 
   """
-  Plain-text excerpt of the post. Returns `summary` when set; otherwise falls back to the HTML content stripped of tags. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
+  Plain-text excerpt of the post. Returns `summary` when its text is nonblank; otherwise falls back to the HTML content stripped of tags. Sensitive posts without a nonblank summary return an empty string so previews do not reveal their body without a content warning. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
   """
   excerpt: String!
 
@@ -3399,7 +5257,15 @@ type Note implements Node & Post & Reactable {
   """
   organizationAuthor: OrganizationPostAuthor
   published: DateTime!
+
+  """
+  Who may embed this post as a quote. Posts with `FOLLOWERS`, `DIRECT`, or `NONE` visibility always use `SELF` regardless of a broader received policy.
+  """
   quotePolicy: QuotePolicy!
+
+  """
+  The cross-instance approval state when this post quotes another post. `null` means no request is outstanding or the request was approved.
+  """
   quoteTargetState: QuoteTargetState
 
   """
@@ -3453,7 +5319,12 @@ type Note implements Node & Post & Reactable {
   ): PostRepliesConnection!
 
   """
-  The post this post is a reply to. `null` for top-level posts, and also when the parent is not visible to the authenticated viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
+  Whether this post has a recorded reply target, including when the parent cannot be retrieved or shown to the viewer. Use `replyTarget` to read the parent when it is available to the viewer.
+  """
+  reply: Boolean!
+
+  """
+  The post this post is a reply to. Returns `null` for top-level posts, unresolved parents, and parents hidden from the viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Use `reply` to distinguish replies with no visible parent from top-level posts. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
   """
   replyTarget(
     """
@@ -3576,6 +5447,10 @@ type Note implements Node & Post & Reactable {
     """
     actingAccountId: ID
   ): Boolean!
+
+  """
+  The audience allowed to view this post and whether it appears in public timelines. The value cannot be changed after the post has been federated.
+  """
   visibility: PostVisibility!
 }
 
@@ -3604,8 +5479,18 @@ type NotificationActorsConnectionEdge {
 Discriminant values for categorizing notifications. The Notification interface is polymorphic; use this enum when filtering by category.
 """
 enum NotificationType {
+  """
+  The original of an article this account is credited with translating was changed, so the translation needs review.
+  """
+  ARTICLE_TRANSLATION_SOURCE_CHANGED
+
   """Someone followed this account."""
   FOLLOW
+
+  """
+  This account received invitation slots from a moderator or from the automatic distribution.
+  """
+  INVITATION_GRANTED
 
   """Someone @-mentioned this account in a post."""
   MENTION
@@ -3796,11 +5681,11 @@ type OrganizationPermissionError {
 }
 
 """
-Attribution metadata for a post written through an organization account. The `Post.actor` remains the organization; this object records which personal member created it and whether that member should be shown as a co-author.
+Attribution metadata for a post written through an organization account. The `Post.actor` remains the organization; this object records which personal member is credited as a co-author and which personal account actually published it. The two differ when one member publishes a shared draft created by another.
 """
 type OrganizationPostAuthor {
   """
-  Whether clients should display only the organization or include the member as a co-author.
+  Whether clients should display only the organization or include the credited member as a co-author.
   """
   attributionMode: PostAttributionMode!
 
@@ -3814,6 +5699,11 @@ type OrganizationPostAuthor {
 
   """The organization account that authored the post."""
   organization: Account!
+
+  """
+  The personal account that actually executed the publication, for audit. Visible only to moderators, because `ACTING_ACCOUNT_ONLY` posts deliberately hide the personal member. `null` when that account has been deleted.
+  """
+  publisher: Account
 }
 
 """
@@ -3859,6 +5749,9 @@ type PasskeyRegistrationResult {
 Pin a followed hashtag to the sidebar. The hashtag must already be followed. Requires authentication.
 """
 input PinHashtagInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Hashtag name to pin (with or without leading `#`)."""
@@ -3866,6 +5759,9 @@ input PinHashtagInput {
 }
 
 type PinHashtagPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The normalized hashtag name that was pinned."""
@@ -3885,6 +5781,10 @@ input PinPostInput {
   Optional `Account` ID that changes viewer-relative checks to an organization account managed by the authenticated viewer. Omit this argument to use the authenticated viewer's personal account.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global ID of the post to pin."""
@@ -3892,6 +5792,9 @@ input PinPostInput {
 }
 
 type PinPostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   post: Post!
 }
@@ -4068,6 +5971,19 @@ interface Post implements Node & Reactable {
   content: HTML!
 
   """
+  The best content variant for `language`: BCP 47 negotiation among `contentVariants` first, then the default variant. Omit `language` to get the default variant. Use this to render a post in the reader's language.
+  """
+  contentVariant(
+    """The preferred language, usually the viewer's locale."""
+    language: Locale
+  ): PostContentVariant!
+
+  """
+  Every stored content variant of this post, default first. Not paginated: it mirrors the bounded language alternatives of one ActivityPub object. It lists content-bearing variants only; a title- or summary-only language entry never appears by itself.
+  """
+  contentVariants: [PostContentVariant!]!
+
+  """
   Every reply below this post (replies, replies to replies, and so on), flattened in depth-first order with siblings ordered by `published`. A node's parent (`replyTarget`) always appears before the node itself, including across pages, so clients can rebuild the tree from `replyTarget` ids alone. Subtrees rooted at a censored post, a post by a sanction-hidden actor, or a post invisible to the viewer are pruned along with that post. Traversal depth is capped at `maxDepth`; fetch a deeper branch from the deepest returned post's own `descendants`. Only forward pagination (`first`/`after`) is supported. Pass `actingAccountId` for an organization perspective.
   """
   descendants(
@@ -4088,7 +6004,7 @@ interface Post implements Node & Reactable {
   engagementStats: PostEngagementStats!
 
   """
-  Plain-text excerpt of the post. Returns `summary` when set; otherwise falls back to the HTML content stripped of tags. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
+  Plain-text excerpt of the post. Returns `summary` when its text is nonblank; otherwise falls back to the HTML content stripped of tags. Sensitive posts without a nonblank summary return an empty string so previews do not reveal their body without a content warning. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
   """
   excerpt: String!
 
@@ -4163,7 +6079,15 @@ interface Post implements Node & Reactable {
   """
   organizationAuthor: OrganizationPostAuthor
   published: DateTime!
+
+  """
+  Who may embed this post as a quote. Posts with `FOLLOWERS`, `DIRECT`, or `NONE` visibility always use `SELF` regardless of a broader received policy.
+  """
   quotePolicy: QuotePolicy!
+
+  """
+  The cross-instance approval state when this post quotes another post. `null` means no request is outstanding or the request was approved.
+  """
   quoteTargetState: QuoteTargetState
 
   """
@@ -4207,7 +6131,12 @@ interface Post implements Node & Reactable {
   ): PostRepliesConnection!
 
   """
-  The post this post is a reply to. `null` for top-level posts, and also when the parent is not visible to the authenticated viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
+  Whether this post has a recorded reply target, including when the parent cannot be retrieved or shown to the viewer. Use `replyTarget` to read the parent when it is available to the viewer.
+  """
+  reply: Boolean!
+
+  """
+  The post this post is a reply to. Returns `null` for top-level posts, unresolved parents, and parents hidden from the viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Use `reply` to distinguish replies with no visible parent from top-level posts. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
   """
   replyTarget(
     """
@@ -4325,6 +6254,10 @@ interface Post implements Node & Reactable {
     """
     actingAccountId: ID
   ): Boolean!
+
+  """
+  The audience allowed to view this post and whether it appears in public timelines. The value cannot be changed after the post has been federated.
+  """
   visibility: PostVisibility!
 }
 
@@ -4339,18 +6272,116 @@ type PostAncestorsConnectionEdge {
 }
 
 """
-How a post written through an organization account should display the personal member who created it.
+How a post written through an organization account should display the personal member credited with it.
 """
 enum PostAttributionMode {
   """
-  Show only the acting account as the public author. For organization posts, the member remains recorded for audit and management but is not shown as a co-author.
+  Show only the organization account as the public author. The credited member (the publisher, or the shared draft's creator) is still recorded for audit and management but not shown as a co-author.
   """
   ACTING_ACCOUNT_ONLY
 
   """
-  Show the organization account as the primary author and the personal member as a co-author.
+  Show the organization account as the primary author and a specific personal member as a co-author. For shared article drafts the member defaults to the draft's creator unless an explicit `attributionAccountId` is given.
   """
   ACTING_ACCOUNT_WITH_VIEWER
+}
+
+"""
+Translation metadata of one `PostContentVariant`, following [FEP-22cd](https://w3id.org/fep/22cd). For remote posts every field is a claim made by the publishing server (see `publisherAsserted`): it is not verified, and the credited translators gain no authority over the post.
+"""
+type PostContentTranslation {
+  """
+  Whether the post's own attributed actor is among the credited translators, so the credit can read as translated by the author.
+  """
+  byAuthor: Boolean!
+
+  """
+  Whether the translation reflects the current source. Show a notice for `SOURCE_CHANGED`, and never present `UNKNOWN` as current.
+  """
+  freshness: PostTranslationFreshness!
+
+  """
+  How the translation was produced. Prefer this over inspecting `translators`: a deleted or unresolved account must not turn human work into machine output or the reverse.
+  """
+  kind: PostTranslationKind!
+
+  """
+  `true` for a remote post: the metadata was asserted by the publishing server and not verified here. `false` for a local article, whose metadata this server records itself.
+  """
+  publisherAsserted: Boolean!
+
+  """
+  The FEP-22cd `sourceUpdated` value: the source's `updated` (or `published`) timestamp this translation is known to reflect. `null` when no claim is made, which is always the case for unreviewed machine output.
+  """
+  sourceUpdated: DateTime
+
+  """
+  IRIs of every actor credited for this translation, exactly as published, including actors this server cannot resolve and deleted accounts (whose IRIs now resolve to a `Tombstone`). Their order has no meaning. Empty for a legacy version whose translator is unknown.
+  """
+  translatorIris: [URL!]!
+
+  """
+  The credited actors this server knows, a subset of `translatorIris`. Use it to link to their profiles; an IRI missing here is not evidence of machine translation.
+  """
+  translators: [Actor!]!
+}
+
+"""
+One language version of a post's content. Remote posts get one per language in the ActivityStreams `contentMap`; local articles get one per published language version. A post that published no language alternatives has a single variant built from its own fields. Content-bearing fields are emptied under the same censorship and moderation-sanction rules as `Post.content`.
+"""
+type PostContentVariant {
+  """
+  Full HTML content in this language, rendered like `Post.content`. Empty when redacted for the viewer.
+  """
+  content: HTML!
+
+  """
+  Whether this is the default variant: the ActivityPub default value for a remote post, or the original language for a local article. At most one variant of a post is the default.
+  """
+  default: Boolean!
+
+  """
+  Plain-text excerpt: `summary` when its text is nonblank, otherwise the content stripped of tags. Empty when redacted for the viewer or when the post is sensitive and this variant has no nonblank summary.
+  """
+  excerpt: String!
+
+  """
+  A sanitized HTML preview clipped to about `maxChars` visible characters, like `Post.excerptHtml`. It does not fall back to `summary`. Empty when redacted for the viewer.
+  """
+  excerptHtml(
+    """Approximate number of visible characters to keep."""
+    maxChars: Int!
+  ): HTML!
+
+  """
+  BCP 47 language tag of this variant. `null` when the publisher supplied a default value without a language tag.
+  """
+  language: Locale
+
+  """
+  Title in this language. `null` when the publisher gave no title in this language (it never falls back to another language) or when the content is redacted for the viewer.
+  """
+  name: String
+
+  """
+  The language this variant was translated from, when known. `null` for a default or original variant and for remote language alternatives, which are not necessarily translations; use `translation` to tell whether one is.
+  """
+  originalLanguage: Locale
+
+  """
+  Summary in this language, or `null` when there is none or the content is redacted for the viewer.
+  """
+  summary: String
+
+  """
+  Translation credit and freshness, or `null` when this variant is not known to be a translation (an original, a default value, or a remote language alternative without FEP-22cd metadata), or when the content is redacted for the viewer.
+  """
+  translation: PostContentTranslation
+
+  """
+  Web page of this language version when the publisher has one, otherwise the post's own URL (or IRI).  When the content is redacted for the viewer, a remote post or boost wrapper gets the local permalink that renders the notice instead, like `Post.iri`.
+  """
+  url: URL!
 }
 
 type PostDescendantsConnection {
@@ -4538,6 +6569,49 @@ type PostSharesConnectionEdge {
 }
 
 """
+Whether a translated `PostContentVariant` reflects the current version of its source.
+"""
+enum PostTranslationFreshness {
+  """The translation was reviewed against the current source."""
+  CURRENT
+
+  """
+  The source changed after the translation was last reviewed, so it may miss those changes. It does not mean the translation is wrong.
+  """
+  SOURCE_CHANGED
+
+  """
+  No freshness information: nobody recorded which source version the translation follows (or, for a remote post, the publisher made no claim). Never present this as `CURRENT` or as a known source change.
+  """
+  UNKNOWN
+}
+
+"""
+How a translated `PostContentVariant` was produced, as far as it is known. For local articles it follows `ArticleContent.provenance`; for remote posts it is derived from the actor types the publisher credited in its [FEP-22cd](https://w3id.org/fep/22cd) metadata.
+"""
+enum PostTranslationKind {
+  """
+  Translated by people (only `Person`, `Organization`, or `Group` actors are credited).
+  """
+  HUMAN
+
+  """
+  Machine output that no person reviewed (only `Application` or `Service` actors are credited).
+  """
+  MACHINE
+
+  """
+  Machine output reviewed by a person. The credited person reviewed it; do not present them as having translated it from scratch.
+  """
+  MACHINE_REVIEWED
+
+  """
+  Not established: a legacy local version, or a remote one whose credited actors could not all be resolved or that credits nobody. Never present this as either human or machine translation.
+  """
+  UNKNOWN
+}
+
+"""
 Discriminant used to filter a connection to a single post type. This enum does not appear on the `Post` interface itself; use __typename` or inline fragments to distinguish concrete types.
 """
 enum PostType {
@@ -4588,33 +6662,95 @@ enum PostVisibility {
 }
 
 """
-Publish an article draft, converting it to a live `Article` post and deleting the draft. Sends an ActivityPub `Create` activity. Requires authentication.
+Publish an article draft, converting it to a live `Article` post and deleting the draft. The article is published as the draft's owning workspace account (personal or organization), which therefore must be an account the viewer can post for. For an organization draft, `attributionMode` and `attributionAccountId` choose which personal member is credited as co-author (defaulting to the draft's creator). Pass the draft's current `revision` to reject a concurrent edit with `ArticleDraftConflictError`; omitting it publishes the current content. Sends an ActivityPub `Create` activity. Requires authentication.
 """
 input PublishArticleDraftInput {
   """
-  Optional `Account` id to publish as. The draft must still be owned by the authenticated personal account; this only changes the published article's author.
+  Deprecated organization-publishing argument, kept for compatibility during the rollout. For a personally owned draft it behaves as before and publishes the article as that organization, which the viewer must be able to post for; new clients should move the draft with `moveArticleDraftToOrganization` instead. For an organization draft it must equal the draft's owning account.
   """
-  actingAccountId: ID
+  actingAccountId: ID @deprecated(reason: "Use `moveArticleDraftToOrganization` to publish a draft as an organization. This argument only keeps pre-upgrade clients working during the rollout.")
   allowLlmTranslation: Boolean
 
   """
-  How to display the personal member when `actingAccountId` is an organization. Defaults to `ACTING_ACCOUNT_ONLY`; invalid when publishing as a personal account.
+  Personal member `Account` to credit as co-author of an organization draft. Defaults to the draft's creator when the creator is still an accepted member, otherwise the publisher. Must be an accepted member of the owning organization, and is invalid together with `ACTING_ACCOUNT_ONLY` or a personal draft.
+  """
+  attributionAccountId: ID
+
+  """
+  How to display the credited personal member when the draft is owned by an organization. Defaults to `ACTING_ACCOUNT_ONLY`; invalid when the draft is personally owned.
   """
   attributionMode: PostAttributionMode
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   id: ID!
   language: Locale!
   quotePolicy: QuotePolicy
+
+  """
+  The `ArticleDraft.revision` being published. When provided, a stale value returns `ArticleDraftConflictError` so a concurrent edit is not lost. Omit it to publish whatever is currently stored; this is a transition escape hatch for clients built before revision-based conflict checks and will be required in a later release.
+  """
+  revision: Int
   slug: String!
+
+  """
+  Private translation drafts to publish together with the original, each with the exact revision the publisher reviewed. Unlisted translation drafts stay private under the published article. Any stale revision, foreign draft, empty translation, or duplicate language aborts the whole publication without partial writes.
+  """
+  translations: [PublishArticleTranslationSelection!]
 }
 
 type PublishArticleDraftPayload {
   article: Article!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   deletedDraftId: ID!
 }
 
-union PublishArticleDraftResult = ActorSuspendedError | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError | PublishArticleDraftPayload
+union PublishArticleDraftResult = ActorSuspendedError | ArticleDraftConflictError | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError | PublishArticleDraftPayload
+
+"""
+Publish one private translation draft into an already-published article's public content, replacing the language version that readers currently see. The stored revision is checked so a concurrent edit returns `ArticleDraftConflictError`. The credited translator, provenance and reviewed baseline come from the draft; the original post's title, body and summary are untouched. Requires authentication.
+"""
+input PublishArticleTranslationInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+  id: UUID!
+
+  """The `ArticleTranslationDraft.revision` being published."""
+  revision: Int!
+
+  """
+  The `ArticleSourceRevision.uuid` the publisher was shown while reviewing (normally `Article.currentSourceRevision`). It becomes the published version's baseline and records the publisher as its reviewer, so a translation published against the current original reads as `CURRENT` and one published from a stale editor stays `NEEDS_REVIEW`. Omit it only when the article has no snapshot to name: the draft's stored baseline is then published unchanged and no reviewer evidence is recorded.
+  """
+  sourceRevisionId: UUID
+}
+
+type PublishArticleTranslationPayload {
+  article: Article!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+  language: Locale!
+}
+
+union PublishArticleTranslationResult = ActorSuspendedError | ArticleDraftConflictError | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError | PublishArticleTranslationPayload
+
+"""
+One private translation draft selected for initial publication. The `revision` is checked inside the publication transaction so a translation another member saved after the checklist loaded makes the whole publication fail instead of publishing unreviewed text.
+"""
+input PublishArticleTranslationSelection {
+  id: UUID!
+  revision: Int!
+}
 
 """
 Controls how much post content may be included in push notification payloads. Payloads can be displayed on a lock screen and pass through third-party push services.
@@ -4697,6 +6833,19 @@ type Query {
   ): AdminAccountConnection
 
   """
+  Read private analytics for a source-backed local article. Returns `null` without authentication, for an unknown source, or when the viewer is neither the personal author, an accepted member of the organization author, nor a moderator.
+  """
+  articleAnalytics(
+    """
+    Stable local source UUID from `Article.sourceId`; slug changes do not change this identifier.
+    """
+    articleSourceId: UUID!
+
+    """UTC calendar range to aggregate. Defaults to 30 days."""
+    range: ArticleAnalyticsRange = THIRTY_DAYS
+  ): ArticleAnalytics
+
+  """
   Look up a locally-authored article by the author's handle, publication year, and URL slug. This is the resolver for the canonical article permalink path `/@{handle}/{year}/{slug}`.
   """
   articleByYearAndSlug(
@@ -4710,7 +6859,7 @@ type Query {
   ): Article
 
   """
-  Look up an article draft by its global `id` or its `uuid`. Requires authentication; only returns drafts owned by the authenticated viewer.
+  Look up an article draft by its global `id` or its `uuid`. Requires authentication; returns the draft only when the viewer owns it or is an accepted member of its owning organization. Returns `null` for missing and inaccessible drafts alike, so it never leaks the existence of another workspace's draft.
   """
   articleDraft(id: ID, uuid: UUID): ArticleDraft
   availableLocales: [Locale!]!
@@ -4744,6 +6893,17 @@ type Query {
   Look up a known fediverse instance by its host name. Returns `null` if this instance has not been discovered yet.
   """
   instanceByHost(host: String!): Instance
+
+  """
+  Moderator-only, newest-first history of committed invitation distributions. Returns null when the viewer is not a moderator. The cursor is opaque and encodes the exact PostgreSQL timestamp, so rows committed within the same millisecond paginate correctly.
+  """
+  invitationDistributions(
+    """Opaque cursor from a previous `endCursor`."""
+    after: String
+
+    """Maximum rows to return, between 1 and 100."""
+    first: Int = 20
+  ): InvitationDistributionConnection
 
   """
   Look up a specific invitation link by its UUID and the inviter's username. Returns `null` if the link does not exist or the `username` does not match the link's owner (prevents link enumeration).
@@ -4866,7 +7026,16 @@ type Query {
     """
     id: UUID!
   ): PostLink
-  node(id: ID!): Node
+
+  """
+  Look up a node using its opaque global ID. Returns `null` for a post that has been deleted; other loading failures are reported as errors.
+  """
+  node(
+    """
+    The opaque global `ID` returned by a node's `id` field, not its database UUID or ActivityPub IRI.
+    """
+    id: ID!
+  ): Node
   nodes(ids: [ID!]!): [Node]!
 
   """
@@ -5135,6 +7304,19 @@ type Question implements Node & Post & Reactable {
   content: HTML!
 
   """
+  The best content variant for `language`: BCP 47 negotiation among `contentVariants` first, then the default variant. Omit `language` to get the default variant. Use this to render a post in the reader's language.
+  """
+  contentVariant(
+    """The preferred language, usually the viewer's locale."""
+    language: Locale
+  ): PostContentVariant!
+
+  """
+  Every stored content variant of this post, default first. Not paginated: it mirrors the bounded language alternatives of one ActivityPub object. It lists content-bearing variants only; a title- or summary-only language entry never appears by itself.
+  """
+  contentVariants: [PostContentVariant!]!
+
+  """
   Every reply below this post (replies, replies to replies, and so on), flattened in depth-first order with siblings ordered by `published`. A node's parent (`replyTarget`) always appears before the node itself, including across pages, so clients can rebuild the tree from `replyTarget` ids alone. Subtrees rooted at a censored post, a post by a sanction-hidden actor, or a post invisible to the viewer are pruned along with that post. Traversal depth is capped at `maxDepth`; fetch a deeper branch from the deepest returned post's own `descendants`. Only forward pagination (`first`/`after`) is supported. Pass `actingAccountId` for an organization perspective.
   """
   descendants(
@@ -5155,7 +7337,7 @@ type Question implements Node & Post & Reactable {
   engagementStats: PostEngagementStats!
 
   """
-  Plain-text excerpt of the post. Returns `summary` when set; otherwise falls back to the HTML content stripped of tags. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
+  Plain-text excerpt of the post. Returns `summary` when its text is nonblank; otherwise falls back to the HTML content stripped of tags. Sensitive posts without a nonblank summary return an empty string so previews do not reveal their body without a content warning. For a truncated HTML preview, use `excerptHtml` instead.  Empty when the post is censored or its author is hidden by a moderation sanction (or it boosts such a post) and the viewer is neither the content's author nor a moderator.
   """
   excerpt: String!
 
@@ -5239,7 +7421,15 @@ type Question implements Node & Post & Reactable {
   When this `Question` was published according to its local source or remote ActivityPub object.
   """
   published: DateTime!
+
+  """
+  Who may embed this post as a quote. Posts with `FOLLOWERS`, `DIRECT`, or `NONE` visibility always use `SELF` regardless of a broader received policy.
+  """
   quotePolicy: QuotePolicy!
+
+  """
+  The cross-instance approval state when this post quotes another post. `null` means no request is outstanding or the request was approved.
+  """
   quoteTargetState: QuoteTargetState
 
   """
@@ -5283,7 +7473,12 @@ type Question implements Node & Post & Reactable {
   ): PostRepliesConnection!
 
   """
-  The post this post is a reply to. `null` for top-level posts, and also when the parent is not visible to the authenticated viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
+  Whether this post has a recorded reply target, including when the parent cannot be retrieved or shown to the viewer. Use `replyTarget` to read the parent when it is available to the viewer.
+  """
+  reply: Boolean!
+
+  """
+  The post this post is a reply to. Returns `null` for top-level posts, unresolved parents, and parents hidden from the viewer (e.g., a followers-only post by an actor the viewer does not follow, or a post whose author is hidden by a moderation sanction), so a public reply cannot leak its private parent. A censored parent is still returned and self-redacts its content-bearing fields. Use `reply` to distinguish replies with no visible parent from top-level posts. Pass `actingAccountId` for an organization perspective, matching the perspective of the surrounding query.
   """
   replyTarget(
     """
@@ -5547,6 +7742,29 @@ type RecomputeNewsScoresPayload {
 
 union RecomputeNewsScoresResult = NotAuthenticatedError | NotAuthorizedError | RecomputeNewsScoresPayload
 
+"""
+Result of a best-effort article view record attempt. Rejected, duplicate, editor, and identifiable-bot views return `false`.
+"""
+type RecordArticleViewPayload {
+  """Whether this request incremented the article aggregates."""
+  counted: Boolean!
+}
+
+"""
+Successful one-time recovery login. Email sign-in remains disabled; the separate registration token authorizes one new passkey for ten minutes.
+"""
+type RecoveryLoginPayload {
+  """
+  Single-use passkey registration grant, bound to this session and security generation for ten minutes. Keep only in temporary client memory; submit as `verifyPasskeyRegistration.recoveryRegistrationToken`.
+  """
+  registrationToken: String!
+
+  """
+  Recovery session to use as the cookie or bearer token before registering a replacement passkey. It cannot authorize a security-setting change by itself.
+  """
+  session: Session!
+}
+
 enum RedeemEmailError {
   EMAIL_ALREADY_TAKEN
   EMAIL_INVALID
@@ -5583,7 +7801,15 @@ enum RedeemVerifyUrlError {
 Force a re-fetch of a remote actor or post from its origin server and overwrite the cached copy, for when the local copy is stale or broken (a renamed profile, an edited post, a missing avatar). Requires a moderator account. The fetched object only: it does not pull the actor's outbox or the post's reply tree.
 """
 input RefreshRemoteObjectInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
+
+  """
+  A local `Account.id` to sign the target and required ActivityPub dependencies. Omit or pass `null` for an unsigned refetch. The calling moderator retains their own local permissions.
+  """
+  fetchAsAccountId: ID
 
   """
   The object to refresh, given as its ActivityPub IRI, an HTTP URL, or a `@user@host` handle. Resolved via the same federation lookup as `searchObject`. Must point to a remote object: refreshing a local actor or post raises `InvalidInputError`.
@@ -5592,31 +7818,108 @@ input RefreshRemoteObjectInput {
 }
 
 """
-The refreshed object. Exactly one of `actor` or `post` is non-`null`, matching whichever kind the URI resolved to.
+Successful refresh. Both fields are `null` when the refreshed post is hidden from the calling moderator.
 """
 type RefreshRemoteObjectPayload {
   """The refreshed remote actor, or `null` when the URI resolved to a post."""
   actor: Actor
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """
-  The refreshed remote post, or `null` when the URI resolved to an actor.
+  The refreshed post if visible to the calling moderator, or `null` for a hidden post or a refreshed actor.
   """
   post: Post
 }
 
 """
-Result of refreshing a remote object: the refreshed actor or post on success, or a typed error.
+Result of refreshing a remote object: the refreshed actor or post when visible on success, or a typed error.
 """
 union RefreshRemoteObjectResult = InvalidInputError | NotAuthenticatedError | NotAuthorizedError | RefreshRemoteObjectPayload
+
+"""
+Input for `regenerateAccountRecoveryCodes`, including a fresh purpose-bound passkey assertion.
+"""
+input RegenerateAccountRecoveryCodesInput {
+  """The authenticator's signed assertion with user verification."""
+  authenticationResponse: JSON!
+
+  """
+  Identifier from `getAccountSecurityAuthenticationOptions` for this operation and session.
+  """
+  challengeId: UUID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """Preferred language for the security-change email notice."""
+  locale: Locale!
+
+  """
+  Passkey client platform: `web`, `android`, or `ios`; determines accepted origins.
+  """
+  platform: String = "web"
+}
+
+"""
+The committed security setting, plus credentials available only in this response when applicable.
+"""
+type RegenerateAccountRecoveryCodesPayload {
+  """
+  Updated account; select its private security fields to update the client.
+  """
+  account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+
+  """
+  Exactly ten one-time codes, each with 128 bits of entropy. Save offline; do not normalize these into a client cache or telemetry. This plaintext cannot be retrieved later.
+  """
+  recoveryCodes: [String!]!
+
+  """
+  Replacement passkey session when the caller used recovery sign-in; `null` for an existing passkey session. Replace the client's cookie or bearer token before further requests because this change invalidates recovery sessions.
+  """
+  session: Session
+}
+
+"""
+A successful security-change payload or an authentication or security-setting error.
+"""
+union RegenerateAccountRecoveryCodesResult = AccountSecurityError | NotAuthenticatedError | RegenerateAccountRecoveryCodesPayload
 
 """The result of a successful invitations regeneration."""
 type RegenerateInvitationsPayload {
   """Number of accounts whose `leftInvitations` was incremented."""
   accountsAffected: Int!
 
-  """When the regeneration ran."""
+  """
+  The committed ledger row. Present for a new distribution and for a duplicate retry; null for a superseded tick.
+  """
+  distribution: InvitationDistribution
+
+  """
+  The logical end of the eligibility window covered by this run. For a delayed scheduled run this is the tick, not the wall-clock execution time.
+  """
   regenerated: DateTime!
+
+  """
+  `duplicate` for an idempotent retry of an already committed tick, `superseded` when a later run already advanced the cutoff, or null for a new distribution.
+  """
+  skipReason: String
+
+  """
+  True when this call did not create a new distribution because the tick was a duplicate retry or was superseded by a later run.
+  """
+  skipped: Boolean!
 
   """The updated regeneration status reflecting the just-recorded run."""
   status: InvitationRegenerationStatus!
@@ -5639,6 +7942,9 @@ type RegisterApnsDeviceTokenFailedError {
 Legacy input for registering an APNS device token. Use `RegisterPushNotificationTargetInput` for new clients.
 """
 input RegisterApnsDeviceTokenInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """APNS device token. Hex tokens are normalized before storage."""
@@ -5649,6 +7955,9 @@ input RegisterApnsDeviceTokenInput {
 Legacy APNS registration payload. New clients should read the unified `RegisterPushNotificationTargetPayload` fields instead.
 """
 type RegisterApnsDeviceTokenPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """When this APNS token was first registered."""
@@ -5678,6 +7987,9 @@ type RegisterFcmDeviceTokenFailedError {
 Legacy input for registering an FCM device token. Use `RegisterPushNotificationTargetInput` for new clients.
 """
 input RegisterFcmDeviceTokenInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """FCM registration token. Surrounding whitespace is trimmed."""
@@ -5688,6 +8000,9 @@ input RegisterFcmDeviceTokenInput {
 Legacy FCM registration payload. New clients should read the unified `RegisterPushNotificationTargetPayload` fields instead.
 """
 type RegisterFcmDeviceTokenPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """When this FCM token was first registered."""
@@ -5708,6 +8023,10 @@ Register or refresh a push notification target for the authenticated viewer. `AP
 input RegisterPushNotificationTargetInput {
   """URL-safe Base64 `auth` secret from `PushSubscription`."""
   auth: String
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -5734,6 +8053,9 @@ input RegisterPushNotificationTargetInput {
 Successful response for `registerPushNotificationTarget`. Contains the normalized `token` or `endpoint` that was stored.
 """
 type RegisterPushNotificationTargetPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """When this target was first registered."""
@@ -5758,11 +8080,11 @@ Result of registering a push notification target. Successful responses return th
 union RegisterPushNotificationTargetResult = InvalidInputError | NotAuthenticatedError | RegisterPushNotificationTargetPayload
 
 """
-A subscription that makes this instance's instance actor follow an ActivityPub relay, so the relay forwards public posts to this instance. Created via `subscribeRelay` and removed via `unsubscribeRelay`. Only moderators can read `RelaySubscription` values; it is purely server (instance) state and is not tied to any user account.
+A subscription that makes this instance's instance actor follow an ActivityPub relay. Once accepted, the relay can forward public posts to this instance and receives the initial `Create` for public local articles. Created via `subscribeRelay` and removed via `unsubscribeRelay`. Only moderators can read `RelaySubscription` values; it is purely server (instance) state and is not tied to any user account.
 """
 type RelaySubscription implements Node {
   """
-  When the relay accepted this instance's `Follow` (its `Accept` arrived), or `null` while the subscription is still pending. A relay only forwards posts once it has accepted.
+  When the relay accepted this instance's `Follow` (its `Accept` arrived), or `null` while the subscription is still pending. A relay only participates in inbound or outbound delivery once it has accepted.
   """
   accepted: DateTime
 
@@ -5779,6 +8101,35 @@ type RelaySubscription implements Node {
   uuid: UUID!
 }
 
+"""Input for `removeAccountEmail` on the authenticated personal account."""
+input RemoveAccountEmailInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """
+  Secondary address to remove. A legacy unverified address may also be removed.
+  """
+  email: Email!
+}
+
+"""The account after a secondary email credential was removed."""
+type RemoveAccountEmailPayload {
+  """Updated account without the removed credential."""
+  account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+}
+
+"""
+The removed address payload or an authentication or email-management error.
+"""
+union RemoveAccountEmailResult = AccountEmailError | NotAuthenticatedError | RemoveAccountEmailPayload
+
 """
 Remove one ActivityPub migration alias from a local account the authenticated viewer can manage: their own personal account, or an `ORGANIZATION` account they are an accepted `admin` of. Removing an alias only changes the account's `alsoKnownAs` list; it does not send or retract a remote `Move` activity.
 """
@@ -5792,6 +8143,10 @@ input RemoveAccountMigrationAliasInput {
   The exact previous actor IRI to remove from `Account.actor.aliases`. Missing aliases are accepted so clients can retry safely.
   """
   alias: URL!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
@@ -5800,6 +8155,10 @@ type RemoveAccountMigrationAliasPayload {
   The updated local account. Read `Account.actor.aliases` for the canonical set of previous actor IRIs now advertised as `alsoKnownAs`.
   """
   account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -5818,6 +8177,10 @@ input RemoveFollowerInput {
   `Actor` global ID for the follower to remove from the selected viewer account's followers. Passing the selected viewer account's own actor or an unknown actor returns `InvalidInputError`.
   """
   actorId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
@@ -5825,6 +8188,9 @@ input RemoveFollowerInput {
 Payload returned after successfully removing a follower. Contains the updated viewer `Actor` and removed follower `Actor` so clients can refresh counts and relationship state.
 """
 type RemoveFollowerPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The selected viewer account's `Actor` whose follower list changed."""
@@ -5861,6 +8227,9 @@ union RemoveNewsPreferredSharerResult = NotAuthenticatedError | NotAuthorizedErr
 Remove an accepted member or cancel a pending invitation from an organization. Only accepted organization administrators can remove members, and the last accepted member or administrator cannot be removed.
 """
 input RemoveOrganizationMemberInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global `Account` id of the personal member or invitee to remove."""
@@ -5873,6 +8242,9 @@ input RemoveOrganizationMemberInput {
 }
 
 type RemoveOrganizationMemberPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The organization membership that was removed."""
@@ -5889,6 +8261,10 @@ input RemoveReactionFromPostInput {
   Optional `Account` id to remove the reaction as. Omit to use the authenticated personal account; pass an organization account where the viewer is an accepted member to remove that organization's reaction.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   customEmojiId: ID
   emoji: String
@@ -5896,6 +8272,9 @@ input RemoveReactionFromPostInput {
 }
 
 type RemoveReactionFromPostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   success: Boolean!
 }
@@ -5942,16 +8321,67 @@ type ReplyNotification implements Node & Notification {
 union ReportContentResult = DuplicateReportError | Flag | InvalidInputError | NotAuthenticatedError
 
 """
+Input for `requestAccountEmailVerification` on the authenticated personal account.
+"""
+input RequestAccountEmailVerificationInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """
+  Address whose ownership to verify. Addresses belonging to another account are unavailable.
+  """
+  email: Email!
+
+  """
+  Preferred language for the verification email, with an English fallback.
+  """
+  locale: Locale!
+}
+
+"""
+A code was sent to the requested address. Enter it in the session that initiated the request.
+"""
+type RequestAccountEmailVerificationPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+
+  """Deadline for completing this request, fifteen minutes after issuance."""
+  expires: DateTime!
+
+  """
+  Opaque identifier of the session-bound verification request. The code is delivered only by email.
+  """
+  token: UUID!
+}
+
+"""
+The verification request payload or an authentication or email-management error.
+"""
+union RequestAccountEmailVerificationResult = AccountEmailError | NotAuthenticatedError | RequestAccountEmailVerificationPayload
+
+"""
 Request an LLM translation of an article into the given target language. Returns immediately; the translated `ArticleContent` appears asynchronously (check `beingTranslated`). Returns `LlmTranslationNotAllowedError` if translation is disabled on the article or the target language matches the source language.
 """
 input RequestArticleTranslationInput {
   articleId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   targetLanguage: Locale!
 }
 
 type RequestArticleTranslationPayload {
   article: Article!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -5968,6 +8398,10 @@ input RequestOrganizationConversionInput {
   Username of the personal account that may accept the conversion and become the first organization administrator.
   """
   adminUsername: String!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -5977,6 +8411,9 @@ input RequestOrganizationConversionInput {
 }
 
 type RequestOrganizationConversionPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """
@@ -5997,6 +8434,10 @@ input RevokeQuoteInput {
   Optional `Account` ID that changes viewer-relative checks to an organization account managed by the authenticated viewer. Omit this argument to use the authenticated viewer's personal account.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global ID of the quote post to revoke."""
@@ -6004,6 +8445,9 @@ input RevokeQuoteInput {
 }
 
 type RevokeQuotePayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   quote: Post!
   quotedPost: Post!
@@ -6055,12 +8499,30 @@ type Sanction {
 }
 
 """
-Create or update an article draft. Omit `id` to create a new draft. Requires authentication.
+Create or update an article draft. Omit `id` and `uuid` to create a new draft (a UUID is generated). Pass `actingAccountId` to create it in an organization workspace you can post for; it defaults to your personal account, and once created the owning workspace can only be changed with `moveArticleDraftToOrganization`. Pass the draft's `revision` on an update so a concurrent edit returns `ArticleDraftConflictError` instead of being overwritten; omitting it writes unconditionally, a transition escape hatch for clients built before revision-based checks. Requires authentication.
 """
 input SaveArticleDraftInput {
+  """
+  Workspace `Account` to create the draft in: your personal account or an organization you can post for. Only used when creating; when updating it must match the stored owner.
+  """
+  actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   content: Markdown!
   id: ID
+
+  """
+  Original language of the draft. Record it early so translation drafts can be added before publication; once translations exist the language can no longer be changed. Omit it to leave the stored language unchanged (a legacy draft keeps `null` until a save sets it). It must be one of the supported content locales.
+  """
+  language: Locale
+
+  """
+  The `ArticleDraft.revision` the client is editing from. With `id`, a matching revision updates the draft and a stale one returns `ArticleDraftConflictError`; omitting it writes unconditionally. With `uuid` and a revision the call updates an existing draft and fails if it is missing. With `uuid` and no revision the call creates the draft or updates it if it already exists (the pre-upgrade composer's path). Supplying `revision` without an identifier is invalid.
+  """
+  revision: Int
   tags: [String!]!
   title: String!
 
@@ -6069,11 +8531,49 @@ input SaveArticleDraftInput {
 }
 
 type SaveArticleDraftPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   draft: ArticleDraft!
 }
 
-union SaveArticleDraftResult = InvalidInputError | NotAuthenticatedError | SaveArticleDraftPayload
+union SaveArticleDraftResult = ArticleDraftConflictError | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError | SaveArticleDraftPayload
+
+"""
+Create or update a private translation draft attached to an article draft (`articleDraftId`) or a published article (`sourceId`). Omit the identifier to create one for a language; if that language already has a draft, the existing draft is returned unchanged instead of creating a duplicate. The credited translator defaults to the original's author (personal) or the authenticated individual (organization) and is not changed by an editor's save. Pass `revision` on update to reject a concurrent edit with `ArticleDraftConflictError`. Requires authentication.
+"""
+input SaveArticleTranslationDraftInput {
+  articleDraftId: UUID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+  content: Markdown!
+  id: UUID
+  language: Locale!
+
+  """
+  Where the starting text came from. Fixed at creation; omitting it defaults to `HUMAN`. `LLM` is accepted only when the language already has a completed automatic or AI-reviewed version to seed from.
+  """
+  provenance: ArticleTranslationProvenance
+  revision: Int
+  sourceId: UUID
+  title: String!
+  translatorId: UUID
+  uuid: UUID
+}
+
+type SaveArticleTranslationDraftPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+  draft: ArticleTranslationDraft!
+}
+
+union SaveArticleTranslationDraftResult = ArticleDraftConflictError | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError | SaveArticleTranslationDraftPayload
 
 union SearchObjectResult = EmptySearchQueryError | SearchedObject
 
@@ -6101,7 +8601,40 @@ type Session {
   userAgent: String
 }
 
+union SetInvitationAutoDistributionEnabledResult = InvitationRegenerationStatus | NotAuthenticatedError | NotAuthorizedError
+
 union SetNewsScorePenaltyResult = NotAuthenticatedError | NotAuthorizedError | PostLink
+
+"""
+Input for `setPrimaryAccountEmail` on the authenticated personal account.
+"""
+input SetPrimaryAccountEmailInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """
+  Verified address already belonging to the authenticated personal account.
+  """
+  email: Email!
+}
+
+"""The account after selecting its primary notification address."""
+type SetPrimaryAccountEmailPayload {
+  """Updated account with the selected primary address."""
+  account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+}
+
+"""
+The updated primary address payload or an authentication or email-management error.
+"""
+union SetPrimaryAccountEmailResult = AccountEmailError | NotAuthenticatedError | SetPrimaryAccountEmailPayload
 
 """A lowercase hex-encoded SHA-256 digest."""
 scalar Sha256
@@ -6126,11 +8659,18 @@ input SharePostInput {
   Optional `Account` id to boost as. Omit to boost as the authenticated personal account; pass an organization account where the viewer is an accepted member to boost as that organization.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   postId: ID!
 }
 
 type SharePostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   originalPost: Post!
   share: Post!
@@ -6203,9 +8743,12 @@ type StandardEmoji {
 }
 
 """
-Step 1 of direct image upload: obtain a pre-signed URL and headers for a PUT request. After uploading, call `finishMediumUpload` with the returned `uploadId`. Requires authentication.
+Step 1 of direct image upload: obtain a pre-signed URL and headers for a PUT request. After uploading, call `finishMediumUpload` with the returned `uploadId`. Filesystem-backed upload URLs use the configured canonical `ORIGIN`, which must be browser-reachable. Requires authentication.
 """
 input StartMediumUploadInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Exact number of bytes the client will upload."""
@@ -6216,6 +8759,9 @@ input StartMediumUploadInput {
 }
 
 type StartMediumUploadPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   expires: DateTime!
   headers: [MediumUploadHeader!]!
@@ -6248,12 +8794,20 @@ input UnblockActorInput {
   """
   actingAccountId: ID
   actorId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
 type UnblockActorPayload {
   blockee: Actor!
   blocker: Actor!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -6263,11 +8817,17 @@ union UnblockActorResult = InvalidInputError | NotAuthenticatedError | Organizat
 Remove a post from the viewer's bookmarks. Idempotent. Requires authentication.
 """
 input UnbookmarkPostInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   postId: ID!
 }
 
 type UnbookmarkPostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   post: Post
   unbookmarkedPostId: ID!
@@ -6281,10 +8841,17 @@ input UnfollowActorInput {
   """
   actingAccountId: ID
   actorId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
 type UnfollowActorPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   followee: Actor!
   follower: Actor!
@@ -6296,6 +8863,9 @@ union UnfollowActorResult = InvalidInputError | NotAuthenticatedError | Organiza
 Unfollow a hashtag. Idempotent: unfollowing a tag not followed succeeds silently. Requires authentication.
 """
 input UnfollowHashtagInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Hashtag name to unfollow (with or without leading `#`)."""
@@ -6303,6 +8873,9 @@ input UnfollowHashtagInput {
 }
 
 type UnfollowHashtagPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The normalized hashtag name that was unfollowed."""
@@ -6322,10 +8895,17 @@ input UnmuteActorInput {
 
   """The global ID of the `Actor` to unmute."""
   actorId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 }
 
 type UnmuteActorPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The actor that was unmuted."""
@@ -6341,6 +8921,9 @@ union UnmuteActorResult = InvalidInputError | NotAuthenticatedError | Organizati
 Remove a hashtag from the sidebar. Idempotent: unpinning an already-unpinned tag succeeds silently. Requires authentication.
 """
 input UnpinHashtagInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Hashtag name to unpin (with or without leading `#`)."""
@@ -6348,6 +8931,9 @@ input UnpinHashtagInput {
 }
 
 type UnpinHashtagPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The normalized hashtag name that was unpinned."""
@@ -6367,6 +8953,10 @@ input UnpinPostInput {
   Optional `Account` ID that changes viewer-relative checks to an organization account managed by the authenticated viewer. Omit this argument to use the authenticated viewer's personal account.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global ID of the post to unpin."""
@@ -6374,6 +8964,9 @@ input UnpinPostInput {
 }
 
 type UnpinPostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   post: Post!
   unpinnedPostId: ID!
@@ -6385,6 +8978,9 @@ union UnpinPostResult = InvalidInputError | NotAuthenticatedError | Organization
 Legacy input for unregistering an APNS device token. Use `UnregisterPushNotificationTargetInput` for new clients.
 """
 input UnregisterApnsDeviceTokenInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """APNS device token. Hex tokens are normalized before removal."""
@@ -6395,6 +8991,9 @@ input UnregisterApnsDeviceTokenInput {
 Legacy APNS unregister payload. New clients should read the unified `UnregisterPushNotificationTargetPayload` fields instead.
 """
 type UnregisterApnsDeviceTokenPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """Normalized APNS device token requested for removal."""
@@ -6412,6 +9011,9 @@ union UnregisterApnsDeviceTokenResult = InvalidInputError | NotAuthenticatedErro
 Legacy input for unregistering an FCM device token. Use `UnregisterPushNotificationTargetInput` for new clients.
 """
 input UnregisterFcmDeviceTokenInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """FCM registration token. Surrounding whitespace is trimmed."""
@@ -6422,6 +9024,9 @@ input UnregisterFcmDeviceTokenInput {
 Legacy FCM unregister payload. New clients should read the unified `UnregisterPushNotificationTargetPayload` fields instead.
 """
 type UnregisterFcmDeviceTokenPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """Trimmed FCM registration token requested for removal."""
@@ -6439,6 +9044,9 @@ union UnregisterFcmDeviceTokenResult = InvalidInputError | NotAuthenticatedError
 Remove a push notification target owned by the authenticated viewer. `APNS` and `FCM` identify targets by `token`; `WEB_PUSH` identifies targets by `endpoint`.
 """
 input UnregisterPushNotificationTargetInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -6457,6 +9065,9 @@ input UnregisterPushNotificationTargetInput {
 Successful response for `unregisterPushNotificationTarget`. Identifies the target requested for removal and whether it was owned by the viewer.
 """
 type UnregisterPushNotificationTargetPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """`WEB_PUSH` endpoint requested for removal."""
@@ -6487,11 +9098,18 @@ input UnsharePostInput {
   Optional `Account` id to undo a boost as. Omit to use the authenticated personal account; pass an organization account where the viewer is an accepted member to remove that organization's boost.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   postId: ID!
 }
 
 type UnsharePostPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
   originalPost: Post!
 }
@@ -6515,6 +9133,10 @@ input UpdateAccountInput {
   avatarMediumId: UUID
   avatarUrl: URL @deprecated(reason: "Use avatarMediumId instead.")
   bio: String
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   defaultNoteVisibility: PostVisibility
 
@@ -6540,6 +9162,10 @@ input UpdateAccountInput {
 
 type UpdateAccountPayload {
   account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -6555,6 +9181,10 @@ input UpdateArticleInput {
 
   """Global ID of the article to update."""
   articleId: ID!
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
   content: Markdown
   language: Locale
@@ -6577,6 +9207,10 @@ input UpdateArticleMediumInput {
 
 type UpdateArticlePayload {
   article: Article!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -6592,6 +9226,10 @@ input UpdateNoteInput {
   Optional `Account` ID that changes viewer-relative checks to an organization account managed by the authenticated viewer. Omit this argument to use the authenticated viewer's personal account.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """New Markdown body. Omit to keep the existing content."""
@@ -6608,6 +9246,9 @@ input UpdateNoteInput {
 }
 
 type UpdateNotePayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The note after the update has been applied."""
@@ -6620,6 +9261,9 @@ union UpdateNoteResult = InvalidInputError | NotAuthenticatedError | Organizatio
 Update private email digest settings for the authenticated personal account. This does not publish an ActivityPub `Update`.
 """
 input UpdateNotificationEmailDigestSettingsInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Whether to send a daily digest email when unread notifications remain."""
@@ -6639,6 +9283,10 @@ input UpdateNotificationEmailDigestSettingsInput {
 type UpdateNotificationEmailDigestSettingsPayload {
   """Account with the updated digest settings."""
   account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 }
 
@@ -6646,6 +9294,9 @@ type UpdateNotificationEmailDigestSettingsPayload {
 Change the role of an accepted organization member. Only accepted organization administrators can update roles, and the last administrator cannot be demoted.
 """
 input UpdateOrganizationMemberRoleInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """Global `Account` id of the accepted personal member to update."""
@@ -6661,6 +9312,9 @@ input UpdateOrganizationMemberRoleInput {
 }
 
 type UpdateOrganizationMemberRolePayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The updated organization membership."""
@@ -6668,6 +9322,40 @@ type UpdateOrganizationMemberRolePayload {
 }
 
 union UpdateOrganizationMemberRoleResult = LastOrganizationAdminError | NotAuthenticatedError | NotAuthorizedError | OrganizationMembershipError | OrganizationPermissionError | UpdateOrganizationMemberRolePayload
+
+"""Input for `verifyAccountEmail` on the authenticated personal account."""
+input VerifyAccountEmailInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """Eight-character verification code received at the requested address."""
+  code: String!
+
+  """
+  Identifier returned by `requestAccountEmailVerification` in this same session.
+  """
+  token: UUID!
+}
+
+"""
+The authenticated account after a successful email ownership verification.
+"""
+type VerifyAccountEmailPayload {
+  """Updated account; select `emails` to refresh the client's private list."""
+  account: Account!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+}
+
+"""
+The verified account payload or an authentication or verification error.
+"""
+union VerifyAccountEmailResult = AccountEmailError | NotAuthenticatedError | VerifyAccountEmailPayload
 
 """
 The selected viewer account's follow relationship to an `Actor`. Use this instead of `viewerFollows` when pending follow requests need a distinct UI state.
@@ -6695,6 +9383,10 @@ input VoteOnPollInput {
   Optional `Account` global id to vote as an organization account. Omit this to vote as the signed-in personal account.
   """
   actingAccountId: ID
+
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
   clientMutationId: ID
 
   """
@@ -6709,6 +9401,9 @@ input VoteOnPollInput {
 }
 
 type VoteOnPollPayload {
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
   clientMutationId: ID
 
   """The updated poll after replacing the viewer's previous votes."""
@@ -6769,3 +9464,39 @@ type WebFingerResult {
   """The actor's web profile URL."""
   url: URL
 }
+
+"""
+Withdraw a published, human-managed translation from an article. Readers stop seeing that language, and the ActivityPub `Update` sent for the article omits both its `contentMap` entry and its [FEP-22cd](https://w3id.org/fep/22cd) translation metadata, which peers read as a withdrawal; the article itself keeps its identity, replies and reactions. The language's private translation draft, if any, is kept and becomes unpublished. Automatic translations cannot be withdrawn this way (they follow `allowLlmTranslation`), and while that setting stays enabled a reader can request an automatic translation of the withdrawn language again. Requires authentication and the same authority that governs editing the article.
+"""
+input WithdrawArticleTranslationInput {
+  """
+  Optional caller-chosen identifier echoed in the successful payload for correlation. It does not provide idempotency.
+  """
+  clientMutationId: ID
+
+  """The translated language to withdraw, never the original language."""
+  language: Locale!
+
+  """The published `Article.sourceId`."""
+  sourceId: UUID!
+}
+
+type WithdrawArticleTranslationPayload {
+  """The article the translation was withdrawn from."""
+  article: Article!
+
+  """
+  The caller's correlation identifier, or `null` when omitted. This is not a database identifier.
+  """
+  clientMutationId: ID
+
+  """The withdrawn language."""
+  language: Locale!
+
+  """
+  The language's private translation draft, now unpublished, or `null` when it has none.
+  """
+  translationDraft: ArticleTranslationDraft
+}
+
+union WithdrawArticleTranslationResult = ActorSuspendedError | InvalidInputError | NotAuthenticatedError | OrganizationPermissionError | WithdrawArticleTranslationPayload

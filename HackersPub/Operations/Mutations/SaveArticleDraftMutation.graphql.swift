@@ -53,6 +53,7 @@ public extension HackersPub {
         SaveArticleDraftMutation.Data.self
       ] }
 
+      /// Create or update an article draft. Omit `id` and `uuid` to create a new draft. Pass `actingAccountId` to create it in an organization workspace you can post for, and `revision` to reject a concurrent edit with `ArticleDraftConflictError`. Requires authentication.
       public var saveArticleDraft: SaveArticleDraft { __data["saveArticleDraft"] }
 
       /// SaveArticleDraft
@@ -123,7 +124,7 @@ public extension HackersPub {
             public var uuid: HackersPub.UUID { __data["uuid"] }
             public var title: String { __data["title"] }
             public var content: HackersPub.Markdown { __data["content"] }
-            /// The rendered HTML of the draft's markdown content.
+            /// The rendered HTML of the draft's markdown content. Draft media are resolved to their object storage URLs; note that those URLs are not access-controlled beyond being hard to guess, so a shared URL keeps working for anyone who already has it.
             public var contentHtml: HackersPub.HTML { __data["contentHtml"] }
             public var tags: [String] { __data["tags"] }
             public var created: HackersPub.DateTime { __data["created"] }

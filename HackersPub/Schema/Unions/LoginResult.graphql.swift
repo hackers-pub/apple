@@ -8,7 +8,10 @@ public extension HackersPub.Unions {
     name: "LoginResult",
     possibleTypes: [
       HackersPub.Objects.AccountNotFoundError.self,
-      HackersPub.Objects.LoginChallenge.self
+      HackersPub.Objects.EmailLoginUnavailableError.self,
+      HackersPub.Objects.LoginChallenge.self,
+      HackersPub.Objects.LoginEmailDeliveryFailedError.self,
+      HackersPub.Objects.LoginRateLimitedError.self
     ]
   )
 }

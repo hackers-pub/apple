@@ -40,6 +40,7 @@ public extension HackersPub {
         ArticleTranslationQuery.Data.self
       ] }
 
+      /// Look up a node using its opaque global ID. Returns `null` for a post that has been deleted; other loading failures are reported as errors.
       public var node: Node? { __data["node"] }
 
       /// Node
@@ -115,7 +116,7 @@ public extension HackersPub {
             public var title: String { __data["title"] }
             /// Rendered HTML of this language version, with media URLs resolved and external links annotated.  Empty when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither the author nor a moderator.
             public var content: HackersPub.HTML { __data["content"] }
-            /// `null` when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither its author nor a moderator.  Otherwise the LLM-generated summary for this language version: `null` until generation completes. Check `summaryStarted` to distinguish between "not requested" and "in progress".
+            /// `null` when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither its author nor a moderator.  Otherwise the LLM-generated summary for this language version: `null` until generation completes or the result is discarded. A non-`null` `summaryStarted` indicates queued, running, retrying, or failed work.
             public var summary: String? { __data["summary"] }
             /// Table of contents for the article content.  Empty when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither the author nor a moderator.
             public var toc: HackersPub.JSON { __data["toc"] }

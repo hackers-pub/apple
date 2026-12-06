@@ -32,6 +32,7 @@ public extension HackersPub {
         DeleteArticleDraftMutation.Data.self
       ] }
 
+      /// Permanently delete an article draft. The draft's owner or an accepted member of its owning organization may delete it, and an optional `revision` guards against deleting a newer version. Requires authentication.
       public var deleteArticleDraft: DeleteArticleDraft { __data["deleteArticleDraft"] }
 
       /// DeleteArticleDraft

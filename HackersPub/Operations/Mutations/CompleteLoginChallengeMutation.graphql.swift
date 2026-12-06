@@ -43,7 +43,7 @@ public extension HackersPub {
         CompleteLoginChallengeMutation.Data.self
       ] }
 
-      /// Exchange the `(token, code)` pair from a magic link email for a session. Returns `null` when the challenge does not exist or the code does not match, and `AccountBannedError` when the credential is valid but the account is permanently suspended (banned). The returned `Session.id` is the bearer token to include in the `Authorization` header for subsequent authenticated requests.
+      /// Exchange the `(token, code)` pair from a magic link email for a session. Returns `null` when the challenge does not exist or the code does not match, email sign-in is disabled, or email credentials were revoked, and `AccountBannedError` when the credential is valid but the account is permanently suspended (banned). The returned `Session.id` is the bearer token to include in the `Authorization` header for subsequent authenticated requests.
       public var completeLoginChallenge: CompleteLoginChallenge? { __data["completeLoginChallenge"] }
 
       /// CompleteLoginChallenge

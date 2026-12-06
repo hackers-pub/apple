@@ -48,7 +48,7 @@ public extension HackersPub {
         VerifyPasskeyRegistrationMutation.Data.self
       ] }
 
-      /// Complete passkey registration by verifying the authenticator response from `getPasskeyRegistrationOptions`. On success, the new `Passkey` is returned. Requires authentication.
+      /// Complete passkey registration by verifying the authenticator response from `getPasskeyRegistrationOptions`. On success, the new `Passkey` is returned. Requires authentication. Passkey-only accounts also require exactly one fresh `REGISTER` assertion or a session-bound recovery grant; invalid proof fails with `INVALID_ASSERTION`.
       public var verifyPasskeyRegistration: VerifyPasskeyRegistration { __data["verifyPasskeyRegistration"] }
 
       /// VerifyPasskeyRegistration

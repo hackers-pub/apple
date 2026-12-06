@@ -44,6 +44,7 @@ public extension HackersPub {
         ReplyContextQuery.Data.self
       ] }
 
+      /// Look up a node using its opaque global ID. Returns `null` for a post that has been deleted; other loading failures are reported as errors.
       public var node: Node? { __data["node"] }
 
       /// Node
@@ -88,6 +89,7 @@ public extension HackersPub {
           ] }
 
           public var id: HackersPub.ID { __data["id"] }
+          /// The audience allowed to view this post and whether it appears in public timelines. The value cannot be changed after the post has been federated.
           public var visibility: GraphQLEnum<HackersPub.PostVisibility> { __data["visibility"] }
           /// The actor who authored or boosted this post.
           public var actor: Actor { __data["actor"] }

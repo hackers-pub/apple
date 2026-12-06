@@ -44,6 +44,7 @@ public extension HackersPub {
         GeneratedAltTextQuery.Data.self
       ] }
 
+      /// Look up a node using its opaque global ID. Returns `null` for a post that has been deleted; other loading failures are reported as errors.
       public var node: Node? { __data["node"] }
 
       /// Node

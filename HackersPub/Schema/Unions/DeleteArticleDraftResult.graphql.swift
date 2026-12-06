@@ -7,6 +7,7 @@ public extension HackersPub.Unions {
   static let DeleteArticleDraftResult = Union(
     name: "DeleteArticleDraftResult",
     possibleTypes: [
+      HackersPub.Objects.ArticleDraftConflictError.self,
       HackersPub.Objects.DeleteArticleDraftPayload.self,
       HackersPub.Objects.InvalidInputError.self,
       HackersPub.Objects.NotAuthenticatedError.self

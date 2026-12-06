@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  nonisolated struct ViewerQuery: GraphQLQuery {
+  struct ViewerQuery: GraphQLQuery {
     public static let operationName: String = "ViewerQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -14,7 +14,7 @@ public extension HackersPub {
 
     public init() {}
 
-    nonisolated public struct Data: HackersPub.SelectionSet {
+    public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -32,7 +32,7 @@ public extension HackersPub {
       /// Viewer
       ///
       /// Parent Type: `Account`
-      nonisolated public struct Viewer: HackersPub.SelectionSet {
+      public struct Viewer: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -75,7 +75,7 @@ public extension HackersPub {
         /// Viewer.Email
         ///
         /// Parent Type: `AccountEmail`
-        nonisolated public struct Email: HackersPub.SelectionSet {
+        public struct Email: HackersPub.SelectionSet {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -101,7 +101,7 @@ public extension HackersPub {
         /// Viewer.Link
         ///
         /// Parent Type: `AccountLink`
-        nonisolated public struct Link: HackersPub.SelectionSet {
+        public struct Link: HackersPub.SelectionSet {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
