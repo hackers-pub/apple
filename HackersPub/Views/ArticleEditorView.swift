@@ -1,5 +1,6 @@
 @preconcurrency import Apollo
-import Markdown
+import struct Markdown.Document
+import struct Markdown.HTMLFormatter
 import NaturalLanguage
 import PhotosUI
 import SwiftUI
