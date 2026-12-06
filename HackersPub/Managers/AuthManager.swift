@@ -3,6 +3,7 @@
 @preconcurrency import Apollo
 import ApolloAPI
 import Foundation
+import SentrySwift
 import UIKit
 
 enum AuthSessionInvalidationPolicy {
@@ -103,6 +104,11 @@ private enum PasskeySignInCommitContext {
     @TaskLocal static var activeID: UUID?
 }
 
+struct AuthMonitoringIdentity: Equatable {
+    let uuid: String
+    let email: String?
+}
+
 @Observable
 @MainActor
 // Splitting this lifecycle across files would obscure ordering-sensitive ownership guards.
@@ -115,6 +121,7 @@ class AuthManager {
     let passkeyAuthorizer: any PasskeyAuthorizing
     private let sessionCredentialStore: any SessionCredentialStore
     private let sessionInvalidationStore: any SessionInvalidationStore
+    private let setMonitoringIdentity: (AuthMonitoringIdentity?) -> Void
     private let credentialOperationLane = SessionCredentialOperationLane()
 
     private(set) var sessionToken: String?
@@ -141,7 +148,14 @@ class AuthManager {
         self.init(
             client: apolloClient,
             sessionCredentialStore: KeychainHelper.shared,
-            sessionInvalidationStore: UserDefaultsSessionInvalidationStore.shared
+            sessionInvalidationStore: UserDefaultsSessionInvalidationStore.shared,
+            setMonitoringIdentity: { identity in
+                SentrySDK.setUser(identity.map {
+                    let user = User(userId: $0.uuid)
+                    user.email = $0.email
+                    return user
+                })
+            }
         )
         observeProtectedDataAvailability()
         Task {
@@ -153,12 +167,14 @@ class AuthManager {
         client: ApolloClient,
         sessionCredentialStore: any SessionCredentialStore,
         sessionInvalidationStore: any SessionInvalidationStore,
-        passkeyAuthorizer: any PasskeyAuthorizing = PasskeyService.shared
+        passkeyAuthorizer: any PasskeyAuthorizing = PasskeyService.shared,
+        setMonitoringIdentity: @escaping (AuthMonitoringIdentity?) -> Void = { _ in }
     ) {
         self.client = client
         self.passkeyAuthorizer = passkeyAuthorizer
         self.sessionCredentialStore = sessionCredentialStore
         self.sessionInvalidationStore = sessionInvalidationStore
+        self.setMonitoringIdentity = setMonitoringIdentity
     }
 
     init(
@@ -170,6 +186,7 @@ class AuthManager {
         passkeyAuthorizer = PasskeyService.shared
         sessionCredentialStore = KeychainHelper.shared
         sessionInvalidationStore = UserDefaultsSessionInvalidationStore.shared
+        setMonitoringIdentity = { _ in }
         sessionToken = authenticatedSessionToken
         passkeys = initialPasskeys
         self.passkeyPageLoader = passkeyPageLoader
@@ -277,9 +294,13 @@ class AuthManager {
         }
 
         do {
+            var requestConfiguration = client.defaultRequestConfiguration
+            // The viewer response includes private email addresses.
+            requestConfiguration.writeResultsToCache = false
             let response = try await client.fetch(
                 query: HackersPub.ViewerQuery(),
-                cachePolicy: .networkOnly
+                cachePolicy: .networkOnly,
+                requestConfiguration: requestConfiguration
             )
             guard ownsSessionIdentity(expectedIdentity) else { return }
             let graphQLErrorsPresent = !(response.errors?.isEmpty ?? true)
@@ -298,6 +319,9 @@ class AuthManager {
             if let viewer {
                 currentAccount = viewer
                 isAuthenticated = true
+                let verifiedEmails = viewer.emails?.filter { $0.verified != nil } ?? []
+                let email = (verifiedEmails.first(where: \.primary) ?? verifiedEmails.first)?.email
+                setMonitoringIdentity(AuthMonitoringIdentity(uuid: viewer.uuid, email: email))
             } else {
                 // Partial/malformed GraphQL data is not proof that the credential expired.
                 isAuthenticated = sessionToken != nil
@@ -370,6 +394,7 @@ class AuthManager {
         }
         sessionToken = nil
         currentAccount = nil
+        setMonitoringIdentity(nil)
         passkeys = []
         passkeysLoadError = nil
         activePasskeyListRequestID = nil
@@ -587,6 +612,9 @@ class AuthManager {
     private func installSessionToken(_ token: String) {
         needsProtectedDataRetry = false
         sessionGeneration &+= 1
+        if sessionToken != token {
+            setMonitoringIdentity(nil)
+        }
         sessionToken = token
         // A persisted credential is usable offline while viewer verification is pending.
         isAuthenticated = true

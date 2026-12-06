@@ -1,0 +1,4 @@
+SENTRY_DSN =
+SENTRY_GIT_COMMIT =
+
+#include? "Sentry.local.xcconfig"

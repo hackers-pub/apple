@@ -83,6 +83,11 @@ type Account implements Node {
   defaultShareVisibility: PostVisibility!
 
   """
+  Private email credentials, visible only to this authenticated personal account's owner; `null` for other viewers and organizations. New registrations are limited to five verified addresses; existing legacy addresses remain visible.
+  """
+  emails: [AccountEmail!]
+
+  """
   Whether the viewer follows the given hashtag. Always `false` for unauthenticated requests or when the account is not the viewer.
   """
   followsHashtag(
@@ -274,6 +279,26 @@ type AccountDeletionUnavailableError {
   Always an empty string. Use the type name for branching and show a generic account-deletion-unavailable message.
   """
   unavailable: String!
+}
+
+"""
+A private email credential on a personal account. Unverified legacy addresses cannot authenticate or receive notifications.
+"""
+type AccountEmail {
+  """
+  The stored address, preserving its original spelling. Visible only to its account owner.
+  """
+  email: String!
+
+  """
+  Whether ordinary notification digests are sent here. The primary address must be verified.
+  """
+  primary: Boolean!
+
+  """
+  When ownership was confirmed; `null` for a legacy address awaiting verification.
+  """
+  verified: DateTime
 }
 
 type AccountInviteesConnection {

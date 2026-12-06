@@ -1218,6 +1218,8 @@ private final class PasskeySignInCommitNetworkTransport: NetworkTransport, @unch
             "viewer": [
                 "__typename": "Account",
                 "id": "account-1",
+                "uuid": "8a68d305-54a1-4d17-b7cd-73428d8fa947",
+                "emails": NSNull(),
                 "username": "alice",
                 "name": "Alice",
                 "bio": "",

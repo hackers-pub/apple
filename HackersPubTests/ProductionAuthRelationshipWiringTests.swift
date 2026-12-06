@@ -85,12 +85,17 @@ private final class ProductionAuthNetworkTransport: NetworkTransport, @unchecked
     }
 
     private let lock = NSLock()
+    private let includeEmailAddresses: Bool
     private var operationNames: [String] = []
     private var authenticationOptionsSessionID: String?
     private var loginSessionID: String?
     private var loginAuthenticationResponse: HackersPub.JSON?
     private var registrationName: String?
     private var registrationResponse: HackersPub.JSON?
+
+    init(includeEmailAddresses: Bool = true) {
+        self.includeEmailAddresses = includeEmailAddresses
+    }
 
     func send<Query: GraphQLQuery>(
         query _: Query,
@@ -218,10 +223,17 @@ private final class ProductionAuthNetworkTransport: NetworkTransport, @unchecked
     }
 
     private func viewerResponse() -> [String: Any] {
-        [
+        let emailAddresses: [[String: Any]] = [
+            ["__typename": "AccountEmail", "email": "unverified@example.invalid", "primary": true, "verified": NSNull()],
+            ["__typename": "AccountEmail", "email": "secondary@example.invalid", "primary": false, "verified": "2026-07-12T00:00:00Z"],
+            ["__typename": "AccountEmail", "email": "primary@example.invalid", "primary": true, "verified": "2026-07-13T00:00:00Z"],
+        ]
+        return [
             "viewer": [
                 "__typename": "Account",
                 "id": "account-1",
+                "uuid": "8a68d305-54a1-4d17-b7cd-73428d8fa947",
+                "emails": includeEmailAddresses ? emailAddresses as Any : NSNull(),
                 "username": "alice",
                 "name": "Alice",
                 "bio": "",
@@ -293,6 +305,36 @@ private final class ProductionAuthNetworkTransport: NetworkTransport, @unchecked
 
 @MainActor
 struct ProductionAuthRelationshipWiringTests {
+    @Test(arguments: [true, false])
+    func monitoringIdentityFollowsVerifiedViewerAndClearsBetweenSessions(includeEmailAddresses: Bool) async throws {
+        let credentials = ProductionAuthCredentialStore()
+        try await credentials.save(key: "sessionToken", value: "saved-session")
+        var monitoringIdentities: [AuthMonitoringIdentity?] = []
+        let expectedIdentity = AuthMonitoringIdentity(
+            uuid: "8a68d305-54a1-4d17-b7cd-73428d8fa947",
+            email: includeEmailAddresses ? "primary@example.invalid" : nil
+        )
+        let manager = AuthManager(
+            client: ApolloClient(
+                networkTransport: ProductionAuthNetworkTransport(includeEmailAddresses: includeEmailAddresses),
+                store: ApolloStore(cache: InMemoryNormalizedCache())
+            ),
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: ProductionAuthInvalidationStore(),
+            setMonitoringIdentity: { monitoringIdentities.append($0) }
+        )
+
+        await manager.loadSession()
+        #expect(monitoringIdentities == [nil, expectedIdentity])
+
+        try await manager.persistAndInstallSession("replacement-session")
+        #expect(monitoringIdentities == [nil, expectedIdentity, nil, expectedIdentity])
+
+        await manager.signOut()
+        #expect(monitoringIdentities == [nil, expectedIdentity, nil, expectedIdentity, nil])
+        #expect(manager.currentAccount == nil)
+    }
+
     @Test
     func passkeyAndRelationshipAPIsKeepTypedProductionSeams() {
         let authorizer: any PasskeyAuthorizing = PasskeyService.shared

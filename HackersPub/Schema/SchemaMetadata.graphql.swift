@@ -3,16 +3,16 @@
 
 import ApolloAPI
 
-public protocol HackersPub_SelectionSet: ApolloAPI.SelectionSet & ApolloAPI.RootSelectionSet
+nonisolated public protocol HackersPub_SelectionSet: ApolloAPI.SelectionSet & ApolloAPI.RootSelectionSet & Swift.CustomDebugStringConvertible
 where Schema == HackersPub.SchemaMetadata {}
 
-public protocol HackersPub_InlineFragment: ApolloAPI.SelectionSet & ApolloAPI.InlineFragment
+nonisolated public protocol HackersPub_InlineFragment: ApolloAPI.SelectionSet & ApolloAPI.InlineFragment & Swift.CustomDebugStringConvertible
 where Schema == HackersPub.SchemaMetadata {}
 
-public protocol HackersPub_MutableSelectionSet: ApolloAPI.MutableRootSelectionSet
+nonisolated public protocol HackersPub_MutableSelectionSet: ApolloAPI.MutableRootSelectionSet & Swift.CustomDebugStringConvertible
 where Schema == HackersPub.SchemaMetadata {}
 
-public protocol HackersPub_MutableInlineFragment: ApolloAPI.MutableSelectionSet & ApolloAPI.InlineFragment
+nonisolated public protocol HackersPub_MutableInlineFragment: ApolloAPI.MutableSelectionSet & ApolloAPI.InlineFragment & Swift.CustomDebugStringConvertible
 where Schema == HackersPub.SchemaMetadata {}
 
 public extension HackersPub {
@@ -24,137 +24,139 @@ public extension HackersPub {
 
   typealias MutableInlineFragment = HackersPub_MutableInlineFragment
 
-  enum SchemaMetadata: ApolloAPI.SchemaMetadata {
+  nonisolated enum SchemaMetadata: ApolloAPI.SchemaMetadata {
     public static let configuration: any ApolloAPI.SchemaConfiguration.Type = SchemaConfiguration.self
 
+    private static let objectTypeMap: [String: ApolloAPI.Object] = [
+      "Account": HackersPub.Objects.Account,
+      "AccountArticleDraftsConnection": HackersPub.Objects.AccountArticleDraftsConnection,
+      "AccountArticleDraftsConnectionEdge": HackersPub.Objects.AccountArticleDraftsConnectionEdge,
+      "AccountBannedError": HackersPub.Objects.AccountBannedError,
+      "AccountEmail": HackersPub.Objects.AccountEmail,
+      "AccountLink": HackersPub.Objects.AccountLink,
+      "AccountNotFoundError": HackersPub.Objects.AccountNotFoundError,
+      "AccountNotificationsConnection": HackersPub.Objects.AccountNotificationsConnection,
+      "AccountNotificationsConnectionEdge": HackersPub.Objects.AccountNotificationsConnectionEdge,
+      "AccountPasskeysConnection": HackersPub.Objects.AccountPasskeysConnection,
+      "AccountPasskeysConnectionEdge": HackersPub.Objects.AccountPasskeysConnectionEdge,
+      "Actor": HackersPub.Objects.Actor,
+      "ActorArticlesConnection": HackersPub.Objects.ActorArticlesConnection,
+      "ActorArticlesConnectionEdge": HackersPub.Objects.ActorArticlesConnectionEdge,
+      "ActorNotesConnection": HackersPub.Objects.ActorNotesConnection,
+      "ActorNotesConnectionEdge": HackersPub.Objects.ActorNotesConnectionEdge,
+      "ActorPostsConnection": HackersPub.Objects.ActorPostsConnection,
+      "ActorPostsConnectionEdge": HackersPub.Objects.ActorPostsConnectionEdge,
+      "ActorSuspendedError": HackersPub.Objects.ActorSuspendedError,
+      "AddReactionToPostPayload": HackersPub.Objects.AddReactionToPostPayload,
+      "Article": HackersPub.Objects.Article,
+      "ArticleContent": HackersPub.Objects.ArticleContent,
+      "ArticleDraft": HackersPub.Objects.ArticleDraft,
+      "AttachArticleDraftMediumPayload": HackersPub.Objects.AttachArticleDraftMediumPayload,
+      "AttachArticleSourceMediumPayload": HackersPub.Objects.AttachArticleSourceMediumPayload,
+      "BlockActorPayload": HackersPub.Objects.BlockActorPayload,
+      "BookmarkPostPayload": HackersPub.Objects.BookmarkPostPayload,
+      "ContentSnapshot": HackersPub.Objects.ContentSnapshot,
+      "CreateNotePayload": HackersPub.Objects.CreateNotePayload,
+      "CustomEmoji": HackersPub.Objects.CustomEmoji,
+      "CustomEmojiReactionGroup": HackersPub.Objects.CustomEmojiReactionGroup,
+      "DeleteArticleDraftPayload": HackersPub.Objects.DeleteArticleDraftPayload,
+      "DeletePostPayload": HackersPub.Objects.DeletePostPayload,
+      "EmojiReactionGroup": HackersPub.Objects.EmojiReactionGroup,
+      "EmptySearchQueryError": HackersPub.Objects.EmptySearchQueryError,
+      "FinishMediumUploadPayload": HackersPub.Objects.FinishMediumUploadPayload,
+      "Flag": HackersPub.Objects.Flag,
+      "FlagAction": HackersPub.Objects.FlagAction,
+      "FlagAppeal": HackersPub.Objects.FlagAppeal,
+      "FlagCase": HackersPub.Objects.FlagCase,
+      "FollowActorPayload": HackersPub.Objects.FollowActorPayload,
+      "FollowNotification": HackersPub.Objects.FollowNotification,
+      "Instance": HackersPub.Objects.Instance,
+      "InvalidInputError": HackersPub.Objects.InvalidInputError,
+      "InvitationLink": HackersPub.Objects.InvitationLink,
+      "LoginChallenge": HackersPub.Objects.LoginChallenge,
+      "Medium": HackersPub.Objects.Medium,
+      "MediumUploadHeader": HackersPub.Objects.MediumUploadHeader,
+      "MentionNotification": HackersPub.Objects.MentionNotification,
+      "ModerationNotification": HackersPub.Objects.ModerationNotification,
+      "Mutation": HackersPub.Objects.Mutation,
+      "NewsExcludedPattern": HackersPub.Objects.NewsExcludedPattern,
+      "NewsScoreStatus": HackersPub.Objects.NewsScoreStatus,
+      "NewsSourceBreakdown": HackersPub.Objects.NewsSourceBreakdown,
+      "NotAuthenticatedError": HackersPub.Objects.NotAuthenticatedError,
+      "NotAuthorizedError": HackersPub.Objects.NotAuthorizedError,
+      "Note": HackersPub.Objects.Note,
+      "NotificationActorsConnection": HackersPub.Objects.NotificationActorsConnection,
+      "NotificationActorsConnectionEdge": HackersPub.Objects.NotificationActorsConnectionEdge,
+      "OrganizationConversionRequestNotification": HackersPub.Objects.OrganizationConversionRequestNotification,
+      "OrganizationInvitationNotification": HackersPub.Objects.OrganizationInvitationNotification,
+      "OrganizationPermissionError": HackersPub.Objects.OrganizationPermissionError,
+      "PageInfo": HackersPub.Objects.PageInfo,
+      "Passkey": HackersPub.Objects.Passkey,
+      "PasskeyRegistrationResult": HackersPub.Objects.PasskeyRegistrationResult,
+      "Poll": HackersPub.Objects.Poll,
+      "PollEndedNotification": HackersPub.Objects.PollEndedNotification,
+      "PostEngagementStats": HackersPub.Objects.PostEngagementStats,
+      "PostLink": HackersPub.Objects.PostLink,
+      "PostLinkImage": HackersPub.Objects.PostLinkImage,
+      "PostLinkSharingPostsConnection": HackersPub.Objects.PostLinkSharingPostsConnection,
+      "PostLinkSharingPostsConnectionEdge": HackersPub.Objects.PostLinkSharingPostsConnectionEdge,
+      "PostMedium": HackersPub.Objects.PostMedium,
+      "PostMentionsConnection": HackersPub.Objects.PostMentionsConnection,
+      "PostMentionsConnectionEdge": HackersPub.Objects.PostMentionsConnectionEdge,
+      "PostQuotesConnection": HackersPub.Objects.PostQuotesConnection,
+      "PostQuotesConnectionEdge": HackersPub.Objects.PostQuotesConnectionEdge,
+      "PostRepliesConnection": HackersPub.Objects.PostRepliesConnection,
+      "PostRepliesConnectionEdge": HackersPub.Objects.PostRepliesConnectionEdge,
+      "PostSharesConnection": HackersPub.Objects.PostSharesConnection,
+      "PostSharesConnectionEdge": HackersPub.Objects.PostSharesConnectionEdge,
+      "PublishArticleDraftPayload": HackersPub.Objects.PublishArticleDraftPayload,
+      "Query": HackersPub.Objects.Query,
+      "QueryBookmarksConnection": HackersPub.Objects.QueryBookmarksConnection,
+      "QueryBookmarksConnectionEdge": HackersPub.Objects.QueryBookmarksConnectionEdge,
+      "QueryNewsStoriesConnection": HackersPub.Objects.QueryNewsStoriesConnection,
+      "QueryNewsStoriesConnectionEdge": HackersPub.Objects.QueryNewsStoriesConnectionEdge,
+      "QueryPersonalTimelineConnection": HackersPub.Objects.QueryPersonalTimelineConnection,
+      "QueryPersonalTimelineConnectionEdge": HackersPub.Objects.QueryPersonalTimelineConnectionEdge,
+      "QueryPublicTimelineConnection": HackersPub.Objects.QueryPublicTimelineConnection,
+      "QueryPublicTimelineConnectionEdge": HackersPub.Objects.QueryPublicTimelineConnectionEdge,
+      "QuerySearchPostConnection": HackersPub.Objects.QuerySearchPostConnection,
+      "QuerySearchPostConnectionEdge": HackersPub.Objects.QuerySearchPostConnectionEdge,
+      "Question": HackersPub.Objects.Question,
+      "QuoteNotification": HackersPub.Objects.QuoteNotification,
+      "QuotedPostUpdatedNotification": HackersPub.Objects.QuotedPostUpdatedNotification,
+      "ReactNotification": HackersPub.Objects.ReactNotification,
+      "Reaction": HackersPub.Objects.Reaction,
+      "ReactionGroupReactorsConnection": HackersPub.Objects.ReactionGroupReactorsConnection,
+      "ReactionGroupReactorsConnectionEdge": HackersPub.Objects.ReactionGroupReactorsConnectionEdge,
+      "RecomputeNewsScoresPayload": HackersPub.Objects.RecomputeNewsScoresPayload,
+      "RelaySubscription": HackersPub.Objects.RelaySubscription,
+      "RemoveFollowerPayload": HackersPub.Objects.RemoveFollowerPayload,
+      "RemoveNewsExcludedPatternPayload": HackersPub.Objects.RemoveNewsExcludedPatternPayload,
+      "RemoveReactionFromPostPayload": HackersPub.Objects.RemoveReactionFromPostPayload,
+      "ReplyNotification": HackersPub.Objects.ReplyNotification,
+      "SaveArticleDraftPayload": HackersPub.Objects.SaveArticleDraftPayload,
+      "SearchedObject": HackersPub.Objects.SearchedObject,
+      "Session": HackersPub.Objects.Session,
+      "ShareNotification": HackersPub.Objects.ShareNotification,
+      "SharePostPayload": HackersPub.Objects.SharePostPayload,
+      "SharedPostDeletionNotAllowedError": HackersPub.Objects.SharedPostDeletionNotAllowedError,
+      "SharedPostUpdatedNotification": HackersPub.Objects.SharedPostUpdatedNotification,
+      "StartMediumUploadPayload": HackersPub.Objects.StartMediumUploadPayload,
+      "UnblockActorPayload": HackersPub.Objects.UnblockActorPayload,
+      "UnbookmarkPostPayload": HackersPub.Objects.UnbookmarkPostPayload,
+      "UnfollowActorPayload": HackersPub.Objects.UnfollowActorPayload,
+      "UnsharePostPayload": HackersPub.Objects.UnsharePostPayload,
+      "UpdateAccountPayload": HackersPub.Objects.UpdateAccountPayload,
+      "UpdateArticlePayload": HackersPub.Objects.UpdateArticlePayload
+    ]
+
     @_spi(Execution) public static func objectType(forTypename typename: String) -> ApolloAPI.Object? {
-      switch typename {
-      case "Account": return HackersPub.Objects.Account
-      case "AccountArticleDraftsConnection": return HackersPub.Objects.AccountArticleDraftsConnection
-      case "AccountArticleDraftsConnectionEdge": return HackersPub.Objects.AccountArticleDraftsConnectionEdge
-      case "AccountBannedError": return HackersPub.Objects.AccountBannedError
-      case "AccountLink": return HackersPub.Objects.AccountLink
-      case "AccountNotFoundError": return HackersPub.Objects.AccountNotFoundError
-      case "AccountNotificationsConnection": return HackersPub.Objects.AccountNotificationsConnection
-      case "AccountNotificationsConnectionEdge": return HackersPub.Objects.AccountNotificationsConnectionEdge
-      case "AccountPasskeysConnection": return HackersPub.Objects.AccountPasskeysConnection
-      case "AccountPasskeysConnectionEdge": return HackersPub.Objects.AccountPasskeysConnectionEdge
-      case "Actor": return HackersPub.Objects.Actor
-      case "ActorArticlesConnection": return HackersPub.Objects.ActorArticlesConnection
-      case "ActorArticlesConnectionEdge": return HackersPub.Objects.ActorArticlesConnectionEdge
-      case "ActorNotesConnection": return HackersPub.Objects.ActorNotesConnection
-      case "ActorNotesConnectionEdge": return HackersPub.Objects.ActorNotesConnectionEdge
-      case "ActorPostsConnection": return HackersPub.Objects.ActorPostsConnection
-      case "ActorPostsConnectionEdge": return HackersPub.Objects.ActorPostsConnectionEdge
-      case "ActorSuspendedError": return HackersPub.Objects.ActorSuspendedError
-      case "AddReactionToPostPayload": return HackersPub.Objects.AddReactionToPostPayload
-      case "Article": return HackersPub.Objects.Article
-      case "ArticleContent": return HackersPub.Objects.ArticleContent
-      case "ArticleDraft": return HackersPub.Objects.ArticleDraft
-      case "AttachArticleDraftMediumPayload": return HackersPub.Objects.AttachArticleDraftMediumPayload
-      case "AttachArticleSourceMediumPayload": return HackersPub.Objects.AttachArticleSourceMediumPayload
-      case "BlockActorPayload": return HackersPub.Objects.BlockActorPayload
-      case "BookmarkPostPayload": return HackersPub.Objects.BookmarkPostPayload
-      case "ContentSnapshot": return HackersPub.Objects.ContentSnapshot
-      case "CreateNotePayload": return HackersPub.Objects.CreateNotePayload
-      case "CustomEmoji": return HackersPub.Objects.CustomEmoji
-      case "CustomEmojiReactionGroup": return HackersPub.Objects.CustomEmojiReactionGroup
-      case "DeleteArticleDraftPayload": return HackersPub.Objects.DeleteArticleDraftPayload
-      case "DeletePostPayload": return HackersPub.Objects.DeletePostPayload
-      case "EmojiReactionGroup": return HackersPub.Objects.EmojiReactionGroup
-      case "EmptySearchQueryError": return HackersPub.Objects.EmptySearchQueryError
-      case "FinishMediumUploadPayload": return HackersPub.Objects.FinishMediumUploadPayload
-      case "Flag": return HackersPub.Objects.Flag
-      case "FlagAction": return HackersPub.Objects.FlagAction
-      case "FlagAppeal": return HackersPub.Objects.FlagAppeal
-      case "FlagCase": return HackersPub.Objects.FlagCase
-      case "FollowActorPayload": return HackersPub.Objects.FollowActorPayload
-      case "FollowNotification": return HackersPub.Objects.FollowNotification
-      case "Instance": return HackersPub.Objects.Instance
-      case "InvalidInputError": return HackersPub.Objects.InvalidInputError
-      case "InvitationLink": return HackersPub.Objects.InvitationLink
-      case "LoginChallenge": return HackersPub.Objects.LoginChallenge
-      case "Medium": return HackersPub.Objects.Medium
-      case "MediumUploadHeader": return HackersPub.Objects.MediumUploadHeader
-      case "MentionNotification": return HackersPub.Objects.MentionNotification
-      case "ModerationNotification": return HackersPub.Objects.ModerationNotification
-      case "Mutation": return HackersPub.Objects.Mutation
-      case "NewsExcludedPattern": return HackersPub.Objects.NewsExcludedPattern
-      case "NewsScoreStatus": return HackersPub.Objects.NewsScoreStatus
-      case "NewsSourceBreakdown": return HackersPub.Objects.NewsSourceBreakdown
-      case "NotAuthenticatedError": return HackersPub.Objects.NotAuthenticatedError
-      case "NotAuthorizedError": return HackersPub.Objects.NotAuthorizedError
-      case "Note": return HackersPub.Objects.Note
-      case "NotificationActorsConnection": return HackersPub.Objects.NotificationActorsConnection
-      case "NotificationActorsConnectionEdge": return HackersPub.Objects.NotificationActorsConnectionEdge
-      case "OrganizationConversionRequestNotification": return HackersPub.Objects.OrganizationConversionRequestNotification
-      case "OrganizationInvitationNotification": return HackersPub.Objects.OrganizationInvitationNotification
-      case "OrganizationPermissionError": return HackersPub.Objects.OrganizationPermissionError
-      case "PageInfo": return HackersPub.Objects.PageInfo
-      case "Passkey": return HackersPub.Objects.Passkey
-      case "PasskeyRegistrationResult": return HackersPub.Objects.PasskeyRegistrationResult
-      case "Poll": return HackersPub.Objects.Poll
-      case "PollEndedNotification": return HackersPub.Objects.PollEndedNotification
-      case "PostEngagementStats": return HackersPub.Objects.PostEngagementStats
-      case "PostLink": return HackersPub.Objects.PostLink
-      case "PostLinkImage": return HackersPub.Objects.PostLinkImage
-      case "PostLinkSharingPostsConnection": return HackersPub.Objects.PostLinkSharingPostsConnection
-      case "PostLinkSharingPostsConnectionEdge": return HackersPub.Objects.PostLinkSharingPostsConnectionEdge
-      case "PostMedium": return HackersPub.Objects.PostMedium
-      case "PostMentionsConnection": return HackersPub.Objects.PostMentionsConnection
-      case "PostMentionsConnectionEdge": return HackersPub.Objects.PostMentionsConnectionEdge
-      case "PostQuotesConnection": return HackersPub.Objects.PostQuotesConnection
-      case "PostQuotesConnectionEdge": return HackersPub.Objects.PostQuotesConnectionEdge
-      case "PostRepliesConnection": return HackersPub.Objects.PostRepliesConnection
-      case "PostRepliesConnectionEdge": return HackersPub.Objects.PostRepliesConnectionEdge
-      case "PostSharesConnection": return HackersPub.Objects.PostSharesConnection
-      case "PostSharesConnectionEdge": return HackersPub.Objects.PostSharesConnectionEdge
-      case "PublishArticleDraftPayload": return HackersPub.Objects.PublishArticleDraftPayload
-      case "Query": return HackersPub.Objects.Query
-      case "QueryBookmarksConnection": return HackersPub.Objects.QueryBookmarksConnection
-      case "QueryBookmarksConnectionEdge": return HackersPub.Objects.QueryBookmarksConnectionEdge
-      case "QueryNewsStoriesConnection": return HackersPub.Objects.QueryNewsStoriesConnection
-      case "QueryNewsStoriesConnectionEdge": return HackersPub.Objects.QueryNewsStoriesConnectionEdge
-      case "QueryPersonalTimelineConnection": return HackersPub.Objects.QueryPersonalTimelineConnection
-      case "QueryPersonalTimelineConnectionEdge": return HackersPub.Objects.QueryPersonalTimelineConnectionEdge
-      case "QueryPublicTimelineConnection": return HackersPub.Objects.QueryPublicTimelineConnection
-      case "QueryPublicTimelineConnectionEdge": return HackersPub.Objects.QueryPublicTimelineConnectionEdge
-      case "QuerySearchPostConnection": return HackersPub.Objects.QuerySearchPostConnection
-      case "QuerySearchPostConnectionEdge": return HackersPub.Objects.QuerySearchPostConnectionEdge
-      case "Question": return HackersPub.Objects.Question
-      case "QuoteNotification": return HackersPub.Objects.QuoteNotification
-      case "QuotedPostUpdatedNotification": return HackersPub.Objects.QuotedPostUpdatedNotification
-      case "ReactNotification": return HackersPub.Objects.ReactNotification
-      case "Reaction": return HackersPub.Objects.Reaction
-      case "ReactionGroupReactorsConnection": return HackersPub.Objects.ReactionGroupReactorsConnection
-      case "ReactionGroupReactorsConnectionEdge": return HackersPub.Objects.ReactionGroupReactorsConnectionEdge
-      case "RecomputeNewsScoresPayload": return HackersPub.Objects.RecomputeNewsScoresPayload
-      case "RelaySubscription": return HackersPub.Objects.RelaySubscription
-      case "RemoveFollowerPayload": return HackersPub.Objects.RemoveFollowerPayload
-      case "RemoveNewsExcludedPatternPayload": return HackersPub.Objects.RemoveNewsExcludedPatternPayload
-      case "RemoveReactionFromPostPayload": return HackersPub.Objects.RemoveReactionFromPostPayload
-      case "ReplyNotification": return HackersPub.Objects.ReplyNotification
-      case "SaveArticleDraftPayload": return HackersPub.Objects.SaveArticleDraftPayload
-      case "SearchedObject": return HackersPub.Objects.SearchedObject
-      case "Session": return HackersPub.Objects.Session
-      case "ShareNotification": return HackersPub.Objects.ShareNotification
-      case "SharePostPayload": return HackersPub.Objects.SharePostPayload
-      case "SharedPostDeletionNotAllowedError": return HackersPub.Objects.SharedPostDeletionNotAllowedError
-      case "SharedPostUpdatedNotification": return HackersPub.Objects.SharedPostUpdatedNotification
-      case "StartMediumUploadPayload": return HackersPub.Objects.StartMediumUploadPayload
-      case "UnblockActorPayload": return HackersPub.Objects.UnblockActorPayload
-      case "UnbookmarkPostPayload": return HackersPub.Objects.UnbookmarkPostPayload
-      case "UnfollowActorPayload": return HackersPub.Objects.UnfollowActorPayload
-      case "UnsharePostPayload": return HackersPub.Objects.UnsharePostPayload
-      case "UpdateAccountPayload": return HackersPub.Objects.UpdateAccountPayload
-      case "UpdateArticlePayload": return HackersPub.Objects.UpdateArticlePayload
-      default: return nil
-      }
+      objectTypeMap[typename]
     }
   }
 
-  enum Objects {}
-  enum Interfaces {}
-  enum Unions {}
+  nonisolated enum Objects {}
+  nonisolated enum Interfaces {}
+  nonisolated enum Unions {}
 
 }

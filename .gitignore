@@ -13,6 +13,10 @@ xcuserdata/
 # Apollo Codegen
 apollo-ios-cli
 
+# Local Sentry configuration and CLI state
+/Sentry.local.xcconfig
+/.sentry-local/
+
 # swift-build-server and SourceKit LSP related
 .compile
 buildServer.json

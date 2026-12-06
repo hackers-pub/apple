@@ -1,0 +1,51 @@
+[tools]
+"aqua:dahlia/hongdown" = "0.5.3"
+
+[tools."http:sentry"]
+version = "4.6.0"
+bin = "sentry"
+
+[tools."http:sentry".platforms]
+macos-arm64 = { url = "https://downloads.sentry-cdn.com/sentry-cli/{{ version }}/sentry-darwin-arm64.gz", checksum = "sha256:5eb9288c0b275acc676b7f456a86e66d5d8be43bc5209aa358bd87265ddc6fe7" }
+macos-x64 = { url = "https://downloads.sentry-cdn.com/sentry-cli/{{ version }}/sentry-darwin-x64.gz", checksum = "sha256:af941f0bf539daa1d95b7ab2693fc6c1478960ff5680ea79a449defe7bbb1203" }
+
+[env]
+SENTRY_CONFIG_DIR = "{{ config_root }}/.sentry-local"
+
+[tasks.fmt]
+description = "Format Markdown with Hongdown"
+run = "hongdown --write"
+
+[tasks."check:md"]
+description = "Check Markdown formatting with Hongdown"
+run = "hongdown --check"
+
+[tasks."hooks:install"]
+description = "Install the Git pre-commit hook"
+run = "mise generate git-pre-commit --write --task=pre-commit"
+
+[tasks.pre-commit]
+description = "Check staged Markdown formatting"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+
+git diff --cached --raw -z --no-renames --diff-filter=ACM -- \
+    ':(glob)**/*.md' ':(glob)**/*.markdown' ':(glob)**/*.mdx' |
+    while IFS= read -r -d '' metadata && IFS= read -r -d '' path; do
+        read -r old_mode new_mode rest <<< "$metadata"
+        case "$new_mode" in
+            100644|100755) ;;
+            *) continue ;;
+        esac
+
+        staged_file="$scratch/${path##*/}"
+        git show ":$path" > "$staged_file"
+        if ! hongdown --config .hongdown.toml --check "$staged_file"; then
+            printf '%s\n' "Format $path with mise run fmt and stage it again." >&2
+            exit 1
+        fi
+    done
+'''

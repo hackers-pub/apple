@@ -1,5 +1,5 @@
 {
-  "originHash" : "deb303446ef02959b51b7512b1988f252e5d130db0191d813c3ff329cf5ad77a",
+  "originHash" : "7daf971f94b902eb223399f50ed917f797348e401fe4566d20041f536259a308",
   "pins" : [
     {
       "identity" : "apollo-ios",
@@ -26,6 +26,15 @@
       "state" : {
         "revision" : "edd3fcafe7dcf2118772d8fae6415b5400de7953",
         "version" : "1.0.0"
+      }
+    },
+    {
+      "identity" : "sentry-cocoa",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/getsentry/sentry-cocoa.git",
+      "state" : {
+        "revision" : "344d969872e431ccb9c5b4fc1d02fe6933436e9f",
+        "version" : "9.36.1"
       }
     },
     {

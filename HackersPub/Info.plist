@@ -15,5 +15,9 @@
 	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>이미지를 저장하려면 사진 보관함 접근 권한이 필요합니다.</string>
+	<key>SentryDSN</key>
+	<string>$(SENTRY_DSN)</string>
+	<key>SentryGitCommit</key>
+	<string>$(SENTRY_GIT_COMMIT)</string>
 </dict>
 </plist>

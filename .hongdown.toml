@@ -1,0 +1,3 @@
+no_inherit = true
+include = ["**/*.md", "**/*.markdown", "**/*.mdx"]
+exclude = [".git/**", ".build/**", ".sentry-local/**", ".worktrees/**", "CLAUDE.md"]
