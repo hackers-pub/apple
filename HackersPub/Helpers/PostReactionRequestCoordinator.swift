@@ -32,6 +32,10 @@ struct PostReactionRequestCoordinator: Equatable {
     private var stateRevision = 0
     private var nextRequestID = 0
     private var latestMutationID = 0
+    /// The mutation still awaiting `finish` for the current target generation. While it is set,
+    /// no reaction-info read may commit: the server has not yet seen the optimistic change, so any
+    /// read would overwrite it. Reconciliation happens through a fresh read after `finish`.
+    private var inFlightMutationID: Int?
 
     init(targetPostID: String) {
         self.targetPostID = targetPostID
@@ -42,6 +46,16 @@ struct PostReactionRequestCoordinator: Equatable {
         targetPostID = postID
         targetGeneration += 1
         stateRevision += 1
+        inFlightMutationID = nil
+    }
+
+    mutating func reset(targetPostID: String) {
+        self.targetPostID = targetPostID
+        targetGeneration += 1
+        stateRevision += 1
+        nextRequestID += 1
+        latestMutationID += 1
+        inFlightMutationID = nil
     }
 
     mutating func beginInfoLoad() -> PostReactionInfoRequest? {
@@ -55,8 +69,11 @@ struct PostReactionRequestCoordinator: Equatable {
     }
 
     mutating func beginMutation() -> PostReactionMutationAttempt? {
+        // One mutation per target generation at a time, so the fence covers every outstanding one.
+        guard inFlightMutationID == nil else { return nil }
         latestMutationID += 1
         stateRevision += 1
+        inFlightMutationID = latestMutationID
         return PostReactionMutationAttempt(
             targetPostID: targetPostID,
             targetGeneration: targetGeneration,
@@ -65,9 +82,15 @@ struct PostReactionRequestCoordinator: Equatable {
     }
 
     func shouldApply(_ request: PostReactionInfoRequest) -> Bool {
+        inFlightMutationID == nil
+            && isCurrentInfoRequest(request)
+            && request.stateRevision == stateRevision
+    }
+
+    func isCurrentInfoRequest(_ request: PostReactionInfoRequest) -> Bool {
         request.targetPostID == targetPostID
             && request.targetGeneration == targetGeneration
-            && request.stateRevision == stateRevision
+            && request.requestID == nextRequestID
     }
 
     mutating func finish(
@@ -80,9 +103,11 @@ struct PostReactionRequestCoordinator: Equatable {
         else {
             return .ignore
         }
+        inFlightMutationID = nil
 
         switch outcome {
         case .success:
+            stateRevision += 1
             return .synchronize
         case .cancelled:
             stateRevision += 1

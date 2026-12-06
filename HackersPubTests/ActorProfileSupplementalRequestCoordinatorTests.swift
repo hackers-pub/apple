@@ -73,6 +73,25 @@ struct ActorProfileTabRequestTests {
         #expect(refresh.generation == initial.generation + 1)
     }
 
+    @Test func cancellingAnActiveRequestLetsTheReplacementStartBeforeTheOldTaskFinishes() throws {
+        var coordinator = ActorProfileTabRequestCoordinator(actorID: "actor-a")
+        let initialRequest = coordinator.begin(.initial)
+        let initial = try #require(initialRequest)
+
+        coordinator.cancelActive()
+        #expect(!coordinator.isCurrent(initial))
+        let replacementRequest = coordinator.begin(.initial)
+        let replacement = try #require(replacementRequest)
+
+        #expect(replacement.actorID == initial.actorID)
+        #expect(replacement.generation == initial.generation + 1)
+        let didFinishInitial = coordinator.finish(initial)
+        #expect(!didFinishInitial)
+        #expect(coordinator.isCurrent(replacement))
+        let didFinishReplacement = coordinator.finish(replacement)
+        #expect(didFinishReplacement)
+    }
+
     @Test func notesAndArticlesGuardSuccessErrorAndCancellationBeforeMutatingState() throws {
         let loadingSource = try repositorySource(
             at: "HackersPub/Views/Profile/ActorProfileSupplementalLoading.swift"

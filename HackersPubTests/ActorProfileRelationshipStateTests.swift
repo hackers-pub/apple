@@ -4,6 +4,42 @@ import Testing
 
 @MainActor
 struct ActorProfileRelationshipStateTests {
+    @Test func refreshClearsTheOverlayWhenNoMutationIntervened() {
+        let overlay = relationshipState(viewerFollows: true)
+        let retainedOverlay = ActorProfileRelationshipRefreshPolicy.retainedOverlay(
+            overlay,
+            generationAtStart: 2,
+            currentGeneration: 2,
+            isPerformingAction: false
+        )
+
+        #expect(retainedOverlay == nil)
+    }
+
+    @Test func refreshPreservesTheOverlayWhenAMutationCompletedDuringTheRequest() {
+        let overlay = relationshipState(viewerFollows: true)
+        let retainedOverlay = ActorProfileRelationshipRefreshPolicy.retainedOverlay(
+            overlay,
+            generationAtStart: 2,
+            currentGeneration: 4,
+            isPerformingAction: false
+        )
+
+        #expect(retainedOverlay == overlay)
+    }
+
+    @Test func refreshPreservesTheOverlayWhileARelationshipMutationIsStillInFlight() {
+        let overlay = relationshipState(viewerFollows: true)
+        let retainedOverlay = ActorProfileRelationshipRefreshPolicy.retainedOverlay(
+            overlay,
+            generationAtStart: 3,
+            currentGeneration: 3,
+            isPerformingAction: true
+        )
+
+        #expect(retainedOverlay == overlay)
+    }
+
     @Test func confirmedTypedReceiptUpdatesOnlyTheRelationshipOverlay() {
         var coordinator = ProfileRelationshipActionCoordinator()
         let initial = relationshipState()

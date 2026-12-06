@@ -45,14 +45,21 @@ extension PostProtocol {
     var resolvedShareURL: URL? {
         if let url {
             let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmedURL.isEmpty, let resolvedURL = URL(string: trimmedURL) {
+            if !trimmedURL.isEmpty,
+               let resolvedURL = URL(string: trimmedURL),
+               HTMLWebNavigationPolicy.isAllowedUserURL(resolvedURL) {
                 return resolvedURL
             }
         }
 
         let trimmedIri = iri.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedIri.isEmpty else { return nil }
-        return URL(string: trimmedIri)
+        guard !trimmedIri.isEmpty,
+              let resolvedIri = URL(string: trimmedIri),
+              HTMLWebNavigationPolicy.isAllowedUserURL(resolvedIri)
+        else {
+            return nil
+        }
+        return resolvedIri
     }
 }
 
@@ -842,15 +849,7 @@ private struct ActorHeaderIdentity<Actor: ActorProtocol>: View {
 }
 
 private func plainTextPreview(from html: String) -> String {
-    var text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-    text = text.replacingOccurrences(of: "&nbsp;", with: " ")
-    text = text.replacingOccurrences(of: "&amp;", with: "&")
-    text = text.replacingOccurrences(of: "&lt;", with: "<")
-    text = text.replacingOccurrences(of: "&gt;", with: ">")
-    text = text.replacingOccurrences(of: "&quot;", with: "\"")
-    text = text.replacingOccurrences(of: "&#39;", with: "'")
-    text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-    return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    HTMLVisibleTextFallback.text(from: html)
 }
 
 struct QuotedPostCard<QuotedPost: QuotedPostProtocol>: View {
@@ -920,15 +919,17 @@ struct QuotedPostCard<QuotedPost: QuotedPostProtocol>: View {
 
             EmbeddedPostContentPreviewView(
                 html: quotedPost.content,
-                media: quotedPost.media.map {
-                    MediaItem(
-                        url: $0.url,
-                        thumbnailUrl: $0.thumbnailUrl,
-                        alt: $0.alt,
-                        width: $0.width,
-                        height: $0.height
-                    )
-                },
+                media: MediaItem.disambiguatedItems(
+                    quotedPost.media.map {
+                        MediaItem(
+                            url: $0.url,
+                            thumbnailUrl: $0.thumbnailUrl,
+                            alt: $0.alt,
+                            width: $0.width,
+                            height: $0.height
+                        )
+                    }
+                ),
                 onTap: !disableNavigation ? onTap : nil,
                 suppressLongPressInteractions: suppressContentLongPress,
                 sneakPeekPostId: sneakPeekPostId,
@@ -951,7 +952,8 @@ struct QuotedPostCard<QuotedPost: QuotedPostProtocol>: View {
     }
 }
 
-struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
+struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
+where P.SharedPostType: ReactionCapablePostProtocol {
     private enum ActiveSheet: Identifiable {
         case reply
         case quote
@@ -1117,30 +1119,44 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
     }
 
     private func mediaItems<M: MediaProtocol>(from media: [M]) -> [MediaItem] {
-        media.map {
-            MediaItem(
-                id: $0.url,
-                url: $0.url,
-                thumbnailUrl: $0.thumbnailUrl,
-                alt: $0.alt,
-                width: $0.width,
-                height: $0.height
-            )
-        }
+        MediaItem.disambiguatedItems(
+            media.map {
+                MediaItem(
+                    id: $0.url,
+                    url: $0.url,
+                    thumbnailUrl: $0.thumbnailUrl,
+                    alt: $0.alt,
+                    width: $0.width,
+                    height: $0.height
+                )
+            }
+        )
     }
 
-    private func getContent(content: String) -> String {
-        if markdownMaxLength != 0 {
-            let options = HTMLTruncateOptions(
-                readMoreText: String(
-                    localized: "truncate.readMore",
-                    defaultValue: "Read more"
-                )
+    private func getContent(content: String) -> HTMLTruncatedContent {
+        Self.previewContent(
+            from: content,
+            maxLength: markdownMaxLength,
+            readMoreText: String(
+                localized: "truncate.readMore",
+                defaultValue: "Read more"
             )
-            return content.htmlTruncated(limit: markdownMaxLength, options: options)
-        }
+        )
+    }
 
-        return content
+    static func previewContent(
+        from content: String,
+        maxLength: Int,
+        readMoreText: String
+    ) -> HTMLTruncatedContent {
+        let sanitized = HTMLServerContentSanitizer.sanitize(content)
+        guard maxLength != MarkdownMaxLengthPreference.unlimitedValue else {
+            return HTMLTruncatedContent(html: sanitized, readMoreText: nil)
+        }
+        return sanitized.htmlTruncatedContent(
+            maxLength: maxLength,
+            readMoreText: readMoreText
+        )
     }
 
     private func toggleShare() async {
@@ -1228,6 +1244,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
     }
 
     private func requestShareToggle() {
+        guard !engagementState.isSharing else { return }
         guard AuthManager.shared.currentAccount != nil else {
             presentSharesSheet()
             return
@@ -1310,7 +1327,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
             postID: engagementTargetID
         ) {
         case .toggleShare:
-            performShareToggle()
+            requestShareToggle()
         case .viewShares:
             presentSharesSheet()
         case .composeReply, .viewReplies:
@@ -1370,15 +1387,28 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
     private func fetchReactionInfos() async {
         guard reactionInfoState.beginLoading() else { return }
         reactionCoordinator.setTargetPostID(engagementTargetID)
-        guard let request = reactionCoordinator.beginInfoLoad() else { return }
+        guard let request = reactionCoordinator.beginInfoLoad() else {
+            reactionInfoState.cancel()
+            return
+        }
 
         do {
             let result = try await PostReactionInfoService.fetch(postID: request.targetPostID)
-            guard reactionCoordinator.shouldApply(request) else { return }
+            guard reactionCoordinator.shouldApply(request) else {
+                if reactionCoordinator.isCurrentInfoRequest(request) {
+                    reactionInfoState.cancel()
+                }
+                return
+            }
             reactionInfoState.succeed(items: result.infos)
             engagementState.reconcileReactions(groups: result.groups, totalCount: result.totalCount)
         } catch {
-            guard reactionCoordinator.shouldApply(request) else { return }
+            guard reactionCoordinator.shouldApply(request) else {
+                if reactionCoordinator.isCurrentInfoRequest(request) {
+                    reactionInfoState.cancel()
+                }
+                return
+            }
             if PostEngagementMutationError.isCancellation(error) {
                 reactionInfoState.cancel()
             } else {
@@ -1421,9 +1451,10 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
                 emoji: mutationEmoji,
                 adding: !shouldRemove
             )
-            reactionRetryEmoji = nil
             switch reactionCoordinator.finish(attempt, outcome: .success) {
             case .synchronize:
+                reactionRetryEmoji = nil
+                reactionInfoState.cancel()
                 return result
             case .ignore, .rollbackWithoutError, .rollbackWithError:
                 return nil
@@ -1513,7 +1544,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
 
                         let content = self.getContent(content: post.content)
                         EmbeddedPostContentPreviewView(
-                            html: content,
+                            html: content.html,
                             media: mediaItems(from: post.media),
                             onTap: !disableNavigation ? {
                                 navigationCoordinator.navigateToPost(id: post.id)
@@ -1521,7 +1552,8 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
                             suppressLongPressInteractions: sneakPeekEnabled,
                             sneakPeekPostId: sneakPeekPostId(post.id),
                             sneakPeekActorHandle: sneakPeekHandle(post.actor.handle),
-                            sneakPeekShareURL: post.resolvedShareURL
+                            sneakPeekShareURL: post.resolvedShareURL,
+                            readMoreText: content.readMoreText
                         )
 
                         if let quotedPost = post.quotedPost {
@@ -1570,7 +1602,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
 
                         let content = self.getContent(content: sharedPost.content)
                         EmbeddedPostContentPreviewView(
-                            html: content,
+                            html: content.html,
                             media: mediaItems(from: sharedPost.media),
                             onTap: !disableNavigation ? {
                                 navigationCoordinator.navigateToPost(id: sharedPost.id)
@@ -1578,7 +1610,8 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
                             suppressLongPressInteractions: sneakPeekEnabled,
                             sneakPeekPostId: sneakPeekPostId(sharedPost.id),
                             sneakPeekActorHandle: sneakPeekHandle(sharedPost.actor.handle),
-                            sneakPeekShareURL: sharedPost.resolvedShareURL
+                            sneakPeekShareURL: sharedPost.resolvedShareURL,
+                            readMoreText: content.readMoreText
                         )
 
                         if let quotedPost = sharedPost.quotedPost {
@@ -1616,7 +1649,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
 
                     let content = self.getContent(content: post.content)
                     PostContentPreviewView(
-                        html: content,
+                        html: content.html,
                         media: mediaItems(from: post.media),
                         onTap: !disableNavigation && !post.isArticle ? {
                             navigationCoordinator.navigateToPost(id: post.id)
@@ -1624,7 +1657,8 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
                         suppressLongPressInteractions: sneakPeekEnabled,
                         sneakPeekPostId: mainSneakPeekPostId,
                         sneakPeekActorHandle: sneakPeekHandle(post.actor.handle),
-                        sneakPeekShareURL: post.resolvedShareURL
+                        sneakPeekShareURL: post.resolvedShareURL,
+                        readMoreText: content.readMoreText
                     )
 
                     if let quotedPost = post.quotedPost {
@@ -1782,7 +1816,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
             engagementState = incomingEngagementState
             reactionInfoState = ReactionInfoLoadState()
             reactionRetryEmoji = nil
-            reactionCoordinator = PostReactionRequestCoordinator(targetPostID: engagementTargetID)
+            reactionCoordinator.reset(targetPostID: engagementTargetID)
             sharesState.reset(loader: Self.sharesLoader(for: engagementTargetID))
             quotesState.reset(loader: Self.quotesLoader(for: engagementTargetID))
         }
@@ -1790,7 +1824,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View {
             engagementState = incomingState
             reactionInfoState = ReactionInfoLoadState()
             reactionRetryEmoji = nil
-            reactionCoordinator = PostReactionRequestCoordinator(targetPostID: incomingState.target.postID)
+            reactionCoordinator.reset(targetPostID: incomingState.target.postID)
             sharesState.reset(loader: Self.sharesLoader(for: incomingState.target.postID))
             quotesState.reset(loader: Self.quotesLoader(for: incomingState.target.postID))
         }

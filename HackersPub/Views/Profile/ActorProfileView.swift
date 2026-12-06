@@ -103,7 +103,8 @@ enum ActorProfileTab: String, CaseIterable, Identifiable {
     }
 }
 
-private struct ActorProfilePostListView<Post: PostProtocol & ReactionCapablePostProtocol>: View {
+private struct ActorProfilePostListView<Post: PostProtocol & ReactionCapablePostProtocol>: View
+where Post.SharedPostType: ReactionCapablePostProtocol {
     let posts: [Post]
     let pageState: ActorProfileTabPageState
     let emptyTitle: String
@@ -133,6 +134,16 @@ private struct ActorProfilePostListView<Post: PostProtocol & ReactionCapablePost
         } else if pageState.hasLoaded && posts.isEmpty {
             ContentUnavailableView(emptyTitle, systemImage: "doc.text")
                 .padding()
+        } else if posts.isEmpty {
+            VStack(spacing: 12) {
+                ProgressView()
+                Button(NSLocalizedString("common.retry", comment: "Retry button")) {
+                    onRetry()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .frame(maxWidth: .infinity)
+            .padding()
         } else {
             LazyVStack(spacing: 0) {
                 if pageState.hasPreviousPage && !posts.isEmpty {
@@ -194,11 +205,12 @@ struct ActorProfileView: View {
     @State private var localRelationshipState: ActorRelationshipState?
     @State private var relationshipActionCoordinator = ProfileRelationshipActionCoordinator()
     @State private var relationshipActionTask: Task<Void, Never>?
+    @State private(set) var relationshipMutationGeneration: UInt64 = 0
     @State private var relationshipRetryGeneration: UInt64 = 0
     @State private var relationshipActionErrorMessage: String?
     @State private var failedRelationshipRetry: ActorProfileRelationshipRetry?
     @State private var editableProfileAccount: EditableProfileAccount?
-    @State private var postContentGeneration = 0
+    @State private var deletedPostIDs: Set<String> = []
 
     init(actor: HackersPub.ActorByHandleQuery.Data.ActorByHandle) {
         self.actor = actor
@@ -283,19 +295,19 @@ struct ActorProfileView: View {
                 pageState: notesPageState,
                 emptyTitle: ActorProfileTab.notes.emptyTitle,
                 onRetry: {
-                    notesLoadTask?.cancel()
+                    cancelNotesLoad()
                     notesLoadTask = Task {
                         await refreshNotes()
                     }
                 },
                 onLoadNewer: {
-                    notesLoadTask?.cancel()
+                    cancelNotesLoad()
                     notesLoadTask = Task {
                         await loadNewerNotes()
                     }
                 },
                 onLoadMore: {
-                    notesLoadTask?.cancel()
+                    cancelNotesLoad()
                     notesLoadTask = Task {
                         await loadMoreNotes()
                     }
@@ -307,19 +319,19 @@ struct ActorProfileView: View {
                 pageState: articlesPageState,
                 emptyTitle: ActorProfileTab.articles.emptyTitle,
                 onRetry: {
-                    articlesLoadTask?.cancel()
+                    cancelArticlesLoad()
                     articlesLoadTask = Task {
                         await refreshArticles()
                     }
                 },
                 onLoadNewer: {
-                    articlesLoadTask?.cancel()
+                    cancelArticlesLoad()
                     articlesLoadTask = Task {
                         await loadNewerArticles()
                     }
                 },
                 onLoadMore: {
-                    articlesLoadTask?.cancel()
+                    cancelArticlesLoad()
                     articlesLoadTask = Task {
                         await loadMoreArticles()
                     }
@@ -423,7 +435,15 @@ struct ActorProfileView: View {
         .task(id: selectedTabTaskID) {
             await loadSelectedTabIfNeeded()
         }
-        .onChange(of: selectedTab) {
+        .onChange(of: selectedTab) { previousTab, _ in
+            switch previousTab {
+            case .posts:
+                break
+            case .notes:
+                cancelNotesLoad()
+            case .articles:
+                cancelArticlesLoad()
+            }
             notesPageState.errorMessage = nil
             articlesPageState.errorMessage = nil
         }
@@ -490,38 +510,52 @@ struct ActorProfileView: View {
     }
 
     @MainActor
+    private func cancelNotesLoad() {
+        notesLoadTask?.cancel()
+        notesLoadTask = nil
+        notesRequestCoordinator.cancelActive()
+        notesPageState.isLoading = false
+    }
+
+    @MainActor
+    private func cancelArticlesLoad() {
+        articlesLoadTask?.cancel()
+        articlesLoadTask = nil
+        articlesRequestCoordinator.cancelActive()
+        articlesPageState.isLoading = false
+    }
+
+    @MainActor
     private func handlePostContentNotification(_ notification: Notification) {
-        guard let event = PostContentEventCenter.event(from: notification) else { return }
-        let removedPostIDs: Set<String>
-        switch event {
-        case let .postDeleted(postID):
-            removedPostIDs = [postID]
-        case .replyCreated, .bookmarkChanged:
+        guard case let .postDeleted(postID)? = PostContentEventCenter.event(from: notification) else {
             return
         }
-        let rows = posts.map {
-            postListItemIdentity(rowID: $0.id, post: $0)
-        } + notes.map {
-            postListItemIdentity(rowID: $0.id, post: $0)
-        } + articles.map {
-            postListItemIdentity(rowID: $0.id, post: $0)
-        }
-        let action = PostContentListEventRouter.route(
-            event,
-            host: .actorProfile,
-            rows: rows,
-            eventGeneration: postContentGeneration,
-            activeGeneration: postContentGeneration
+        deletedPostIDs.insert(postID)
+        posts = filteringDeletedPosts(posts)
+        notes = filteringDeletedPosts(notes)
+        articles = filteringDeletedPosts(articles)
+    }
+
+    func filteringDeletedPosts<Post: PostProtocol>(_ posts: [Post]) -> [Post] {
+        ActorProfilePostDeletionFence.filter(posts, deletedPostIDs: deletedPostIDs)
+    }
+
+    func applyRefreshedActor(
+        _ refreshedActor: HackersPub.ActorByHandleQuery.Data.ActorByHandle,
+        generationAtStart: UInt64
+    ) {
+        actorData = refreshedActor
+        localRelationshipState = ActorProfileRelationshipRefreshPolicy.retainedOverlay(
+            localRelationshipState,
+            generationAtStart: generationAtStart,
+            currentGeneration: relationshipMutationGeneration,
+            isPerformingAction: relationshipActionCoordinator.isPerformingAction
         )
-        guard case .remove = action else { return }
-        postContentGeneration += 1
-        posts.removeAll { removedPostIDs.contains($0.id) || removedPostIDs.contains($0.sharedPost?.id ?? "") }
-        notes.removeAll { removedPostIDs.contains($0.id) || removedPostIDs.contains($0.sharedPost?.id ?? "") }
-        articles.removeAll { removedPostIDs.contains($0.id) || removedPostIDs.contains($0.sharedPost?.id ?? "") }
     }
 
     private func performRelationshipAction(_ action: ActorRelationshipAction) {
         guard canShowRelationshipControls else { return }
+        relationshipMutationGeneration &+= 1
         let request = relationshipActionCoordinator.begin(
             action: action,
             actorID: relationshipState.actorId
@@ -545,6 +579,7 @@ struct ActorProfileView: View {
                 ) else {
                     return
                 }
+                relationshipMutationGeneration &+= 1
                 localRelationshipState = updatedRelationship
             } catch is CancellationError {
                 _ = relationshipActionCoordinator.finishFailure(for: request)
@@ -599,6 +634,7 @@ struct ActorProfileView: View {
         articlesLoadTask = nil
         notesRequestCoordinator.reset(actorID: actor.id)
         articlesRequestCoordinator.reset(actorID: actor.id)
+        deletedPostIDs.removeAll()
         actorData = actor
         selectedTab = .posts
         posts = actor.posts.edges.map { $0.node }

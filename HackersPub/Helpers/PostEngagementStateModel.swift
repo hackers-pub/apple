@@ -15,7 +15,7 @@ struct PostEngagementState: Equatable {
     var reactionErrorMessage: String?
     private(set) var pendingReactionErrorMessage: String?
 
-    init(post: some PostProtocol & ReactionCapablePostProtocol) {
+    init<P: PostProtocol & ReactionCapablePostProtocol>(post: P) where P.SharedPostType: ReactionCapablePostProtocol {
         if let displayedPost = post.sharedPost {
             target = PostEngagementTarget(wrapperPostID: post.id, postID: displayedPost.id)
             hasShared = displayedPost.viewerHasShared
@@ -24,7 +24,7 @@ struct PostEngagementState: Equatable {
             reactionsCount = displayedPost.engagementStats.reactions
             sharesCount = displayedPost.engagementStats.shares
             quotesCount = displayedPost.engagementStats.quotes
-            reactionGroups = []
+            reactionGroups = displayedPost.reactionGroupsSnapshot
         } else {
             target = PostEngagementTarget(wrapperPostID: post.id, postID: post.id)
             hasShared = post.viewerHasShared

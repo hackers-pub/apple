@@ -61,7 +61,17 @@ struct ArticleDetailView<P: PostProtocol>: View {
                 // Full article content
                 ArticleContentDocumentView(
                     html: post.content,
-                    media: post.media.map { MediaItem(url: $0.url, thumbnailUrl: $0.thumbnailUrl, alt: $0.alt, width: $0.width, height: $0.height) }
+                    media: MediaItem.disambiguatedItems(
+                        post.media.map {
+                            MediaItem(
+                                url: $0.url,
+                                thumbnailUrl: $0.thumbnailUrl,
+                                alt: $0.alt,
+                                width: $0.width,
+                                height: $0.height
+                            )
+                        }
+                    )
                 )
                 .padding(.horizontal)
             }

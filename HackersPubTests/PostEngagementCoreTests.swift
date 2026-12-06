@@ -45,7 +45,17 @@ struct PostEngagementCoreTests {
             id: "displayed-original",
             engagementStats: StubPostEngagementStats(replies: 7, reactions: 8, shares: 9, quotes: 10),
             viewerHasShared: true,
-            viewerHasBookmarked: true
+            viewerHasBookmarked: true,
+            reactionGroups: [
+                ReactionGroupSnapshot(
+                    id: "emoji:❤️",
+                    emoji: "❤️",
+                    customEmojiName: nil,
+                    customEmojiImageUrl: nil,
+                    totalCount: 8,
+                    viewerHasReacted: true
+                )
+            ]
         )
         let wrapper = StubEngagementPost(
             id: "share-wrapper",
@@ -80,7 +90,8 @@ struct PostEngagementCoreTests {
         #expect(state.hasShared)
         #expect(state.hasBookmarked)
         // Wrapper reaction groups describe the Announce activity, not the displayed original.
-        #expect(state.reactionGroups.isEmpty)
+        #expect(state.reactionGroups == original.reactionGroupsSnapshot)
+        #expect(state.viewerHasReacted)
     }
 
     @Test func sharedReactionReducerUpdatesCountAndSelectionWithoutViewSpecificLogic() {

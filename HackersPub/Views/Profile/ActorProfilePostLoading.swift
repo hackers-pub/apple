@@ -53,23 +53,62 @@ extension ActorProfileView {
         }
 
         postsPageState.isLoading = false
+        await continueThroughFilteredPosts()
         await refreshSelectedTab()
     }
 
+    /// Fetches older posts while the deletion fence leaves the tab without
+    /// rows, because no rendered row exists to trigger load-more.
+    func continueThroughFilteredPosts() async {
+        await FilteredPageContinuationPolicy.drain(
+            needsContinuation: { postsPageState.needsFilteredContinuation(visibleCount: posts.count) },
+            cursor: { postsPageState.endCursor },
+            loadNext: { await loadMorePosts() }
+        )
+    }
+
+    /// Fetches older notes while the deletion fence leaves the tab without
+    /// rows, because no rendered row exists to trigger load-more.
+    func continueThroughFilteredNotes() async {
+        await FilteredPageContinuationPolicy.drain(
+            needsContinuation: { notesPageState.needsFilteredContinuation(visibleCount: notes.count) },
+            cursor: { notesPageState.endCursor },
+            loadNext: { await loadMoreNotes() }
+        )
+    }
+
+    /// Fetches older articles while the deletion fence leaves the tab without
+    /// rows, because no rendered row exists to trigger load-more.
+    func continueThroughFilteredArticles() async {
+        await FilteredPageContinuationPolicy.drain(
+            needsContinuation: { articlesPageState.needsFilteredContinuation(visibleCount: articles.count) },
+            cursor: { articlesPageState.endCursor },
+            loadNext: { await loadMoreArticles() }
+        )
+    }
+
+    /// Loads the selected tab's first page once, and on every appearance resumes
+    /// a filtered continuation that a tab switch or navigation cancelled.
     func loadSelectedTabIfNeeded() async {
         switch selectedTab {
         case .posts:
-            if !postsPageState.hasLoaded {
-                await loadInitialPosts(cachePolicy: .networkFirst)
-            }
+            await FilteredPageContinuationPolicy.runOnAppearance(
+                shouldLoadInitial: !postsPageState.hasLoaded,
+                loadInitial: { await loadInitialPosts(cachePolicy: .networkFirst) },
+                continueThroughFilteredPages: { await continueThroughFilteredPosts() }
+            )
         case .notes:
-            if !notesPageState.hasLoaded {
-                await loadInitialNotes(cachePolicy: .networkFirst)
-            }
+            await FilteredPageContinuationPolicy.runOnAppearance(
+                shouldLoadInitial: !notesPageState.hasLoaded,
+                loadInitial: { await loadInitialNotes(cachePolicy: .networkFirst) },
+                continueThroughFilteredPages: { await continueThroughFilteredNotes() }
+            )
         case .articles:
-            if !articlesPageState.hasLoaded {
-                await loadInitialArticles(cachePolicy: .networkFirst)
-            }
+            await FilteredPageContinuationPolicy.runOnAppearance(
+                shouldLoadInitial: !articlesPageState.hasLoaded,
+                loadInitial: { await loadInitialArticles(cachePolicy: .networkFirst) },
+                continueThroughFilteredPages: { await continueThroughFilteredArticles() }
+            )
         }
     }
 
@@ -89,6 +128,7 @@ extension ActorProfileView {
         }
 
         do {
+            let generationAtStart = relationshipMutationGeneration
             let response = try await apolloClient.fetch(
                 query: HackersPub.ActorByHandleQuery(
                     handle: actorData.handle,
@@ -106,7 +146,7 @@ extension ActorProfileView {
                 return
             }
 
-            actorData = refreshedActor
+            applyRefreshedActor(refreshedActor, generationAtStart: generationAtStart)
             let appendedCount = appendUniquePosts(
                 refreshedActor.posts.edges.map { $0.node }
             )
@@ -185,6 +225,7 @@ extension ActorProfileView {
         cachePolicy: CachePolicy.Query.SingleResponse,
         for request: ActorProfilePostRequest
     ) async throws -> Bool {
+        let generationAtStart = relationshipMutationGeneration
         let response = try await apolloClient.fetch(
             query: HackersPub.ActorByHandleQuery(
                 handle: actorData.handle,
@@ -202,6 +243,11 @@ extension ActorProfileView {
             return false
         }
 
+        if response.source == .server {
+            applyRefreshedActor(refreshedActor, generationAtStart: generationAtStart)
+        } else {
+            actorData = refreshedActor
+        }
         replacePosts(with: refreshedActor)
         return true
     }
@@ -210,6 +256,7 @@ extension ActorProfileView {
         guard let cursor = postsPageState.startCursor else {
             return
         }
+        let generationAtStart = relationshipMutationGeneration
         let response = try await apolloClient.fetch(
             query: HackersPub.ActorByHandleQuery(
                 handle: actorData.handle,
@@ -227,7 +274,7 @@ extension ActorProfileView {
             return
         }
 
-        actorData = refreshedActor
+        applyRefreshedActor(refreshedActor, generationAtStart: generationAtStart)
         let previousStartCursor = postsPageState.startCursor
         let prependedCount = prependUniquePosts(refreshedActor.posts.edges.map { $0.node })
         let nextStartCursor = refreshedActor.posts.pageInfo.startCursor
@@ -261,8 +308,7 @@ extension ActorProfileView {
     }
 
     private func replacePosts(with refreshedActor: ActorProfileQueryActor) {
-        actorData = refreshedActor
-        posts = refreshedActor.posts.edges.map { $0.node }
+        posts = filteringDeletedPosts(refreshedActor.posts.edges.map { $0.node })
         postsPageState.hasLoaded = true
         postsPageState.hasPreviousPage = refreshedActor.posts.pageInfo.hasPreviousPage
         postsPageState.hasNextPage = refreshedActor.posts.pageInfo.hasNextPage
@@ -274,7 +320,7 @@ extension ActorProfileView {
     @discardableResult
     private func prependUniquePosts(_ incoming: [ActorProfilePostNode]) -> Int {
         let existingIDs = Set(posts.map(\.id))
-        let uniquePosts = incoming.filter { !existingIDs.contains($0.id) }
+        let uniquePosts = filteringDeletedPosts(incoming).filter { !existingIDs.contains($0.id) }
         posts = uniquePosts + posts
         return uniquePosts.count
     }
@@ -282,7 +328,7 @@ extension ActorProfileView {
     @discardableResult
     private func appendUniquePosts(_ incoming: [ActorProfilePostNode]) -> Int {
         let existingIDs = Set(posts.map(\.id))
-        let uniquePosts = incoming.filter { !existingIDs.contains($0.id) }
+        let uniquePosts = filteringDeletedPosts(incoming).filter { !existingIDs.contains($0.id) }
         posts.append(contentsOf: uniquePosts)
         return uniquePosts.count
     }

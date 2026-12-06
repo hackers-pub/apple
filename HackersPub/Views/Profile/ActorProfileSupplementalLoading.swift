@@ -29,6 +29,7 @@ extension ActorProfileView {
             cachePolicy: cachePolicy,
             application: .replace
         )
+        await continueThroughFilteredNotes()
     }
 
     func loadMoreNotes() async {
@@ -77,6 +78,7 @@ extension ActorProfileView {
                 application: .prepend
             )
         }
+        await continueThroughFilteredNotes()
     }
 
     func loadInitialArticles(
@@ -88,6 +90,7 @@ extension ActorProfileView {
             cachePolicy: cachePolicy,
             application: .replace
         )
+        await continueThroughFilteredArticles()
     }
 
     func loadMoreArticles() async {
@@ -136,6 +139,7 @@ extension ActorProfileView {
                 application: .prepend
             )
         }
+        await continueThroughFilteredArticles()
     }
 
     private func loadNotesPage(
@@ -144,7 +148,7 @@ extension ActorProfileView {
         cachePolicy: CachePolicy.Query.SingleResponse,
         application: ActorProfilePageApplication
     ) async {
-        guard let request = notesRequestCoordinator.begin(kind) else {
+        guard !Task.isCancelled, let request = notesRequestCoordinator.begin(kind) else {
             return
         }
 
@@ -189,7 +193,7 @@ extension ActorProfileView {
         cachePolicy: CachePolicy.Query.SingleResponse,
         application: ActorProfilePageApplication
     ) async {
-        guard let request = articlesRequestCoordinator.begin(kind) else {
+        guard !Task.isCancelled, let request = articlesRequestCoordinator.begin(kind) else {
             return
         }
 
@@ -270,7 +274,7 @@ extension ActorProfileView {
         _ connection: ActorProfileNotesActor.Notes,
         application: ActorProfilePageApplication
     ) {
-        let incoming = connection.edges.map(\.node)
+        let incoming = filteringDeletedPosts(connection.edges.map(\.node))
         switch application {
         case .replace:
             notes = incoming
@@ -298,7 +302,7 @@ extension ActorProfileView {
         _ connection: ActorProfileArticlesActor.Articles,
         application: ActorProfilePageApplication
     ) {
-        let incoming = connection.edges.map(\.node)
+        let incoming = filteringDeletedPosts(connection.edges.map(\.node))
         switch application {
         case .replace:
             articles = incoming

@@ -3,6 +3,32 @@ import Foundation
 import Testing
 
 struct ActorProfileDestinationStateTests {
+    @Test func returningToTheLoadedDestinationSkipsTheNetworkRequest() {
+        #expect(!ActorProfileDestinationPresentation.loaded.shouldLoadProfile(
+            hasActor: true,
+            contextChanged: false,
+            refreshFailure: nil
+        ))
+    }
+
+    @Test func destinationLoadsAfterContextSwitchCancellationOrRefreshFailure() {
+        #expect(ActorProfileDestinationPresentation.loaded.shouldLoadProfile(
+            hasActor: true,
+            contextChanged: true,
+            refreshFailure: nil
+        ))
+        #expect(ActorProfileDestinationPresentation.idle.shouldLoadProfile(
+            hasActor: false,
+            contextChanged: false,
+            refreshFailure: nil
+        ))
+        #expect(ActorProfileDestinationPresentation.loaded.shouldLoadProfile(
+            hasActor: true,
+            contextChanged: false,
+            refreshFailure: .transport
+        ))
+    }
+
     @Test func changingTheHandleInvalidatesTheOlderDestinationRequest() {
         var coordinator = ActorProfileDestinationLoadCoordinator()
         let first = coordinator.begin(

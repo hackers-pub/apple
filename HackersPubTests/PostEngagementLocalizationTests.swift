@@ -35,6 +35,27 @@ struct PostEngagementLocalizationTests {
         }
     }
 
+    @Test func initialPostLoadFailuresUseLocalizedCopyInEnglishAndKorean() throws {
+        let detailView = try source(named: "HackersPub/Views/PostDetailView.swift")
+        #expect(detailView.contains("PostL10n.unknownError"))
+        #expect(detailView.contains("PostL10n.postNotFound"))
+        #expect(detailView.contains("PostL10n.failedToLoadPost(details: error.localizedDescription)"))
+
+        for language in ["en", "ko"] {
+            let strings = try source(named: "HackersPub/\(language).lproj/Localizable.strings")
+            let propertyList = try PropertyListSerialization.propertyList(
+                from: Data(strings.utf8),
+                options: [],
+                format: nil
+            )
+            let localizedCopy = try #require(propertyList as? [String: String])
+
+            #expect(localizedCopy["common.error.unknown"]?.isEmpty == false)
+            #expect(localizedCopy["post.error.notFound"]?.isEmpty == false)
+            #expect(localizedCopy["post.error.loadFailed"]?.contains("%@") == true)
+        }
+    }
+
     private func source(named relativePath: String) throws -> String {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

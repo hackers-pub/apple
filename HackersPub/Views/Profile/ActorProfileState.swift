@@ -1,3 +1,30 @@
+enum ActorProfileRelationshipRefreshPolicy {
+    static func retainedOverlay(
+        _ overlay: ActorRelationshipState?,
+        generationAtStart: UInt64,
+        currentGeneration: UInt64,
+        isPerformingAction: Bool
+    ) -> ActorRelationshipState? {
+        if generationAtStart == currentGeneration && !isPerformingAction {
+            return nil
+        }
+        return overlay
+    }
+}
+
+enum ActorProfilePostDeletionFence {
+    static func filter<Post: PostProtocol>(
+        _ posts: [Post],
+        deletedPostIDs: Set<String>
+    ) -> [Post] {
+        guard !deletedPostIDs.isEmpty else { return posts }
+        return posts.filter { post in
+            !deletedPostIDs.contains(post.id)
+                && (post.sharedPost.map { !deletedPostIDs.contains($0.id) } ?? true)
+        }
+    }
+}
+
 enum ActorProfilePostRequestKind: Equatable, Sendable {
     case initial
     case refresh
@@ -190,6 +217,10 @@ struct ActorProfileTabRequestCoordinator {
 
     mutating func reset(actorID: String) {
         self.actorID = actorID
+        cancelActive()
+    }
+
+    mutating func cancelActive() {
         generation &+= 1
         activeRequest = nil
     }
@@ -240,6 +271,18 @@ struct ActorProfileTabPageState {
     var startCursor: String?
     var endCursor: String?
     var errorMessage: String?
+
+    /// The tab displays no rows while an older page may still hold rows that
+    /// the deletion fence did not filter.
+    func needsFilteredContinuation(visibleCount: Int) -> Bool {
+        hasLoaded && FilteredPageContinuationPolicy.shouldContinue(
+            visibleCount: visibleCount,
+            hasNextPage: hasNextPage,
+            nextCursor: endCursor,
+            isLoading: isLoading,
+            hasError: errorMessage != nil
+        )
+    }
 
     @discardableResult
     mutating func applyLoadMorePage(

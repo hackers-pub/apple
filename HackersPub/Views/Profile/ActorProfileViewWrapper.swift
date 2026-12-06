@@ -3,6 +3,16 @@ import SwiftUI
 
 private typealias ActorProfileDestinationActor = HackersPub.ActorByHandleQuery.Data.ActorByHandle
 
+extension ActorProfileDestinationPresentation {
+    func shouldLoadProfile(
+        hasActor: Bool,
+        contextChanged: Bool,
+        refreshFailure: ActorProfileDestinationFailure?
+    ) -> Bool {
+        !hasActor || contextChanged || self != .loaded || refreshFailure != nil
+    }
+}
+
 struct ActorProfileViewWrapper: View {
     let handle: String
 
@@ -52,8 +62,15 @@ struct ActorProfileViewWrapper: View {
         .toolbar(.hidden, for: .tabBar)
     }
 
-    private func loadProfile(for context: ActorProfileDestinationContext) async {
+    private func beginLoad(for context: ActorProfileDestinationContext) -> ActorProfileDestinationRequest? {
         let contextChanged = destinationLoadCoordinator.context != context
+        guard presentation.shouldLoadProfile(
+            hasActor: actor != nil,
+            contextChanged: contextChanged,
+            refreshFailure: refreshFailure
+        ) else {
+            return nil
+        }
         let request = destinationLoadCoordinator.begin(context: context)
         if contextChanged {
             actor = nil
@@ -64,6 +81,11 @@ struct ActorProfileViewWrapper: View {
         } else {
             refreshFailure = nil
         }
+        return request
+    }
+
+    private func loadProfile(for context: ActorProfileDestinationContext) async {
+        guard let request = beginLoad(for: context) else { return }
 
         do {
             let response = try await apolloClient.fetch(

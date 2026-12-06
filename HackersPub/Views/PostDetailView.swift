@@ -2,6 +2,35 @@
 import Kingfisher
 import SwiftUI
 
+/// Decides when a mounted post detail must discard content loaded for an earlier destination.
+enum PostDetailDestinationPolicy {
+    /// `contentDestinationID` is the destination whose fetch produced the displayed post.
+    static func requiresReset(contentDestinationID: String?, destinationPostID: String) -> Bool {
+        guard let contentDestinationID else { return false }
+        return contentDestinationID != destinationPostID
+    }
+}
+
+/// The post a delete confirmation was raised for, captured when the user asked to delete.
+struct PostDetailDeletionTarget: Equatable {
+    let postID: String
+    let destinationPostID: String
+
+    /// Returns nil unless the displayed post was loaded for the current destination.
+    init?(displayedPostID: String?, contentDestinationID: String?, destinationPostID: String) {
+        guard let displayedPostID, contentDestinationID == destinationPostID else { return nil }
+        postID = displayedPostID
+        self.destinationPostID = destinationPostID
+    }
+
+    /// A captured target stays valid only while the same post is displayed for the same destination.
+    func isCurrent(displayedPostID: String?, contentDestinationID: String?, destinationPostID: String) -> Bool {
+        displayedPostID == postID
+            && contentDestinationID == self.destinationPostID
+            && destinationPostID == self.destinationPostID
+    }
+}
+
 struct PostDetailQuotePresentation: QuotedPostProtocol, Equatable {
     struct Actor: ActorProtocol, Equatable {
         let id: String
@@ -101,6 +130,12 @@ struct PostDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var post: HackersPub.PostDetailQuery.Data.Node.AsPost?
+    @State private var loadedPostID: String?
+    /// Destination ID whose fetch produced `post`; nil while nothing is displayed.
+    @State private var contentDestinationID: String?
+    /// Latest destination the view was asked to show, read from storage so stale closures see it.
+    @State private var activeDestinationID: String?
+    @State private var pendingDeletion: PostDetailDeletionTarget?
     @State private var isLoading = true
     @State private var failureState = PostDetailFailureState()
     @State private var activeSheet: ActiveSheet?
@@ -272,12 +307,23 @@ struct PostDetailView: View {
         engagementState = incomingState
 
         if targetChanged {
+            resetReplies()
             sharesState.reset(loader: Self.sharesLoader(for: incomingState.target.postID))
             quotesState.reset(loader: Self.quotesLoader(for: incomingState.target.postID))
             reactionInfoState = ReactionInfoLoadState()
             reactionRetryEmoji = nil
-            reactionCoordinator = PostReactionRequestCoordinator(targetPostID: incomingState.target.postID)
+            if reactionCoordinator != nil {
+                reactionCoordinator?.reset(targetPostID: incomingState.target.postID)
+            } else {
+                reactionCoordinator = PostReactionRequestCoordinator(targetPostID: incomingState.target.postID)
+            }
         }
+    }
+
+    private func resetReplies() {
+        replyEdges = []
+        hasMoreReplies = false
+        repliesCursor = nil
     }
 
     var body: some View {
@@ -341,15 +387,17 @@ struct PostDetailView: View {
 
                                 EmbeddedPostContentPreviewView(
                                     html: replyTarget.content,
-                                    media: replyTarget.media.map { medium in
-                                        MediaItem(
-                                            url: medium.url,
-                                            thumbnailUrl: medium.thumbnailUrl,
-                                            alt: medium.alt,
-                                            width: medium.width,
-                                            height: medium.height
-                                        )
-                                    }
+                                    media: MediaItem.disambiguatedItems(
+                                        replyTarget.media.map { medium in
+                                            MediaItem(
+                                                url: medium.url,
+                                                thumbnailUrl: medium.thumbnailUrl,
+                                                alt: medium.alt,
+                                                width: medium.width,
+                                                height: medium.height
+                                            )
+                                        }
+                                    )
                                 )
 
                                 Text(DateFormatHelper.fullDateTime(from: replyTarget.published))
@@ -463,15 +511,17 @@ struct PostDetailView: View {
 
                                 EmbeddedPostContentPreviewView(
                                     html: sharedPost.content,
-                                    media: sharedPost.media.map { medium in
-                                        MediaItem(
-                                            url: medium.url,
-                                            thumbnailUrl: medium.thumbnailUrl,
-                                            alt: medium.alt,
-                                            width: medium.width,
-                                            height: medium.height
-                                        )
-                                    }
+                                    media: MediaItem.disambiguatedItems(
+                                        sharedPost.media.map { medium in
+                                            MediaItem(
+                                                url: medium.url,
+                                                thumbnailUrl: medium.thumbnailUrl,
+                                                alt: medium.alt,
+                                                width: medium.width,
+                                                height: medium.height
+                                            )
+                                        }
+                                    )
                                 )
 
                                 if let quotedPost = PostDetailQuotePresentation(sharedPost: sharedPost) {
@@ -545,15 +595,17 @@ struct PostDetailView: View {
                                 ArticleContentPane(
                                     html: selectedArticleContentHTML ?? post.content,
                                     toc: selectedArticleTOC,
-                                    media: post.media.map { medium in
-                                        MediaItem(
-                                            url: medium.url,
-                                            thumbnailUrl: medium.thumbnailUrl,
-                                            alt: medium.alt,
-                                            width: medium.width,
-                                            height: medium.height
-                                        )
-                                    },
+                                    media: MediaItem.disambiguatedItems(
+                                        post.media.map { medium in
+                                            MediaItem(
+                                                url: medium.url,
+                                                thumbnailUrl: medium.thumbnailUrl,
+                                                alt: medium.alt,
+                                                width: medium.width,
+                                                height: medium.height
+                                            )
+                                        }
+                                    ),
                                     onAnchorSelected: { anchorID in
                                         withAnimation(.easeInOut) {
                                             scrollProxy.scrollTo(anchorID, anchor: .top)
@@ -599,7 +651,7 @@ struct PostDetailView: View {
                                         }
                                     }
 
-                                    if let url = post.resolvedShareURL {
+                                    if let url = post.resolvedShareURL, HTMLWebNavigationPolicy.isAllowedUserURL(url) {
                                         Button {
                                             externalURLRouter.open(url)
                                         } label: {
@@ -627,15 +679,17 @@ struct PostDetailView: View {
                                 // Post content
                                 PostContentDetailView(
                                     html: post.content,
-                                    media: post.media.map { medium in
-                                        MediaItem(
-                                            url: medium.url,
-                                            thumbnailUrl: medium.thumbnailUrl,
-                                            alt: medium.alt,
-                                            width: medium.width,
-                                            height: medium.height
-                                        )
-                                    }
+                                    media: MediaItem.disambiguatedItems(
+                                        post.media.map { medium in
+                                            MediaItem(
+                                                url: medium.url,
+                                                thumbnailUrl: medium.thumbnailUrl,
+                                                alt: medium.alt,
+                                                width: medium.width,
+                                                height: medium.height
+                                            )
+                                        }
+                                    )
                                 )
                                 .padding(.horizontal)
                             }
@@ -843,7 +897,9 @@ struct PostDetailView: View {
         .navigationTitle(PostL10n.postTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .task {
+        .task(id: postId) {
+            prepareForDestination(postId)
+            guard post == nil || loadedPostID != postId else { return }
             await fetchPost()
         }
         .refreshable {
@@ -1122,36 +1178,98 @@ struct PostDetailView: View {
                 NSLocalizedString("delete.confirm.action", comment: "Delete confirmation action"),
                 role: .destructive
             ) {
-                performDeletePost()
+                if let pendingDeletion {
+                    performDeletePost(pendingDeletion)
+                }
+                pendingDeletion = nil
             }
 
-            Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {}
+            Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {
+                pendingDeletion = nil
+            }
         }
     }
 
+    private func prepareForDestination(_ destinationPostID: String) {
+        activeDestinationID = destinationPostID
+        guard PostDetailDestinationPolicy.requiresReset(
+            contentDestinationID: contentDestinationID,
+            destinationPostID: destinationPostID
+        ) else {
+            return
+        }
+        resetDestinationState(for: destinationPostID)
+    }
+
+    /// Discards everything loaded for the previous destination so its content and
+    /// post-targeted actions never stay visible while a different post loads or fails.
+    private func resetDestinationState(for destinationPostID: String) {
+        post = nil
+        loadedPostID = nil
+        contentDestinationID = nil
+        isLoading = true
+        failureState = PostDetailFailureState()
+        pendingQuotedPostNavigation = PendingSheetPostNavigation()
+        refreshPostOnSheetDismiss = false
+        activeSheet = nil
+        resetReplies()
+        showingReactionPicker = false
+        engagementState = nil
+        reactionInfoState = ReactionInfoLoadState()
+        reactionRetryEmoji = nil
+        reactionCoordinator?.reset(targetPostID: destinationPostID)
+        sharesState.reset(loader: Self.sharesLoader(for: destinationPostID))
+        quotesState.reset(loader: Self.quotesLoader(for: destinationPostID))
+        showingShareConfirmation = false
+        showingDeleteConfirmation = false
+        pendingDeletion = nil
+        deleteErrorMessage = nil
+        articleContents = []
+        translatedArticleContent = nil
+        showingOriginalArticle = true
+        translatedArticleLanguage = nil
+        translationRetryLanguage = nil
+        articleTags = []
+        articleLanguage = nil
+        articleAllowLlmTranslation = true
+        articleSourceId = nil
+    }
+
+    private func isCurrentDestination(_ requestedPostID: String) -> Bool {
+        (activeDestinationID ?? postId) == requestedPostID
+    }
+
+    // swiftlint:disable:next function_body_length
     private func fetchPost() async {
         isLoading = true
         failureState.beginInitialLoad()
-        defer { isLoading = false }
+        defer {
+            // A superseded destination's load must not end the current destination's spinner.
+            if isCurrentDestination(postId) {
+                isLoading = false
+            }
+        }
 
         do {
             let response = try await apolloClient.fetch(
                 query: HackersPub.PostDetailQuery(id: postId, repliesAfter: nil),
                 cachePolicy: .networkOnly
             )
+            try Task.checkCancellation()
 
             if let errors = response.errors, !errors.isEmpty {
-                failureState.failInitialLoad(message: errors.first?.message ?? "Unknown error")
+                failureState.failInitialLoad(message: errors.first?.message ?? PostL10n.unknownError)
                 return
             }
 
             guard let fetchedPost = response.data?.node?.asPost else {
-                failureState.failInitialLoad(message: "Post not found")
+                failureState.failInitialLoad(message: PostL10n.postNotFound)
                 return
             }
 
             failureState.completeInitialLoad()
             post = fetchedPost
+            contentDestinationID = postId
             let article = response.data?.node?.asArticle
             articleContents = article?.contents ?? []
             articleTags = article?.tags ?? []
@@ -1161,29 +1279,44 @@ struct PostDetailView: View {
             translatedArticleContent = nil
             translatedArticleLanguage = nil
             showingOriginalArticle = true
-            replyEdges = fetchedPost.replies.edges
-            hasMoreReplies = fetchedPost.replies.pageInfo.hasNextPage
-            repliesCursor = fetchedPost.replies.pageInfo.endCursor
             reconcileEngagementState(with: fetchedPost)
+            if fetchedPost.sharedPost == nil {
+                replyEdges = fetchedPost.replies.edges
+                hasMoreReplies = fetchedPost.replies.pageInfo.hasNextPage
+                repliesCursor = fetchedPost.replies.pageInfo.endCursor
+            } else {
+                resetReplies()
+                await refreshReplies()
+            }
+            try Task.checkCancellation()
+            loadedPostID = postId
         } catch {
+            guard !PostEngagementMutationError.isCancellation(error) else { return }
+            guard isCurrentDestination(postId) else { return }
             #if DEBUG
                 NSLog("PostDetail fetch failed for id \(postId): \(String(describing: error))")
             #endif
-            failureState.failInitialLoad(message: "Failed to load post: \(error.localizedDescription)")
+            failureState.failInitialLoad(message: PostL10n.failedToLoadPost(details: error.localizedDescription))
         }
     }
 
     private func loadMoreReplies() async {
         guard let cursor = repliesCursor, hasMoreReplies, !isLoadingMoreReplies else { return }
 
+        let targetID = engagementTargetID
         isLoadingMoreReplies = true
         defer { isLoadingMoreReplies = false }
 
         do {
             let response = try await apolloClient.fetch(
-                query: HackersPub.PostDetailQuery(id: postId, repliesAfter: .some(cursor)),
+                query: HackersPub.PostDetailQuery(id: targetID, repliesAfter: .some(cursor)),
                 cachePolicy: .networkOnly
             )
+
+            guard targetID == engagementTargetID else { return }
+            if let errors = response.errors, !errors.isEmpty {
+                return
+            }
 
             if let fetchedPost = response.data?.node?.asPost {
                 let newReplies = fetchedPost.replies
@@ -1262,13 +1395,16 @@ struct PostDetailView: View {
     }
 
     private func refreshReplies() async {
+        let targetID = engagementTargetID
         failureState.beginRefresh()
 
         do {
             let response = try await apolloClient.fetch(
-                query: HackersPub.PostDetailQuery(id: engagementTargetID, repliesAfter: nil),
+                query: HackersPub.PostDetailQuery(id: targetID, repliesAfter: nil),
                 cachePolicy: .networkOnly
             )
+            try Task.checkCancellation()
+            guard targetID == engagementTargetID else { return }
             if let graphQLError = response.errors?.first {
                 failureState.failRefresh(
                     message: refreshFailureMessage(details: graphQLError.message)
@@ -1285,6 +1421,7 @@ struct PostDetailView: View {
             repliesCursor = fetchedPost.replies.pageInfo.endCursor
             engagementState?.repliesCount = fetchedPost.engagementStats.replies
         } catch {
+            guard targetID == engagementTargetID else { return }
             if !PostEngagementMutationError.isCancellation(error) {
                 failureState.failRefresh(
                     message: refreshFailureMessage(details: error.localizedDescription)
@@ -1294,13 +1431,15 @@ struct PostDetailView: View {
     }
 
     private func refreshPost() async {
+        let requestedPostID = postId
         failureState.beginRefresh()
 
         do {
             let response = try await apolloClient.fetch(
-                query: HackersPub.PostDetailQuery(id: postId, repliesAfter: nil),
+                query: HackersPub.PostDetailQuery(id: requestedPostID, repliesAfter: nil),
                 cachePolicy: .networkOnly
             )
+            guard isCurrentDestination(requestedPostID) else { return }
 
             if let errors = response.errors, !errors.isEmpty {
                 failureState.failRefresh(
@@ -1315,6 +1454,8 @@ struct PostDetailView: View {
             }
 
             post = fetchedPost
+            contentDestinationID = requestedPostID
+            loadedPostID = requestedPostID
             let article = response.data?.node?.asArticle
             articleContents = article?.contents ?? []
             articleTags = article?.tags ?? []
@@ -1324,13 +1465,18 @@ struct PostDetailView: View {
             translatedArticleContent = nil
             translatedArticleLanguage = nil
             showingOriginalArticle = true
-            replyEdges = fetchedPost.replies.edges
-            hasMoreReplies = fetchedPost.replies.pageInfo.hasNextPage
-            repliesCursor = fetchedPost.replies.pageInfo.endCursor
             reconcileEngagementState(with: fetchedPost)
+            if fetchedPost.sharedPost == nil {
+                replyEdges = fetchedPost.replies.edges
+                hasMoreReplies = fetchedPost.replies.pageInfo.hasNextPage
+                repliesCursor = fetchedPost.replies.pageInfo.endCursor
+            } else {
+                await refreshReplies()
+            }
         } catch {
+            guard isCurrentDestination(requestedPostID) else { return }
             #if DEBUG
-                NSLog("PostDetail refresh failed for id \(postId): \(String(describing: error))")
+                NSLog("PostDetail refresh failed for id \(requestedPostID): \(String(describing: error))")
             #endif
             if !PostEngagementMutationError.isCancellation(error) {
                 failureState.failRefresh(
@@ -1357,6 +1503,7 @@ struct PostDetailView: View {
                 query: HackersPub.ArticleTranslationQuery(id: postId, language: normalizedLanguage),
                 cachePolicy: .networkOnly
             )
+            guard post?.id == postId else { return }
             if let graphQLError = response.errors?.first {
                 failureState.failTranslation(
                     message: translationFailureMessage(details: graphQLError.message)
@@ -1372,7 +1519,7 @@ struct PostDetailView: View {
             translationRetryLanguage = nil
             showingOriginalArticle = false
         } catch {
-            if !PostEngagementMutationError.isCancellation(error) {
+            if post?.id == postId, !PostEngagementMutationError.isCancellation(error) {
                 failureState.failTranslation(
                     message: translationFailureMessage(details: error.localizedDescription)
                 )
@@ -1441,11 +1588,13 @@ struct PostDetailView: View {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func toggleBookmark() async {
         guard !isBookmarking else { return }
         guard AuthManager.shared.currentAccount != nil else { return }
 
         guard let previousState = engagementState?.hasBookmarked else { return }
+        let targetID = engagementTargetID
         isBookmarking = true
         engagementState?.hasBookmarked.toggle()
         defer { isBookmarking = false }
@@ -1453,34 +1602,39 @@ struct PostDetailView: View {
         do {
             if previousState {
                 let response = try await apolloClient.perform(
-                    mutation: HackersPub.UnbookmarkPostMutation(postId: engagementTargetID)
+                    mutation: HackersPub.UnbookmarkPostMutation(postId: targetID)
                 )
                 if let payload = response.data?.unbookmarkPost.asUnbookmarkPostPayload {
-                    engagementState?.hasBookmarked = PostBookmarkChangePropagation.resolve(
-                        postID: engagementTargetID,
+                    let resolved = PostBookmarkChangePropagation.resolve(
+                        postID: targetID,
                         authoritativeState: payload.post?.viewerHasBookmarked,
                         fallbackState: previousState,
                         onChange: onBookmarkChanged
                     )
-                } else {
+                    guard targetID == engagementTargetID else { return }
+                    engagementState?.hasBookmarked = resolved
+                } else if targetID == engagementTargetID {
                     engagementState?.hasBookmarked = previousState
                 }
             } else {
                 let response = try await apolloClient.perform(
-                    mutation: HackersPub.BookmarkPostMutation(postId: engagementTargetID)
+                    mutation: HackersPub.BookmarkPostMutation(postId: targetID)
                 )
                 if let payload = response.data?.bookmarkPost.asBookmarkPostPayload {
-                    engagementState?.hasBookmarked = PostBookmarkChangePropagation.resolve(
-                        postID: engagementTargetID,
+                    let resolved = PostBookmarkChangePropagation.resolve(
+                        postID: targetID,
                         authoritativeState: payload.post.viewerHasBookmarked,
                         fallbackState: previousState,
                         onChange: onBookmarkChanged
                     )
-                } else {
+                    guard targetID == engagementTargetID else { return }
+                    engagementState?.hasBookmarked = resolved
+                } else if targetID == engagementTargetID {
                     engagementState?.hasBookmarked = previousState
                 }
             }
         } catch {
+            guard targetID == engagementTargetID else { return }
             engagementState?.hasBookmarked = previousState
             print("Error toggling bookmark: \(error)")
         }
@@ -1494,6 +1648,7 @@ struct PostDetailView: View {
     }
 
     private func requestShareToggle() {
+        guard engagementState?.isSharing != true else { return }
         guard AuthManager.shared.currentAccount != nil else {
             presentSharesSheet()
             return
@@ -1505,8 +1660,10 @@ struct PostDetailView: View {
         }
     }
 
-    private func deletePost() async {
+    // swiftlint:disable:next cyclomatic_complexity
+    private func deletePost(_ target: PostDetailDeletionTarget) async {
         guard !isDeleting else { return }
+        guard isCurrentDeletionTarget(target) else { return }
         guard AuthManager.shared.currentAccount != nil else {
             deleteErrorMessage = NSLocalizedString("delete.error.notAuthenticated", comment: "Delete requires sign in")
             return
@@ -1518,13 +1675,17 @@ struct PostDetailView: View {
 
         do {
             let response = try await apolloClient.perform(
-                mutation: HackersPub.DeletePostMutation(id: postId)
+                mutation: HackersPub.DeletePostMutation(id: target.postID)
             )
 
             if response.data?.deletePost.asDeletePostPayload != nil {
-                PostContentEventCenter.publish(.postDeleted(postID: postId))
+                PostContentEventCenter.publish(.postDeleted(postID: target.postID))
                 NotificationCenter.default.post(name: Notification.Name("RefreshTimeline"), object: nil)
-                dismiss()
+                if isCurrentDeletionTarget(target) {
+                    dismiss()
+                }
+            } else if !isCurrentDeletionTarget(target) {
+                return
             } else if let invalidInput = response.data?.deletePost.asInvalidInputError {
                 deleteErrorMessage = String(
                     format: NSLocalizedString("delete.error.invalidInput", comment: "Delete invalid input error"),
@@ -1538,6 +1699,7 @@ struct PostDetailView: View {
                 deleteErrorMessage = NSLocalizedString("delete.error.failed", comment: "Delete failed")
             }
         } catch {
+            guard isCurrentDeletionTarget(target) else { return }
             deleteErrorMessage = String(
                 format: NSLocalizedString("delete.error.failedWithDetails", comment: "Delete failed with details"),
                 error.localizedDescription
@@ -1545,18 +1707,35 @@ struct PostDetailView: View {
         }
     }
 
-    private func performDeletePost() {
+    private func isCurrentDeletionTarget(_ target: PostDetailDeletionTarget) -> Bool {
+        target.isCurrent(
+            displayedPostID: post?.id,
+            contentDestinationID: contentDestinationID,
+            destinationPostID: activeDestinationID ?? postId
+        )
+    }
+
+    private func performDeletePost(_ target: PostDetailDeletionTarget) {
         Task {
-            await deletePost()
+            await deletePost(target)
         }
     }
 
     private func requestDeletePost(post: HackersPub.PostDetailQuery.Data.Node.AsPost) {
         guard canDelete(post: post) else { return }
+        // Capture the displayed post now; the destination may change before confirmation.
+        guard let target = PostDetailDeletionTarget(
+            displayedPostID: post.id,
+            contentDestinationID: contentDestinationID,
+            destinationPostID: activeDestinationID ?? postId
+        ) else {
+            return
+        }
         if confirmBeforeDelete {
+            pendingDeletion = target
             showingDeleteConfirmation = true
         } else {
-            performDeletePost()
+            performDeletePost(target)
         }
     }
 
@@ -1584,7 +1763,7 @@ struct PostDetailView: View {
             postID: engagementTargetID
         ) {
         case .toggleShare:
-            performShareToggle()
+            requestShareToggle()
         case .viewShares:
             presentSharesSheet()
         case .composeReply, .viewReplies:
@@ -1645,16 +1824,29 @@ struct PostDetailView: View {
         var coordinator = reactionCoordinator
             ?? PostReactionRequestCoordinator(targetPostID: engagementTargetID)
         coordinator.setTargetPostID(engagementTargetID)
-        guard let request = coordinator.beginInfoLoad() else { return }
+        guard let request = coordinator.beginInfoLoad() else {
+            reactionInfoState.cancel()
+            return
+        }
         reactionCoordinator = coordinator
 
         do {
             let result = try await PostReactionInfoService.fetch(postID: request.targetPostID)
-            guard reactionCoordinator?.shouldApply(request) == true else { return }
+            guard reactionCoordinator?.shouldApply(request) == true else {
+                if reactionCoordinator?.isCurrentInfoRequest(request) == true {
+                    reactionInfoState.cancel()
+                }
+                return
+            }
             reactionInfoState.succeed(items: result.infos)
             engagementState?.reconcileReactions(groups: result.groups, totalCount: result.totalCount)
         } catch {
-            guard reactionCoordinator?.shouldApply(request) == true else { return }
+            guard reactionCoordinator?.shouldApply(request) == true else {
+                if reactionCoordinator?.isCurrentInfoRequest(request) == true {
+                    reactionInfoState.cancel()
+                }
+                return
+            }
             if PostEngagementMutationError.isCancellation(error) {
                 reactionInfoState.cancel()
             } else {
@@ -1717,6 +1909,7 @@ struct PostDetailView: View {
             reactionCoordinator = currentCoordinator
             switch completion {
             case .synchronize:
+                reactionInfoState.cancel()
                 return result
             case .ignore, .rollbackWithoutError, .rollbackWithError:
                 return nil
