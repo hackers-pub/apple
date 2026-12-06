@@ -392,7 +392,7 @@ struct PersonalTimelineView: View {
             .sheet(isPresented: $showingArticleEditor) {
                 ArticleEditorView {
                     showingArticleEditor = false
-                    controller.retry()
+                    controller.triggerRefresh()
                 }
             }
             .sheet(isPresented: $showingArticleDrafts) {

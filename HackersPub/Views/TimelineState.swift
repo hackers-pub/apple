@@ -28,6 +28,10 @@ struct TimelineNewerPage: Equatable, Sendable {
     let nextCursor: String?
     let hasMoreNewer: Bool
     let fallbackEndCursor: String?
+    /// Edges the server returned before the deletion fence filtered them.
+    /// A nonempty server page whose rows were all filtered still carries
+    /// valid continuation state.
+    var receivedEdgeCount = 0
 }
 
 enum TimelineMergePolicy {
@@ -111,14 +115,20 @@ struct TimelineState<Edge> {
     private(set) var isLoadingNewer = false
     private(set) var isLoadingMore = false
     private(set) var errorMessage: String?
+    private(set) var failedRequestKind: TimelineRequestKind?
+    private(set) var deletedPostIDs: Set<String> = []
     private(set) var hasPreviousPage = false
     private(set) var hasNextPage = false
     private(set) var startCursor: String?
     private(set) var endCursor: String?
     private(set) var pendingNewerCursor: String?
+    /// The last older page made no progress while more pages remained; automatic
+    /// load-more waits for Retry or a fresh first page.
+    private(set) var isOlderPaginationStalled = false
 
     private var nextGeneration = 0
     private var activeRequest: TimelineRequestToken?
+    private var requestedOlderCursors: Set<String> = []
 
     var isLoading: Bool {
         isInitialLoading || isRefreshing || isLoadingNewer || isLoadingMore
@@ -166,6 +176,7 @@ struct TimelineState<Edge> {
         self.activeRequest = nil
         setLoading(false, for: activeRequest.kind)
         errorMessage = nil
+        failedRequestKind = nil
     }
 
     @discardableResult
@@ -184,15 +195,19 @@ struct TimelineState<Edge> {
                 hasLoadedInitial = true
             }
             errorMessage = nil
+            failedRequestKind = nil
         case let .partialSuccess(message):
             if request.kind == .initial {
                 hasLoadedInitial = true
             }
             errorMessage = message
+            failedRequestKind = request.kind
         case let .failure(message):
             errorMessage = message
+            failedRequestKind = request.kind
         case .cancelled:
             errorMessage = nil
+            failedRequestKind = nil
         }
 
         return true
@@ -238,7 +253,14 @@ struct TimelineState<Edge> {
             edges = TimelineMergePolicy.unique(snapshot.edges, identifier: identifier)
             applyFirstPageInfo(snapshot.pageInfo)
         } else {
+            let hasEstablishedExtent = !edges.isEmpty
+                || startCursor != nil
+                || endCursor != nil
+                || hasNextPage
             edges = TimelineMergePolicy.refreshing(snapshot.edges, to: edges, identifier: identifier)
+            if !hasEstablishedExtent {
+                applyFirstPageInfo(snapshot.pageInfo)
+            }
         }
         return true
     }
@@ -252,7 +274,27 @@ struct TimelineState<Edge> {
     ) -> Bool {
         guard isCurrent(request) else { return false }
 
+        let previousEndCursor = endCursor
+        let previousCount = edges.count
         TimelineMergePolicy.append(incoming, to: &edges, identifier: identifier)
+        let insertedCount = max(0, edges.count - previousCount)
+        if let previousEndCursor {
+            requestedOlderCursors.insert(previousEndCursor)
+        }
+
+        let madeProgress = FilteredPageContinuationPolicy.madeProgress(
+            previousCursor: previousEndCursor,
+            nextCursor: pageInfo.endCursor,
+            insertedCount: insertedCount,
+            visitedCursors: requestedOlderCursors
+        )
+        guard madeProgress || !pageInfo.hasNextPage else {
+            // Keep the cursor so an explicit retry can request it again.
+            isOlderPaginationStalled = true
+            return true
+        }
+
+        isOlderPaginationStalled = false
         hasNextPage = pageInfo.hasNextPage
         endCursor = pageInfo.endCursor
         return true
@@ -263,6 +305,22 @@ struct TimelineState<Edge> {
         identifier: (Edge) -> String
     ) {
         edges.removeAll { identifiers.contains(identifier($0)) }
+    }
+
+    mutating func recordDeletedPost(id: String) {
+        deletedPostIDs.insert(id)
+    }
+
+    func filteringDeleted(
+        _ incoming: [Edge],
+        identity: (Edge) -> PostListItemIdentity
+    ) -> [Edge] {
+        guard !deletedPostIDs.isEmpty else { return incoming }
+        return incoming.filter { edge in
+            let rowIdentity = identity(edge)
+            guard !deletedPostIDs.contains(rowIdentity.postID) else { return false }
+            return rowIdentity.displayedPostID.map { !deletedPostIDs.contains($0) } ?? true
+        }
     }
 
     @discardableResult
@@ -276,8 +334,15 @@ struct TimelineState<Edge> {
         guard isCurrent(request) else { return false }
 
         guard !incoming.isEmpty else {
-            hasPreviousPage = false
-            pendingNewerCursor = nil
+            // A nonempty server page whose rows were all filtered as deleted
+            // still advances the newer continuation.
+            let requestedCursor = pendingNewerCursor ?? startCursor
+            let advances = page.receivedEdgeCount > 0
+                && page.hasMoreNewer
+                && page.nextCursor != nil
+                && page.nextCursor != requestedCursor
+            pendingNewerCursor = advances ? page.nextCursor : nil
+            hasPreviousPage = advances
             return true
         }
 
@@ -302,6 +367,10 @@ struct TimelineState<Edge> {
 
         activeRequest = request
         errorMessage = nil
+        failedRequestKind = nil
+        if kind == .older {
+            isOlderPaginationStalled = false
+        }
         setLoading(true, for: kind)
         return request
     }
@@ -325,5 +394,7 @@ struct TimelineState<Edge> {
         hasNextPage = pageInfo.hasNextPage
         startCursor = pageInfo.startCursor
         endCursor = pageInfo.endCursor
+        isOlderPaginationStalled = false
+        requestedOlderCursors.removeAll()
     }
 }

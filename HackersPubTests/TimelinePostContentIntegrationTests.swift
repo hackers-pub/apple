@@ -20,6 +20,59 @@ struct TimelinePostContentIntegrationTests {
         assertDeletedRowsPreserveOlderPagination(rows: deletedRows(for: LocalTimelineFeed.self))
     }
 
+    @Test func deletingAnUnloadedPostRecordsFenceWithoutDisruptingExistingPagination() {
+        var state = TimelineState<TimelinePostContentFixture<PublicTimelineFeed>>()
+        let initialRequest = state.beginInitial()
+        #expect(initialRequest != nil)
+        guard let initialRequest else { return }
+
+        _ = state.replaceFirstPage(
+            [TimelinePostContentFixture(rowID: "kept", postID: "kept", displayedPostID: nil)],
+            pageInfo: TimelinePageInfo(
+                hasPreviousPage: false,
+                hasNextPage: true,
+                startCursor: "kept-cursor",
+                endCursor: "kept-cursor"
+            ),
+            identifier: \.rowID,
+            for: initialRequest
+        )
+        _ = state.finish(initialRequest, outcome: .success)
+
+        let identity: (TimelinePostContentFixture<PublicTimelineFeed>) -> PostListItemIdentity = {
+            PostListItemIdentity(
+                rowID: $0.rowID,
+                postID: $0.postID,
+                displayedPostID: $0.displayedPostID
+            )
+        }
+        applyTimelinePostContentEvent(.postDeleted(postID: "not-yet-loaded"), to: &state, identity: identity)
+
+        #expect(state.deletedPostIDs.contains("not-yet-loaded"))
+        #expect(state.edges.map(\.rowID) == ["kept"])
+        #expect(state.hasNextPage)
+        #expect(state.endCursor == "kept-cursor")
+
+        let incoming = [
+            TimelinePostContentFixture<PublicTimelineFeed>(
+                rowID: "not-yet-loaded",
+                postID: "not-yet-loaded",
+                displayedPostID: nil
+            ),
+            TimelinePostContentFixture<PublicTimelineFeed>(
+                rowID: "share-of-deleted",
+                postID: "share-of-deleted",
+                displayedPostID: "not-yet-loaded"
+            ),
+            TimelinePostContentFixture<PublicTimelineFeed>(
+                rowID: "next",
+                postID: "next",
+                displayedPostID: nil
+            )
+        ]
+        #expect(state.filteringDeleted(incoming, identity: identity).map(\.rowID) == ["next"])
+    }
+
     private func deletedRows<Feed>(for _: Feed.Type) -> [TimelinePostContentFixture<Feed>] {
         [
             TimelinePostContentFixture(

@@ -373,5 +373,367 @@ extension ExploreTimelineScopeStoreTests {
             ) == .ignored
         )
         #expect(store.edges == initialPage.edges)
+        #expect(store.deletionFenceRevision == 0)
+    }
+
+    @Test("FUN-10: deleting while Local is selected removes post and reposts and populates deletedPostIDs in Global")
+    @MainActor
+    func deletionWhileLocalSelectedUpdatesHiddenGlobalScope() throws {
+        let local = ExploreTimelineScopeStore<Edge>()
+        let global = ExploreTimelineScopeStore<Edge>()
+        local.replaceInitial(
+            with: ExploreTimelinePage(
+                edges: [
+                    Edge(cursor: "c1", timelineListID: "post-1"),
+                    Edge(cursor: "c2", timelineListID: "local-keep")
+                ],
+                pageInfo: ExploreTimelinePageInfo(
+                    hasPreviousPage: false,
+                    hasNextPage: false,
+                    startCursor: "c1",
+                    endCursor: "c2"
+                )
+            )
+        )
+        global.replaceInitial(
+            with: ExploreTimelinePage(
+                edges: [
+                    Edge(cursor: "g1", timelineListID: "post-1"),
+                    Edge(
+                        cursor: "g2",
+                        timelineListID: "share-post-1",
+                        postID: "share-post-1",
+                        displayedPostID: "post-1"
+                    ),
+                    Edge(cursor: "g3", timelineListID: "global-keep")
+                ],
+                pageInfo: ExploreTimelinePageInfo(
+                    hasPreviousPage: false,
+                    hasNextPage: false,
+                    startCursor: "g1",
+                    endCursor: "g3"
+                )
+            )
+        )
+
+        let center = NotificationCenter()
+        let observer = center.addObserver(forName: .postContentDidChange, object: nil, queue: nil) { notification in
+            MainActor.assumeIsolated {
+                ExploreTimelinePostContentSync.handleNotification(
+                    notification,
+                    localStore: local,
+                    globalStore: global
+                )
+            }
+        }
+        defer { center.removeObserver(observer) }
+
+        PostContentEventCenter.publish(.postDeleted(postID: "post-1"), center: center)
+
+        #expect(local.edges.map(\.timelineListID) == ["local-keep"])
+        #expect(global.edges.map(\.timelineListID) == ["global-keep"])
+        #expect(local.deletedPostIDs.contains("post-1"))
+        #expect(global.deletedPostIDs.contains("post-1"))
+        #expect(local.deletionFenceRevision == 1)
+        #expect(global.deletionFenceRevision == 1)
+    }
+
+    @Test("FUN-10: deleting while Global is selected removes post and reposts and fences future Local load")
+    @MainActor
+    func deletionWhileGlobalSelectedUpdatesAndFencesHiddenLocalScope() throws {
+        let local = ExploreTimelineScopeStore<Edge>()
+        let global = ExploreTimelineScopeStore<Edge>()
+        global.replaceInitial(
+            with: ExploreTimelinePage(
+                edges: [
+                    Edge(cursor: "g1", timelineListID: "post-2"),
+                    Edge(
+                        cursor: "g2",
+                        timelineListID: "global-share-post-2",
+                        postID: "global-share-post-2",
+                        displayedPostID: "post-2"
+                    ),
+                    Edge(cursor: "g3", timelineListID: "global-keep")
+                ],
+                pageInfo: ExploreTimelinePageInfo(
+                    hasPreviousPage: false,
+                    hasNextPage: false,
+                    startCursor: "g1",
+                    endCursor: "g3"
+                )
+            )
+        )
+
+        let center = NotificationCenter()
+        let observer = center.addObserver(forName: .postContentDidChange, object: nil, queue: nil) { notification in
+            MainActor.assumeIsolated {
+                ExploreTimelinePostContentSync.handleNotification(
+                    notification,
+                    localStore: local,
+                    globalStore: global
+                )
+            }
+        }
+        defer { center.removeObserver(observer) }
+
+        PostContentEventCenter.publish(.postDeleted(postID: "post-2"), center: center)
+
+        #expect(global.edges.map(\.timelineListID) == ["global-keep"])
+        #expect(global.deletedPostIDs.contains("post-2"))
+        #expect(local.deletedPostIDs.contains("post-2"))
+
+        // When the hidden Local scope loads later, deletedPostIDs filters both direct and shared rows.
+        let localInitial = try #require(local.startInitialLoadIfNeeded())
+        _ = local.resolve(
+            localInitial,
+            with: .success(
+                success(
+                    ExploreTimelinePage(
+                        edges: [
+                            Edge(cursor: "l1", timelineListID: "post-2"),
+                            Edge(
+                                cursor: "l2",
+                                timelineListID: "local-share-post-2",
+                                postID: "local-share-post-2",
+                                displayedPostID: "post-2"
+                            ),
+                            Edge(cursor: "l3", timelineListID: "local-keep")
+                        ],
+                        pageInfo: ExploreTimelinePageInfo(
+                            hasPreviousPage: false,
+                            hasNextPage: false,
+                            startCursor: "l1",
+                            endCursor: "l3"
+                        )
+                    )
+                )
+            )
+        )
+
+        #expect(local.edges.map(\.timelineListID) == ["local-keep"])
+    }
+
+    @Test("FUN-10: deletionFenceRevision and pendingPostContentReplay track and consume replay cleanly")
+    @MainActor
+    func deletionFenceRevisionAndPendingReplayLifecycle() throws {
+        let store = ExploreTimelineScopeStore<Edge>()
+        _ = try #require(store.startInitialLoadIfNeeded())
+
+        #expect(store.deletionFenceRevision == 0)
+        #expect(store.pendingPostContentReplay == nil)
+
+        let result = store.applyPostContentEvent(.postDeleted(postID: "post-1"))
+        let replay = try #require(result.replay)
+
+        #expect(store.deletionFenceRevision == 1)
+        #expect(store.pendingPostContentReplay == replay)
+        #expect(store.consumePendingPostContentReplay() == replay)
+        #expect(store.pendingPostContentReplay == nil)
+        #expect(store.consumePendingPostContentReplay() == nil)
+
+        store.cancelVisibleWork()
+        #expect(store.pendingPostContentReplay == nil)
+    }
+
+    @Test("FUN-10: ExploreView forwards .postContentDidChange to both stores while ExploreTimelineContent observes deletionFenceRevision")
+    func exploreViewForwardsPostContentEventsToBothStores() throws {
+        let repositoryRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let exploreViewSource = try String(
+            contentsOf: repositoryRoot.appendingPathComponent("HackersPub/Views/ExploreView.swift"),
+            encoding: .utf8
+        )
+        let exploreContentSource = try String(
+            contentsOf: repositoryRoot.appendingPathComponent("HackersPub/Views/ExploreTimelineContent.swift"),
+            encoding: .utf8
+        )
+
+        #expect(exploreViewSource.contains(".onReceive(NotificationCenter.default.publisher(for: .postContentDidChange))"))
+        #expect(exploreViewSource.contains("ExploreTimelinePostContentSync.handleNotification"))
+        #expect(exploreViewSource.contains("localStore: localTimelineStore"))
+        #expect(exploreViewSource.contains("globalStore: globalTimelineStore"))
+
+        #expect(exploreContentSource.contains(".onChange(of: store.deletionFenceRevision)"))
+        #expect(exploreContentSource.contains("store.consumePendingPostContentReplay()"))
+        #expect(!exploreContentSource.contains(".postContentDidChange"))
+    }
+}
+
+extension ExploreTimelineScopeStoreTests {
+    @MainActor
+    private func filteredPage(
+        ids: [String],
+        hasPreviousPage: Bool = false,
+        hasNextPage: Bool,
+        startCursor: String?,
+        endCursor: String?
+    ) -> ExploreTimelinePage<Edge> {
+        ExploreTimelinePage(
+            edges: ids.map { Edge(cursor: "cursor-\($0)", timelineListID: $0) },
+            pageInfo: ExploreTimelinePageInfo(
+                hasPreviousPage: hasPreviousPage,
+                hasNextPage: hasNextPage,
+                startCursor: startCursor,
+                endCursor: endCursor
+            )
+        )
+    }
+
+    @Test("F12: a fully filtered first page continues to the next page instead of showing empty")
+    @MainActor
+    func fullyFilteredInitialPageContinuesToOlderPage() throws {
+        let store = ExploreTimelineScopeStore<Edge>()
+        _ = store.applyPostContentEvent(.postDeleted(postID: "gone"))
+        let initial = try #require(store.startInitialLoadIfNeeded())
+
+        let continuation = try #require(
+            store.resolve(
+                initial,
+                with: .success(
+                    success(filteredPage(ids: ["gone"], hasNextPage: true, startCursor: "s", endCursor: "e1"))
+                )
+            )
+        )
+        #expect(continuation.operation == .older("e1"))
+        #expect(store.isLoadingOlder)
+
+        let next = store.resolve(
+            continuation,
+            with: .success(success(filteredPage(ids: ["kept"], hasNextPage: true, startCursor: "e1", endCursor: "e2")))
+        )
+        #expect(next == nil)
+        #expect(store.edges.map(\.timelineListID) == ["kept"])
+        #expect(!store.isLoading)
+    }
+
+    @Test("F12: the filtered continuation stops when a page neither adds rows nor advances")
+    @MainActor
+    func filteredContinuationStopsWithoutProgress() throws {
+        let store = ExploreTimelineScopeStore<Edge>()
+        _ = store.applyPostContentEvent(.postDeleted(postID: "gone"))
+        let initial = try #require(store.startInitialLoadIfNeeded())
+        let continuation = try #require(
+            store.resolve(
+                initial,
+                with: .success(
+                    success(filteredPage(ids: ["gone"], hasNextPage: true, startCursor: "s", endCursor: "e1"))
+                )
+            )
+        )
+
+        let next = store.resolve(
+            continuation,
+            with: .success(success(filteredPage(ids: ["gone"], hasNextPage: true, startCursor: "e1", endCursor: "e1")))
+        )
+        #expect(next == nil)
+        #expect(store.edges.isEmpty)
+        #expect(!store.hasNextPage)
+        #expect(!store.needsFilteredContinuation)
+        #expect(store.requestOlderPage() == nil)
+    }
+
+    @Test("F12: a genuinely empty first page keeps the empty state without auto-continuation")
+    @MainActor
+    func emptyServerPageDoesNotAutoContinue() throws {
+        let store = ExploreTimelineScopeStore<Edge>()
+        let initial = try #require(store.startInitialLoadIfNeeded())
+        let next = store.resolve(
+            initial,
+            with: .success(success(filteredPage(ids: [], hasNextPage: true, startCursor: nil, endCursor: "e1")))
+        )
+        #expect(next == nil)
+        #expect(!store.isLoading)
+    }
+
+    @Test("R4: a filtered continuation cancelled by disappearance resumes on the next appearance")
+    @MainActor
+    func cancelledFilteredContinuationResumesOnAppearance() throws {
+        let store = ExploreTimelineScopeStore<Edge>()
+        _ = store.applyPostContentEvent(.postDeleted(postID: "gone"))
+        let initial = try #require(store.startAppearanceLoadIfNeeded())
+        #expect(initial.operation == .initial)
+        let continuation = try #require(
+            store.resolve(
+                initial,
+                with: .success(
+                    success(filteredPage(ids: ["gone"], hasNextPage: true, startCursor: "s", endCursor: "e1"))
+                )
+            )
+        )
+        #expect(continuation.operation == .older("e1"))
+
+        // Disappearance cancels the continuation before it resolves.
+        store.cancelVisibleWork()
+        #expect(store.resolve(continuation, with: .failure(CancellationError())) == nil)
+        #expect(store.startInitialLoadIfNeeded() == nil)
+        #expect(store.edges.isEmpty)
+
+        let resumed = try #require(store.startAppearanceLoadIfNeeded())
+        #expect(resumed.operation == .older("e1"))
+        let next = store.resolve(
+            resumed,
+            with: .success(success(filteredPage(ids: ["kept"], hasNextPage: false, startCursor: "e1", endCursor: "e2")))
+        )
+        #expect(next == nil)
+        #expect(store.edges.map(\.timelineListID) == ["kept"])
+        #expect(store.startAppearanceLoadIfNeeded() == nil)
+    }
+
+    @Test("R4: appearance does not start a continuation for a genuinely empty server page")
+    @MainActor
+    func appearanceKeepsGenuinelyEmptyPageEmpty() throws {
+        let store = ExploreTimelineScopeStore<Edge>()
+        let initial = try #require(store.startAppearanceLoadIfNeeded())
+        _ = store.resolve(
+            initial,
+            with: .success(success(filteredPage(ids: [], hasNextPage: true, startCursor: nil, endCursor: "e1")))
+        )
+        store.cancelVisibleWork()
+        #expect(store.startAppearanceLoadIfNeeded() == nil)
+    }
+
+    @Test func exploreContentStartsAppearanceWorkThroughTheStore() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appending(path: "HackersPub/Views/ExploreTimelineContent.swift"),
+            encoding: .utf8
+        )
+        #expect(source.contains("await launch(store.startAppearanceLoadIfNeeded())"))
+        #expect(!source.contains("await launch(store.startInitialLoadIfNeeded())"))
+    }
+
+    @Test("F11: a fully filtered newer page advances the newer continuation")
+    @MainActor
+    func fullyFilteredNewerPageAdvancesNewerContinuation() throws {
+        let store = ExploreTimelineScopeStore<Edge>()
+        let initial = try #require(store.startInitialLoadIfNeeded())
+        _ = store.resolve(
+            initial,
+            with: .success(success(filteredPage(ids: ["a"], hasNextPage: false, startCursor: "a", endCursor: "a")))
+        )
+        _ = store.applyPostContentEvent(.postDeleted(postID: "gone"))
+
+        let newer = try #require(store.requestNewerPage())
+        #expect(newer.operation == .newer("a"))
+        _ = store.resolve(
+            newer,
+            with: .success(
+                success(
+                    filteredPage(
+                        ids: ["gone"],
+                        hasPreviousPage: true,
+                        hasNextPage: true,
+                        startCursor: "gone",
+                        endCursor: "gone"
+                    )
+                )
+            )
+        )
+
+        #expect(store.edges.map(\.timelineListID) == ["a"])
+        #expect(store.hasPreviousPage)
+        #expect(store.pendingNewerCursor == "gone")
+        #expect(store.requestNewerPage()?.operation == .newer("gone"))
     }
 }

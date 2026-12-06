@@ -82,6 +82,205 @@ struct FeedScrollMeasurementEpochTests {
         )
         #expect(buffer.rowFrames["post-2"] == fixture.newFrame)
     }
+
+    @Test("L20: retiring 1,000 rows caps inactive row measurements while preserving active rows and recent fencing")
+    @MainActor
+    func retiringOneThousandRowsCapsInactiveMeasurementsWhilePreservingActiveAndRecentFencing() throws {
+        let buffer = FeedScrollMeasurementBuffer<String>(layoutRevision: 7)
+        let activeCount = 3
+        let totalRetiredRows = 1_000
+        let maxInactive = FeedScrollMeasurementBuffer<String>.maxInactiveRowMeasurements
+
+        var activeFrames: [String: CGRect] = [:]
+        for index in 0..<activeCount {
+            let rowID = "active-\(index)"
+            let frame = CGRect(x: 0, y: CGFloat(index * 80), width: 320, height: 64)
+            activeFrames[rowID] = frame
+            #expect(
+                buffer.acceptRowFrame(
+                    AnyHashable(rowID),
+                    owner: UUID(),
+                    measurement: feedRowMeasurement(
+                        frame: frame,
+                        layoutRevision: 7,
+                        appearanceGeneration: 1
+                    )
+                )
+            )
+        }
+
+        var retiredOwners: [String: UUID] = [:]
+        for index in 0..<totalRetiredRows {
+            let rowID = "retired-\(index)"
+            let owner = UUID()
+            retiredOwners[rowID] = owner
+            let frame = CGRect(x: 0, y: CGFloat((index + 10) * 80), width: 320, height: 64)
+            #expect(
+                buffer.acceptRowFrame(
+                    AnyHashable(rowID),
+                    owner: owner,
+                    measurement: feedRowMeasurement(
+                        frame: frame,
+                        layoutRevision: 7,
+                        appearanceGeneration: 1
+                    )
+                )
+            )
+            #expect(
+                buffer.removeRowFrame(
+                    AnyHashable(rowID),
+                    owner: owner,
+                    layoutRevision: 7,
+                    measurementEpoch: 0,
+                    appearanceGeneration: 1
+                )
+            )
+        }
+
+        #expect(buffer.inactiveRowMeasurementCount == maxInactive)
+        #expect(buffer.trackedRowMeasurementCount == activeCount + maxInactive)
+
+        for (rowID, frame) in activeFrames {
+            #expect(buffer.rowFrames[rowID] == frame)
+        }
+
+        #expect(buffer.retiredOwnerCount(for: "retired-0") == 0)
+
+        let recentBoundaryID = "retired-\(totalRetiredRows - maxInactive)"
+        let mostRecentID = "retired-\(totalRetiredRows - 1)"
+        for recentID in [recentBoundaryID, mostRecentID] {
+            let owner = try #require(retiredOwners[recentID])
+            #expect(buffer.retiredOwnerCount(for: recentID) == 1)
+            #expect(
+                !buffer.acceptRowFrame(
+                    AnyHashable(recentID),
+                    owner: owner,
+                    measurement: feedRowMeasurement(
+                        frame: CGRect(x: 0, y: 120, width: 320, height: 64),
+                        layoutRevision: 7,
+                        appearanceGeneration: 1
+                    )
+                )
+            )
+        }
+    }
+
+    @Test("L20: per-row retired generations cap inactive owners while preserving active and recent owner fencing")
+    @MainActor
+    func perRowRetiredGenerationsAreCappedWhilePreservingActiveOwnerFencing() {
+        let buffer = FeedScrollMeasurementBuffer<String>(layoutRevision: 7)
+        let rowID = "post-hot"
+        let activeOwner = UUID()
+        let activeFrame = CGRect(x: 0, y: 200, width: 320, height: 64)
+
+        #expect(
+            buffer.acceptRowFrame(
+                AnyHashable(rowID),
+                owner: activeOwner,
+                measurement: feedRowMeasurement(frame: activeFrame, layoutRevision: 7, appearanceGeneration: 1)
+            )
+        )
+        #expect(
+            buffer.removeRowFrame(
+                AnyHashable(rowID),
+                owner: activeOwner,
+                layoutRevision: 7,
+                measurementEpoch: 0,
+                appearanceGeneration: 1
+            )
+        )
+        #expect(
+            buffer.acceptRowFrame(
+                AnyHashable(rowID),
+                owner: activeOwner,
+                measurement: feedRowMeasurement(frame: activeFrame, layoutRevision: 7, appearanceGeneration: 2)
+            )
+        )
+
+        var churnedOwners: [UUID] = []
+        for index in 0..<20 {
+            let owner = UUID()
+            churnedOwners.append(owner)
+            let frame = CGRect(x: 0, y: CGFloat(240 + index), width: 320, height: 64)
+            #expect(
+                buffer.acceptRowFrame(
+                    AnyHashable(rowID),
+                    owner: owner,
+                    measurement: feedRowMeasurement(frame: frame, layoutRevision: 7, appearanceGeneration: 1)
+                )
+            )
+            #expect(
+                buffer.removeRowFrame(
+                    AnyHashable(rowID),
+                    owner: owner,
+                    layoutRevision: 7,
+                    measurementEpoch: 0,
+                    appearanceGeneration: 1
+                )
+            )
+        }
+
+        let maxRetiredPerRow = FeedScrollMeasurementBuffer<String>.maxRetiredOwnersPerRow
+        #expect(buffer.retiredOwnerCount(for: rowID) == 1 + maxRetiredPerRow)
+        #expect(buffer.rowFrames[rowID] == activeFrame)
+
+        #expect(
+            !buffer.acceptRowFrame(
+                AnyHashable(rowID),
+                owner: activeOwner,
+                measurement: feedRowMeasurement(
+                    frame: CGRect(x: 0, y: 100, width: 320, height: 64),
+                    layoutRevision: 7,
+                    appearanceGeneration: 1
+                )
+            )
+        )
+        #expect(
+            !buffer.removeRowFrame(
+                AnyHashable(rowID),
+                owner: activeOwner,
+                layoutRevision: 7,
+                measurementEpoch: 0,
+                appearanceGeneration: 1
+            )
+        )
+
+        for recentOwner in churnedOwners.suffix(maxRetiredPerRow) {
+            #expect(
+                !buffer.acceptRowFrame(
+                    AnyHashable(rowID),
+                    owner: recentOwner,
+                    measurement: feedRowMeasurement(
+                        frame: CGRect(x: 0, y: 140, width: 320, height: 64),
+                        layoutRevision: 7,
+                        appearanceGeneration: 1
+                    )
+                )
+            )
+        }
+
+        #expect(
+            buffer.removeRowFrame(
+                AnyHashable(rowID),
+                owner: activeOwner,
+                layoutRevision: 7,
+                measurementEpoch: 0,
+                appearanceGeneration: 2
+            )
+        )
+        #expect(buffer.retiredOwnerCount(for: rowID) == maxRetiredPerRow)
+        #expect(
+            !buffer.acceptRowFrame(
+                AnyHashable(rowID),
+                owner: activeOwner,
+                measurement: feedRowMeasurement(
+                    frame: activeFrame,
+                    layoutRevision: 7,
+                    appearanceGeneration: 2
+                )
+            )
+        )
+    }
 }
 
 private struct FreshEpochMeasurementFixture {

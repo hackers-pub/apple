@@ -2,7 +2,7 @@ import Apollo
 import Kingfisher
 import SwiftUI
 
-private enum NewsSortOption: String, CaseIterable, Identifiable {
+enum NewsSortOption: String, CaseIterable, Identifiable {
     case popular
     case newest
     case allTime
@@ -34,6 +34,414 @@ private enum NewsSortOption: String, CaseIterable, Identifiable {
     }
 }
 
+enum NewsRequestKind: Equatable {
+    case refresh
+    case loadMore
+}
+
+func isNewsRequestCancellation(_ error: Error) -> Bool {
+    if error is CancellationError {
+        return true
+    }
+
+    guard let urlError = error as? URLError else { return false }
+    return urlError.code == .cancelled
+}
+
+func newsGraphQLErrorMessage(for graphQLError: GraphQLError) -> String {
+    graphQLError.message?.nilIfBlank ?? graphQLError.localizedDescription
+}
+
+enum NewsExternalURLPolicy {
+    static func allowedURL(from value: String) -> URL? {
+        guard let url = URL(string: value),
+              HTMLWebNavigationPolicy.isAllowedUserURL(url)
+        else {
+            return nil
+        }
+        return url
+    }
+}
+
+struct NewsFeedRequestToken<Sort: Equatable>: Equatable {
+    let requestID: Int
+    let kind: NewsRequestKind
+    let requestedSort: Sort
+    let cursor: String?
+}
+
+struct NewsFeedState<Sort: Equatable, Edge> {
+    var selectedSort: Sort
+    private(set) var loadedSort: Sort?
+    private(set) var edges: [Edge] = []
+    private(set) var hasNextPage = false
+    private(set) var endCursor: String?
+    private(set) var requestLifecycle = NewsRequestLifecycle()
+    private(set) var failedRequestKind: NewsRequestKind?
+
+    init(selectedSort: Sort) {
+        self.selectedSort = selectedSort
+    }
+
+    var isLoading: Bool {
+        requestLifecycle.isLoading
+    }
+
+    var errorMessage: String? {
+        requestLifecycle.errorMessage
+    }
+
+    var shouldLoadInitial: Bool {
+        loadedSort == nil && !isLoading
+    }
+
+    var canLoadMore: Bool {
+        hasNextPage && endCursor != nil && !isLoading && loadedSort == selectedSort
+    }
+
+    var retryRequestKind: NewsRequestKind {
+        failedRequestKind == .loadMore ? .loadMore : .refresh
+    }
+
+    mutating func resetForSortChange() {
+        edges = []
+        endCursor = nil
+        hasNextPage = false
+        loadedSort = nil
+        failedRequestKind = nil
+        if !requestLifecycle.isLoading {
+            requestLifecycle.finish(requestID: requestLifecycle.currentRequestID, outcome: .cancelled)
+        }
+    }
+
+    @discardableResult
+    mutating func beginRefresh() -> NewsFeedRequestToken<Sort> {
+        let requestID = requestLifecycle.begin()
+        failedRequestKind = nil
+        return NewsFeedRequestToken(
+            requestID: requestID,
+            kind: .refresh,
+            requestedSort: selectedSort,
+            cursor: nil
+        )
+    }
+
+    mutating func beginLoadMore() -> NewsFeedRequestToken<Sort>? {
+        guard canLoadMore, let endCursor else { return nil }
+        let requestID = requestLifecycle.begin()
+        failedRequestKind = nil
+        return NewsFeedRequestToken(
+            requestID: requestID,
+            kind: .loadMore,
+            requestedSort: selectedSort,
+            cursor: endCursor
+        )
+    }
+
+    func shouldAccept(_ token: NewsFeedRequestToken<Sort>, taskCancelled: Bool) -> Bool {
+        guard requestLifecycle.isCurrent(token.requestID), !taskCancelled else {
+            return false
+        }
+        guard token.requestedSort == selectedSort else {
+            return false
+        }
+        if token.kind == .loadMore {
+            return loadedSort == token.requestedSort
+        }
+        return true
+    }
+
+    @discardableResult
+    mutating func applyRefreshSuccess(
+        _ token: NewsFeedRequestToken<Sort>,
+        edges: [Edge],
+        hasNextPage: Bool,
+        endCursor: String?,
+        taskCancelled: Bool = false
+    ) -> Bool {
+        guard token.kind == .refresh, shouldAccept(token, taskCancelled: taskCancelled) else {
+            finishCancelled(token)
+            return false
+        }
+
+        self.edges = edges
+        self.hasNextPage = hasNextPage
+        self.endCursor = endCursor
+        self.loadedSort = token.requestedSort
+        self.failedRequestKind = nil
+        requestLifecycle.finish(requestID: token.requestID, outcome: .success)
+        return true
+    }
+
+    @discardableResult
+    mutating func applyLoadMoreSuccess(
+        _ token: NewsFeedRequestToken<Sort>,
+        edges: [Edge],
+        edgeID: (Edge) -> String,
+        hasNextPage: Bool,
+        endCursor: String?,
+        taskCancelled: Bool = false
+    ) -> Bool {
+        guard token.kind == .loadMore, shouldAccept(token, taskCancelled: taskCancelled) else {
+            finishCancelled(token)
+            return false
+        }
+
+        let existingIDs = Set(self.edges.map(edgeID))
+        self.edges.append(contentsOf: edges.filter { !existingIDs.contains(edgeID($0)) })
+        self.hasNextPage = hasNextPage
+        self.endCursor = endCursor
+        self.failedRequestKind = nil
+        requestLifecycle.finish(requestID: token.requestID, outcome: .success)
+        return true
+    }
+
+    mutating func finishFailure(
+        _ token: NewsFeedRequestToken<Sort>,
+        message: String,
+        taskCancelled: Bool = false
+    ) {
+        guard shouldAccept(token, taskCancelled: taskCancelled) else {
+            finishCancelled(token)
+            return
+        }
+
+        failedRequestKind = token.kind
+        requestLifecycle.finish(requestID: token.requestID, outcome: .failure(message))
+    }
+
+    mutating func finishCancelled(_ token: NewsFeedRequestToken<Sort>) {
+        requestLifecycle.finish(requestID: token.requestID, outcome: .cancelled)
+    }
+}
+
+struct NewsStoryDetailRequestToken: Equatable {
+    let requestID: Int
+    let kind: NewsRequestKind
+    let cursor: String?
+}
+
+struct NewsStoryDetailPayload<Story, Edge> {
+    let story: Story?
+    let sharingPosts: [Edge]
+    let hasNextPage: Bool
+    let endCursor: String?
+}
+
+struct NewsStoryDiscussionPage<Edge> {
+    let edges: [Edge]
+    let hasNextPage: Bool
+    let endCursor: String?
+}
+
+struct NewsStoryDetailState<Story, Edge> {
+    private(set) var story: Story?
+    private(set) var sharingPosts: [Edge] = []
+    private(set) var hasNextPage = false
+    private(set) var endCursor: String?
+    private(set) var requestLifecycle = NewsRequestLifecycle()
+    private(set) var failedRequestKind: NewsRequestKind?
+    private(set) var deletedPostIDs: Set<String> = []
+
+    var isLoading: Bool {
+        requestLifecycle.isLoading
+    }
+
+    var errorMessage: String? {
+        requestLifecycle.errorMessage
+    }
+
+    var shouldLoadInitial: Bool {
+        requestLifecycle.shouldLoadInitial
+    }
+
+    var canLoadMore: Bool {
+        hasNextPage && endCursor != nil && !isLoading
+    }
+
+    /// The story shows no discussion rows, yet an older page may still hold
+    /// displayable rows that the deletion fence did not filter.
+    var needsFilteredContinuation: Bool {
+        story != nil && FilteredPageContinuationPolicy.shouldContinue(
+            visibleCount: sharingPosts.count,
+            hasNextPage: hasNextPage,
+            nextCursor: endCursor,
+            isLoading: isLoading,
+            hasError: errorMessage != nil
+        )
+    }
+
+    var showsNotFound: Bool {
+        requestLifecycle.hasLoadedInitial && !isLoading && errorMessage == nil && story == nil
+    }
+
+    var retryRequestKind: NewsRequestKind {
+        failedRequestKind == .loadMore ? .loadMore : .refresh
+    }
+
+    @discardableResult
+    mutating func beginRefresh() -> NewsStoryDetailRequestToken {
+        let requestID = requestLifecycle.begin()
+        failedRequestKind = nil
+        return NewsStoryDetailRequestToken(requestID: requestID, kind: .refresh, cursor: nil)
+    }
+
+    mutating func beginLoadMore() -> NewsStoryDetailRequestToken? {
+        guard canLoadMore, let endCursor else { return nil }
+        let requestID = requestLifecycle.begin()
+        failedRequestKind = nil
+        return NewsStoryDetailRequestToken(requestID: requestID, kind: .loadMore, cursor: endCursor)
+    }
+
+    func shouldAccept(_ token: NewsStoryDetailRequestToken, taskCancelled: Bool) -> Bool {
+        requestLifecycle.isCurrent(token.requestID) && !taskCancelled
+    }
+
+    mutating func applyRefreshResponse(
+        _ token: NewsStoryDetailRequestToken,
+        graphQLErrorMessage: String?,
+        data: NewsStoryDetailPayload<Story, Edge>?,
+        identity: (Edge) -> PostListItemIdentity,
+        unknownErrorMessage: String = NSLocalizedString("common.error.unknown", comment: "Unknown error"),
+        taskCancelled: Bool = false
+    ) {
+        guard token.kind == .refresh, shouldAccept(token, taskCancelled: taskCancelled) else {
+            finishCancelled(token)
+            return
+        }
+
+        if let graphQLErrorMessage {
+            failedRequestKind = token.kind
+            requestLifecycle.finish(requestID: token.requestID, outcome: .failure(graphQLErrorMessage))
+            return
+        }
+
+        guard let data else {
+            failedRequestKind = token.kind
+            requestLifecycle.finish(requestID: token.requestID, outcome: .failure(unknownErrorMessage))
+            return
+        }
+
+        if let loadedStory = data.story {
+            story = loadedStory
+            sharingPosts = filterDeletedPosts(data.sharingPosts, identity: identity)
+            hasNextPage = data.hasNextPage
+            endCursor = data.endCursor
+        } else {
+            story = nil
+            sharingPosts = []
+            hasNextPage = false
+            endCursor = nil
+        }
+
+        failedRequestKind = nil
+        requestLifecycle.finish(requestID: token.requestID, outcome: .success)
+    }
+
+    mutating func applyLoadMoreResponse(
+        _ token: NewsStoryDetailRequestToken,
+        graphQLErrorMessage: String?,
+        hasData: Bool,
+        page: NewsStoryDiscussionPage<Edge>?,
+        edgeID: (Edge) -> String,
+        identity: (Edge) -> PostListItemIdentity,
+        unknownErrorMessage: String = NSLocalizedString("common.error.unknown", comment: "Unknown error"),
+        taskCancelled: Bool = false
+    ) {
+        guard token.kind == .loadMore, shouldAccept(token, taskCancelled: taskCancelled) else {
+            finishCancelled(token)
+            return
+        }
+
+        if let graphQLErrorMessage {
+            failedRequestKind = token.kind
+            requestLifecycle.finish(requestID: token.requestID, outcome: .failure(graphQLErrorMessage))
+            return
+        }
+
+        guard hasData else {
+            failedRequestKind = token.kind
+            requestLifecycle.finish(requestID: token.requestID, outcome: .failure(unknownErrorMessage))
+            return
+        }
+
+        if let page {
+            let existingIDs = Set(sharingPosts.map(edgeID))
+            let incoming = filterDeletedPosts(page.edges, identity: identity).filter {
+                !existingIDs.contains(edgeID($0))
+            }
+            sharingPosts.append(contentsOf: incoming)
+            let madeProgress = FilteredPageContinuationPolicy.madeProgress(
+                previousCursor: endCursor,
+                nextCursor: page.endCursor,
+                insertedCount: incoming.count
+            )
+            if madeProgress {
+                hasNextPage = page.hasNextPage
+                endCursor = page.endCursor
+            } else {
+                // A page that neither adds rows nor advances cannot continue.
+                hasNextPage = false
+            }
+        } else {
+            hasNextPage = false
+            endCursor = nil
+        }
+
+        failedRequestKind = nil
+        requestLifecycle.finish(requestID: token.requestID, outcome: .success)
+    }
+
+    mutating func finishFailure(
+        _ token: NewsStoryDetailRequestToken,
+        message: String,
+        taskCancelled: Bool = false
+    ) {
+        guard shouldAccept(token, taskCancelled: taskCancelled) else {
+            finishCancelled(token)
+            return
+        }
+
+        failedRequestKind = token.kind
+        requestLifecycle.finish(requestID: token.requestID, outcome: .failure(message))
+    }
+
+    mutating func finishCancelled(_ token: NewsStoryDetailRequestToken) {
+        requestLifecycle.finish(requestID: token.requestID, outcome: .cancelled)
+    }
+
+    mutating func applyPostContentEvent(
+        _ event: PostContentEvent,
+        identity: (Edge) -> PostListItemIdentity
+    ) {
+        guard case let .postDeleted(postID) = event else { return }
+        deletedPostIDs.insert(postID)
+
+        let action = PostContentListEventRouter.route(
+            event,
+            host: .newsSharingPosts,
+            rows: sharingPosts.map(identity),
+            eventGeneration: 0,
+            activeGeneration: 0
+        )
+        if case let .remove(rowIDs) = action {
+            let removedRowIDs = Set(rowIDs)
+            sharingPosts.removeAll { removedRowIDs.contains(identity($0).rowID) }
+        }
+    }
+
+    private func filterDeletedPosts(
+        _ incoming: [Edge],
+        identity: (Edge) -> PostListItemIdentity
+    ) -> [Edge] {
+        incoming.filter { edge in
+            let item = identity(edge)
+            return !deletedPostIDs.contains(item.postID)
+                && (item.displayedPostID.map { !deletedPostIDs.contains($0) } ?? true)
+        }
+    }
+}
+
 private struct NewsComposeSeed: Identifiable {
     let id = UUID()
     let content: String
@@ -46,13 +454,11 @@ private struct NewsModerationRetry {
 
 // swiftlint:disable:next type_body_length
 struct NewsView: View {
-    @State private var edges: [HackersPub.NewsStoriesQuery.Data.NewsStories.Edge] = []
-    @State private var selectedSort: NewsSortOption = .popular
-    @State private var requestLifecycle = NewsRequestLifecycle()
+    @State private var feedState = NewsFeedState<NewsSortOption, HackersPub.NewsStoriesQuery.Data.NewsStories.Edge>(
+        selectedSort: .popular
+    )
     @State private var moderationState = NewsModerationPresentationState()
     @State private var moderationRetry: NewsModerationRetry?
-    @State private var hasNextPage = false
-    @State private var endCursor: String?
     @State private var showingSettings = false
     @State private var showingAdmin = false
     @State private var composeSeed: NewsComposeSeed?
@@ -60,12 +466,16 @@ struct NewsView: View {
     @Environment(AuthManager.self) private var authManager
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
 
+    private var edges: [HackersPub.NewsStoriesQuery.Data.NewsStories.Edge] {
+        feedState.edges
+    }
+
     private var isLoading: Bool {
-        requestLifecycle.isLoading
+        feedState.isLoading
     }
 
     private var feedErrorMessage: String? {
-        requestLifecycle.errorMessage
+        feedState.errorMessage
     }
 
     private var isModerator: Bool {
@@ -137,10 +547,11 @@ struct NewsView: View {
                     }
                 }
                 .task {
-                    guard requestLifecycle.shouldLoadInitial else { return }
+                    guard feedState.shouldLoadInitial else { return }
                     await refreshStories()
                 }
-                .onChange(of: selectedSort) { _, _ in
+                .onChange(of: feedState.selectedSort) { _, _ in
+                    feedState.resetForSortChange()
                     Task {
                         await refreshStories()
                     }
@@ -187,7 +598,7 @@ struct NewsView: View {
                 } else if let feedErrorMessage, edges.isEmpty {
                     LoadFailureView(message: feedErrorMessage) {
                         Task {
-                            await refreshStories()
+                            await retryFailedRequest()
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -216,7 +627,7 @@ struct NewsView: View {
                         )
                         .id(edge.node.id)
                         .onAppear {
-                            if edge.node.id == edges.last?.node.id && hasNextPage && !isLoading {
+                            if edge.node.id == edges.last?.node.id && feedState.canLoadMore {
                                 Task {
                                     await loadMore()
                                 }
@@ -238,7 +649,7 @@ struct NewsView: View {
                     if let feedErrorMessage {
                         InlineLoadFailureView(message: feedErrorMessage) {
                             Task {
-                                await refreshStories()
+                                await retryFailedRequest()
                             }
                         }
                     }
@@ -252,7 +663,7 @@ struct NewsView: View {
     }
 
     private var sortPicker: some View {
-        Picker(NSLocalizedString("news.sort", comment: "News sort picker"), selection: $selectedSort) {
+        Picker(NSLocalizedString("news.sort", comment: "News sort picker"), selection: $feedState.selectedSort) {
             ForEach(NewsSortOption.allCases) { option in
                 Text(option.title).tag(option)
             }
@@ -260,76 +671,119 @@ struct NewsView: View {
         .pickerStyle(.segmented)
     }
 
-    private func refreshStories() async {
-        let requestID = requestLifecycle.begin()
-        var outcome: NewsRequestOutcome = .cancelled
-        defer {
-            requestLifecycle.finish(requestID: requestID, outcome: outcome)
+    private func retryFailedRequest() async {
+        switch feedState.retryRequestKind {
+        case .refresh:
+            await refreshStories()
+        case .loadMore:
+            await loadMore()
         }
+    }
 
-        endCursor = nil
-        hasNextPage = false
+    private func refreshStories() async {
+        let token = feedState.beginRefresh()
+        var finished = false
+        defer {
+            if !finished {
+                feedState.finishCancelled(token)
+            }
+        }
 
         do {
             let response = try await apolloClient.fetch(
-                query: HackersPub.NewsStoriesQuery(order: .some(selectedSort.order), after: nil, first: 25),
+                query: HackersPub.NewsStoriesQuery(order: .some(token.requestedSort.order), after: nil, first: 25),
                 cachePolicy: .networkOnly
             )
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
+            guard feedState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
 
             if let graphQLError = response.errors?.first {
-                outcome = .failure(message(for: graphQLError))
+                feedState.finishFailure(token, message: newsGraphQLErrorMessage(for: graphQLError))
+                finished = true
                 return
             }
 
-            let connection = response.data?.newsStories
-            edges = connection?.edges ?? []
-            hasNextPage = connection?.pageInfo.hasNextPage ?? false
-            endCursor = connection?.pageInfo.endCursor
-            moderationState.updateModeratorStatus(response.data?.viewer?.moderator ?? false)
-            outcome = .success
-        } catch is CancellationError {
+            guard let data = response.data else {
+                feedState.finishFailure(
+                    token,
+                    message: NSLocalizedString("common.error.unknown", comment: "Unknown error")
+                )
+                finished = true
+                return
+            }
+
+            let connection = data.newsStories
+            feedState.applyRefreshSuccess(
+                token,
+                edges: connection.edges,
+                hasNextPage: connection.pageInfo.hasNextPage,
+                endCursor: connection.pageInfo.endCursor
+            )
+            moderationState.updateModeratorStatus(data.viewer?.moderator ?? false)
+            finished = true
+        } catch where isNewsRequestCancellation(error) {
             // A cancelled view task must not surface an error or close the initial-load gate.
         } catch {
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
-            outcome = .failure(error.localizedDescription)
+            guard feedState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
+            feedState.finishFailure(token, message: error.localizedDescription)
+            finished = true
             print("Error loading news stories: \(error)")
         }
     }
 
     private func loadMore() async {
-        guard hasNextPage, let endCursor, !isLoading else { return }
+        guard let token = feedState.beginLoadMore(),
+              let cursor = token.cursor
+        else { return }
 
-        let requestID = requestLifecycle.begin()
-        var outcome: NewsRequestOutcome = .cancelled
+        var finished = false
         defer {
-            requestLifecycle.finish(requestID: requestID, outcome: outcome)
+            if !finished {
+                feedState.finishCancelled(token)
+            }
         }
 
         do {
             let response = try await apolloClient.fetch(
-                query: HackersPub.NewsStoriesQuery(order: .some(selectedSort.order), after: .some(endCursor), first: 25),
+                query: HackersPub.NewsStoriesQuery(
+                    order: .some(token.requestedSort.order),
+                    after: .some(cursor),
+                    first: 25
+                ),
                 cachePolicy: .networkOnly
             )
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
+            guard feedState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
 
             if let graphQLError = response.errors?.first {
-                outcome = .failure(message(for: graphQLError))
+                feedState.finishFailure(token, message: newsGraphQLErrorMessage(for: graphQLError))
+                finished = true
                 return
             }
 
-            let connection = response.data?.newsStories
-            let existingIDs = Set(edges.map(\.node.id))
-            edges.append(contentsOf: (connection?.edges ?? []).filter { !existingIDs.contains($0.node.id) })
-            hasNextPage = connection?.pageInfo.hasNextPage ?? false
-            self.endCursor = connection?.pageInfo.endCursor
-            moderationState.updateModeratorStatus(response.data?.viewer?.moderator ?? isModerator)
-            outcome = .success
-        } catch is CancellationError {
+            guard let data = response.data else {
+                feedState.finishFailure(
+                    token,
+                    message: NSLocalizedString("common.error.unknown", comment: "Unknown error")
+                )
+                finished = true
+                return
+            }
+
+            let connection = data.newsStories
+            feedState.applyLoadMoreSuccess(
+                token,
+                edges: connection.edges,
+                edgeID: \.node.id,
+                hasNextPage: connection.pageInfo.hasNextPage,
+                endCursor: connection.pageInfo.endCursor
+            )
+            moderationState.updateModeratorStatus(data.viewer?.moderator ?? isModerator)
+            finished = true
+        } catch where isNewsRequestCancellation(error) {
             // A cancelled pagination task leaves the current feed usable without an error banner.
         } catch {
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
-            outcome = .failure(error.localizedDescription)
+            guard feedState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
+            feedState.finishFailure(token, message: error.localizedDescription)
+            finished = true
             print("Error loading more news stories: \(error)")
         }
     }
@@ -341,7 +795,11 @@ struct NewsView: View {
             )
 
             if let graphQLError = response.errors?.first {
-                presentModerationFailure(.graphQLError(message(for: graphQLError)), penalty: penalty, storyID: storyId)
+                presentModerationFailure(
+                    .graphQLError(newsGraphQLErrorMessage(for: graphQLError)),
+                    penalty: penalty,
+                    storyID: storyId
+                )
                 return
             }
 
@@ -360,7 +818,7 @@ struct NewsView: View {
             } else {
                 presentModerationFailure(.missingResult, penalty: penalty, storyID: storyId)
             }
-        } catch is CancellationError {
+        } catch where isNewsRequestCancellation(error) {
             // A dismissed menu or departing view should not show an action error.
         } catch {
             presentModerationFailure(.network(error.localizedDescription), penalty: penalty, storyID: storyId)
@@ -380,10 +838,6 @@ struct NewsView: View {
     private func dismissModerationFailure() {
         moderationState.clearError()
         moderationRetry = nil
-    }
-
-    private func message(for graphQLError: GraphQLError) -> String {
-        graphQLError.message?.nilIfBlank ?? graphQLError.localizedDescription
     }
 
     private var moderationErrorMessage: String {
@@ -503,7 +957,7 @@ private struct NewsStoryCardView: View {
     }
 
     private func openExternalURL() {
-        guard let url = URL(string: story.url) else { return }
+        guard let url = NewsExternalURLPolicy.allowedURL(from: story.url) else { return }
         externalURLRouter.open(url)
     }
 }
@@ -541,23 +995,29 @@ private struct NewsModerationMenu: View {
 struct NewsStoryDetailView: View {
     let storyId: String
 
-    @State private var story: HackersPub.NewsStoryDetailQuery.Data.NewsStory?
-    @State private var sharingPosts: [HackersPub.NewsStoryDetailQuery.Data.NewsStory.SharingPosts.Edge] = []
-    @State private var requestLifecycle = NewsRequestLifecycle()
-    @State private var hasNextPage = false
-    @State private var endCursor: String?
+    @State private var detailState = NewsStoryDetailState<
+        HackersPub.NewsStoryDetailQuery.Data.NewsStory,
+        HackersPub.NewsStoryDetailQuery.Data.NewsStory.SharingPosts.Edge
+    >()
     @State private var composeSeed: NewsComposeSeed?
-    @State private var postContentGeneration = 0
 
     @Environment(AuthManager.self) private var authManager
     @Environment(ExternalURLRouter.self) private var externalURLRouter
 
+    private var story: HackersPub.NewsStoryDetailQuery.Data.NewsStory? {
+        detailState.story
+    }
+
+    private var sharingPosts: [HackersPub.NewsStoryDetailQuery.Data.NewsStory.SharingPosts.Edge] {
+        detailState.sharingPosts
+    }
+
     private var isLoading: Bool {
-        requestLifecycle.isLoading
+        detailState.isLoading
     }
 
     private var errorMessage: String? {
-        requestLifecycle.errorMessage
+        detailState.errorMessage
     }
 
     var body: some View {
@@ -567,15 +1027,17 @@ struct NewsStoryDetailView: View {
             } else if let errorMessage, story == nil {
                 LoadFailureView(message: errorMessage) {
                     Task {
-                        await refreshStory()
+                        await retryFailedRequest()
                     }
                 }
-            } else if story == nil {
+            } else if detailState.showsNotFound {
                 ContentUnavailableView(
                     NSLocalizedString("news.detail.notFound.title", comment: "News story not found title"),
                     systemImage: "newspaper",
                     description: Text(NSLocalizedString("news.detail.notFound.description", comment: "News story not found description"))
                 )
+            } else if story == nil {
+                ProgressView(NSLocalizedString("timeline.loading", comment: "Loading indicator"))
             } else {
                 detailContent
             }
@@ -609,8 +1071,11 @@ struct NewsStoryDetailView: View {
             ComposeView(initialContent: seed.content)
         }
         .task {
-            guard requestLifecycle.shouldLoadInitial else { return }
-            await refreshStory()
+            await FilteredPageContinuationPolicy.runOnAppearance(
+                shouldLoadInitial: detailState.shouldLoadInitial,
+                loadInitial: { await refreshStory() },
+                continueThroughFilteredPages: { await continueThroughFilteredDiscussion() }
+            )
         }
         .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
             handlePostContentNotification(notification)
@@ -642,7 +1107,7 @@ struct NewsStoryDetailView: View {
                         )
                         .padding()
                         .onAppear {
-                            if edge.node.id == sharingPosts.last?.node.id && hasNextPage && !isLoading {
+                            if edge.node.id == sharingPosts.last?.node.id && detailState.canLoadMore {
                                 Task {
                                     await loadMore()
                                 }
@@ -665,7 +1130,7 @@ struct NewsStoryDetailView: View {
                 if let errorMessage, story != nil {
                     InlineLoadFailureView(message: errorMessage) {
                         Task {
-                            await refreshStory()
+                            await retryFailedRequest()
                         }
                     }
                 }
@@ -673,91 +1138,136 @@ struct NewsStoryDetailView: View {
         }
         .refreshable {
             await refreshStory()
+            await continueThroughFilteredDiscussion()
         }
     }
 
     @MainActor
     private func handlePostContentNotification(_ notification: Notification) {
         guard let event = PostContentEventCenter.event(from: notification) else { return }
-        let rows = sharingPosts.map {
+        detailState.applyPostContentEvent(event) {
             postListItemIdentity(rowID: $0.node.id, post: $0.node)
         }
-        let action = PostContentListEventRouter.route(
-            event,
-            host: .newsSharingPosts,
-            rows: rows,
-            eventGeneration: postContentGeneration,
-            activeGeneration: postContentGeneration
+    }
+
+    private func retryFailedRequest() async {
+        switch detailState.retryRequestKind {
+        case .refresh:
+            await refreshStory()
+        case .loadMore:
+            await loadMore()
+        }
+        await continueThroughFilteredDiscussion()
+    }
+
+    /// Fetches older discussion pages while the deletion fence leaves the story
+    /// without rows, because no rendered row exists to trigger load-more.
+    private func continueThroughFilteredDiscussion() async {
+        await FilteredPageContinuationPolicy.drain(
+            needsContinuation: { detailState.needsFilteredContinuation },
+            cursor: { detailState.endCursor },
+            loadNext: { await loadMore() }
         )
-        guard case let .remove(rowIDs) = action else { return }
-        postContentGeneration += 1
-        sharingPosts.removeAll { rowIDs.contains($0.node.id) }
     }
 
     private func refreshStory() async {
-        let requestID = requestLifecycle.begin()
-        var outcome: NewsRequestOutcome = .cancelled
+        let token = detailState.beginRefresh()
+        var finished = false
         defer {
-            requestLifecycle.finish(requestID: requestID, outcome: outcome)
+            if !finished {
+                detailState.finishCancelled(token)
+            }
         }
-
-        endCursor = nil
-        hasNextPage = false
 
         do {
             let response = try await apolloClient.fetch(
                 query: HackersPub.NewsStoryDetailQuery(id: storyId, after: nil, first: 20),
                 cachePolicy: .networkOnly
             )
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
+            guard detailState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
 
-            story = response.data?.newsStory
-            sharingPosts = response.data?.newsStory?.sharingPosts.edges ?? []
-            hasNextPage = response.data?.newsStory?.sharingPosts.pageInfo.hasNextPage ?? false
-            endCursor = response.data?.newsStory?.sharingPosts.pageInfo.endCursor
-            outcome = .success
-        } catch is CancellationError {
+            let graphQLErrorMessage = response.errors?.first.map(newsGraphQLErrorMessage(for:))
+            let payload: NewsStoryDetailPayload<
+                HackersPub.NewsStoryDetailQuery.Data.NewsStory,
+                HackersPub.NewsStoryDetailQuery.Data.NewsStory.SharingPosts.Edge
+            >? = response.data.map { data in
+                let newsStory = data.newsStory
+                return NewsStoryDetailPayload(
+                    story: newsStory,
+                    sharingPosts: newsStory?.sharingPosts.edges ?? [],
+                    hasNextPage: newsStory?.sharingPosts.pageInfo.hasNextPage ?? false,
+                    endCursor: newsStory?.sharingPosts.pageInfo.endCursor
+                )
+            }
+
+            detailState.applyRefreshResponse(
+                token,
+                graphQLErrorMessage: graphQLErrorMessage,
+                data: payload,
+                identity: { postListItemIdentity(rowID: $0.node.id, post: $0.node) },
+                taskCancelled: Task.isCancelled
+            )
+            finished = true
+        } catch where isNewsRequestCancellation(error) {
             // A cancelled detail task must permit the next appearance to load it again.
         } catch {
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
-            outcome = .failure(error.localizedDescription)
+            guard detailState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
+            detailState.finishFailure(token, message: error.localizedDescription)
+            finished = true
             print("Error loading news story: \(error)")
         }
     }
 
     private func loadMore() async {
-        guard hasNextPage, let endCursor, !isLoading else { return }
+        guard let token = detailState.beginLoadMore(),
+              let cursor = token.cursor
+        else { return }
 
-        let requestID = requestLifecycle.begin()
-        var outcome: NewsRequestOutcome = .cancelled
+        var finished = false
         defer {
-            requestLifecycle.finish(requestID: requestID, outcome: outcome)
+            if !finished {
+                detailState.finishCancelled(token)
+            }
         }
 
         do {
             let response = try await apolloClient.fetch(
-                query: HackersPub.NewsStoryDetailQuery(id: storyId, after: .some(endCursor), first: 20),
+                query: HackersPub.NewsStoryDetailQuery(id: storyId, after: .some(cursor), first: 20),
                 cachePolicy: .networkOnly
             )
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
+            guard detailState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
 
-            let connection = response.data?.newsStory?.sharingPosts
-            let existingIDs = Set(sharingPosts.map(\.node.id))
-            sharingPosts.append(contentsOf: (connection?.edges ?? []).filter { !existingIDs.contains($0.node.id) })
-            hasNextPage = connection?.pageInfo.hasNextPage ?? false
-            self.endCursor = connection?.pageInfo.endCursor
-            outcome = .success
-        } catch is CancellationError {
+            let graphQLErrorMessage = response.errors?.first.map(newsGraphQLErrorMessage(for:))
+            let page = response.data?.newsStory.map { newsStory in
+                NewsStoryDiscussionPage(
+                    edges: newsStory.sharingPosts.edges,
+                    hasNextPage: newsStory.sharingPosts.pageInfo.hasNextPage,
+                    endCursor: newsStory.sharingPosts.pageInfo.endCursor
+                )
+            }
+
+            detailState.applyLoadMoreResponse(
+                token,
+                graphQLErrorMessage: graphQLErrorMessage,
+                hasData: response.data != nil,
+                page: page,
+                edgeID: \.node.id,
+                identity: { postListItemIdentity(rowID: $0.node.id, post: $0.node) },
+                taskCancelled: Task.isCancelled
+            )
+            finished = true
+        } catch where isNewsRequestCancellation(error) {
             // A cancelled pagination task leaves the current discussion intact.
         } catch {
-            guard requestLifecycle.isCurrent(requestID), !Task.isCancelled else { return }
-            outcome = .failure(error.localizedDescription)
+            guard detailState.shouldAccept(token, taskCancelled: Task.isCancelled) else { return }
+            detailState.finishFailure(token, message: error.localizedDescription)
+            finished = true
             print("Error loading more news discussion: \(error)")
         }
     }
 
     private func openExternalURL(_ value: String) {
-        guard let url = URL(string: value) else { return }
+        guard let url = NewsExternalURLPolicy.allowedURL(from: value) else { return }
         externalURLRouter.open(url)
     }
 }
@@ -1008,7 +1518,7 @@ private struct NewsAdminView: View {
             excludedPatterns = response.data?.newsExcludedPatterns ?? []
             penalizedStories = response.data?.newsPenalizedStories ?? []
             outcome = .success
-        } catch is CancellationError {
+        } catch where isNewsRequestCancellation(error) {
             // The sheet can be dismissed while the initial request is in flight.
         } catch {
             guard loadState.isCurrent(requestID), !Task.isCancelled else { return }

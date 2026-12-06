@@ -22,6 +22,10 @@ func applyTimelinePostContentEvent<Edge>(
     to state: inout TimelineState<Edge>,
     identity: (Edge) -> PostListItemIdentity
 ) {
+    if case let .postDeleted(postID) = event {
+        state.recordDeletedPost(id: postID)
+    }
+
     let action = PostContentListEventRouter.route(
         event,
         host: .timeline,
@@ -91,9 +95,12 @@ final class TimelineFeedController<Edge> {
                         self.timelineState.discardStaleRequestForNewOwner()
                         return self.timelineState.shouldLoadInitial
                     } ?? false
-                    if initialLoadEnabled, shouldLoadInitial {
-                        await self.loadInitial(owner: owner)
-                    }
+                    guard initialLoadEnabled else { return }
+                    await FilteredPageContinuationPolicy.runOnAppearance(
+                        shouldLoadInitial: shouldLoadInitial,
+                        loadInitial: { await self.loadInitial(owner: owner) },
+                        continueThroughFilteredPages: { await self.continueThroughFilteredPages() }
+                    )
                 },
                 isBusy: { self.timelineState.isLoading },
                 operation: { owner in
@@ -111,10 +118,24 @@ final class TimelineFeedController<Edge> {
         refreshReplayDriver.request()
     }
 
+    func triggerRefresh() {
+        requestRefresh()
+    }
+
     func retry() {
+        let failedKind = timelineState.failedRequestKind
         taskOwner.startRequest { [weak self] in
             guard let self else { return }
-            await self.refresh()
+            switch failedKind {
+            case .older where self.timelineState.hasNextPage && self.timelineState.endCursor != nil:
+                await self.loadMorePage()
+                await self.continueThroughFilteredPages()
+            case .newer where self.timelineState.hasPreviousPage
+                && (self.timelineState.pendingNewerCursor ?? self.timelineState.startCursor) != nil:
+                await self.loadNewerPage()
+            default:
+                await self.refresh()
+            }
         }
     }
 
@@ -122,6 +143,7 @@ final class TimelineFeedController<Edge> {
         taskOwner.startRequest { [weak self] in
             guard let self else { return }
             await self.loadMorePage()
+            await self.continueThroughFilteredPages()
         }
     }
 
@@ -137,6 +159,7 @@ final class TimelineFeedController<Edge> {
 
         if timelineState.edges.isEmpty, timelineState.shouldLoadInitial {
             await loadInitial(owner: owner)
+            await continueThroughFilteredPages()
             return
         }
 
@@ -145,6 +168,7 @@ final class TimelineFeedController<Edge> {
         } ?? nil
         guard let request else { return }
         _ = await fetchFreshExtent(for: request, owner: owner)
+        await continueThroughFilteredPages()
     }
 
     func handlePostContentNotification(_ notification: Notification) {
@@ -222,9 +246,10 @@ final class TimelineFeedController<Edge> {
         switch disposition {
         case .usable:
             guard let connection = response.connection else { return .failure(source.errorFallback) }
+            let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
             _ = timelineState.applyRefreshSnapshot(
                 TimelineRefreshSnapshot(
-                    edges: connection.edges,
+                    edges: filteredEdges,
                     pageInfo: connection.pageInfo,
                     completeness: .authoritative
                 ),
@@ -238,9 +263,10 @@ final class TimelineFeedController<Edge> {
                 return .partialSuccess(TimelineRefreshWarning.localizedMessage)
             }
             let warning = TimelineRefreshWarning.graphQLPartialResponse(debugMessage: message)
+            let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
             _ = timelineState.applyRefreshSnapshot(
                 TimelineRefreshSnapshot(
-                    edges: connection.edges,
+                    edges: filteredEdges,
                     pageInfo: connection.pageInfo,
                     completeness: .partial(warning)
                 ),
@@ -262,7 +288,11 @@ final class TimelineFeedController<Edge> {
             timelineState.beginRefresh()
         } ?? nil
         guard let request else { return .deferred }
-        return await fetchFreshExtent(for: request, owner: owner, signalBusyReleaseAfterFinish: false)
+        let result = await fetchFreshExtent(for: request, owner: owner, signalBusyReleaseAfterFinish: false)
+        if result == .completed {
+            await continueThroughFilteredPages()
+        }
+        return result
     }
 
     private func fetchFreshExtent(
@@ -289,15 +319,20 @@ final class TimelineFeedController<Edge> {
                 limits: .production,
                 fetchPage: fetchRefreshPage
             )
-            let snapshot = try await coordinator.load(targetCount: timelineState.edges.count)
+            let snapshot = try await coordinator.load(targetCount: refreshTargetCount())
             guard timelineState.isCurrent(request),
                   !Task.isCancelled,
                   refreshReplayDriver.isActive(owner)
             else { return .cancelled }
 
             guard refreshReplayDriver.withActiveOwner(owner, perform: {
+                let filteredSnapshot = TimelineRefreshSnapshot(
+                    edges: timelineState.filteringDeleted(snapshot.edges, identity: source.identity),
+                    pageInfo: snapshot.pageInfo,
+                    completeness: snapshot.completeness
+                )
                 _ = timelineState.applyRefreshSnapshot(
-                    snapshot,
+                    filteredSnapshot,
                     identifier: source.identifier,
                     for: request
                 )
@@ -318,6 +353,13 @@ final class TimelineFeedController<Edge> {
             operationResult = .completed
         }
         return operationResult
+    }
+
+    private func refreshTargetCount() -> Int {
+        let refreshLimits = TimelineRefreshLimits.production
+        let maxRowTarget = max(1, refreshLimits.maxUniqueRows - pageSize)
+        let maxPageTarget = pageSize * max(1, refreshLimits.maxPages - 1)
+        return min(timelineState.edges.count, min(maxRowTarget, maxPageTarget))
     }
 
     private func fetchRefreshPage(
@@ -381,6 +423,17 @@ final class TimelineFeedController<Edge> {
 }
 
 private extension TimelineFeedController {
+    /// Fetches older pages while the deletion fence leaves the feed without
+    /// rows, so a filtered first page cannot strand an advancing continuation
+    /// behind an empty state that has no row to trigger load-more.
+    func continueThroughFilteredPages() async {
+        await FilteredPageContinuationPolicy.drain(
+            needsContinuation: { timelineState.needsFilteredContinuation },
+            cursor: { timelineState.endCursor },
+            loadNext: { await loadMorePage() }
+        )
+    }
+
     func applyMoreResponse(
         _ response: TimelineFeedResponse<Edge>,
         request: TimelineRequestToken
@@ -388,17 +441,19 @@ private extension TimelineFeedController {
         switch responseDisposition(for: response) {
         case .usable:
             guard let connection = response.connection else { return .failure(source.errorFallback) }
+            let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
             _ = timelineState.appendPage(
-                connection.edges,
+                filteredEdges,
                 pageInfo: connection.pageInfo,
                 identifier: source.identifier,
                 for: request
             )
-            return .success
+            return olderPageOutcome(.success)
         case let .usableWithWarning(message):
             if let connection = response.connection, !connection.edges.isEmpty {
+                let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
                 _ = timelineState.appendPage(
-                    connection.edges,
+                    filteredEdges,
                     pageInfo: connection.pageInfo,
                     identifier: source.identifier,
                     for: request
@@ -408,6 +463,12 @@ private extension TimelineFeedController {
         case let .failure(message):
             return .partialSuccess(message)
         }
+    }
+
+    /// A stalled older page surfaces as an older-page failure. The failure
+    /// stops every automatic load-more trigger and exposes Retry.
+    func olderPageOutcome(_ outcome: TimelineRequestOutcome) -> TimelineRequestOutcome {
+        timelineState.isOlderPaginationStalled ? .partialSuccess(source.errorFallback) : outcome
     }
 
     func loadNewerPage() async {
@@ -475,12 +536,14 @@ private extension TimelineFeedController {
         _ connection: TimelineFeedConnection<Edge>,
         for request: TimelineRequestToken
     ) {
+        let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
         _ = timelineState.mergeNewerPage(
-            connection.edges,
+            filteredEdges,
             page: TimelineNewerPage(
                 nextCursor: connection.pageInfo.startCursor,
                 hasMoreNewer: connection.pageInfo.hasPreviousPage,
-                fallbackEndCursor: connection.pageInfo.endCursor
+                fallbackEndCursor: connection.pageInfo.endCursor,
+                receivedEdgeCount: connection.edges.count
             ),
             cursor: source.cursor,
             identifier: source.identifier,

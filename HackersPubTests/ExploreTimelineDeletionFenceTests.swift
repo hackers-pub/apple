@@ -1,3 +1,4 @@
+import Foundation
 @testable import HackersPub
 import Testing
 
@@ -68,6 +69,78 @@ struct ExploreTimelineDeletionFenceTests {
         #expect(store.hasLoadedInitial)
         #expect(!store.isLoading)
         #expect(store.errorMessage == "Explore network request failed")
+    }
+
+    @Test("FUN-10: post deletion notification fences active scope replay while updating hidden scope")
+    @MainActor
+    func deletionNotificationFencesActiveScopeAndUpdatesHiddenScope() throws {
+        let local = ExploreTimelineScopeStore<Edge>()
+        let global = ExploreTimelineScopeStore<Edge>()
+
+        let pendingLocalInitial = try #require(local.startInitialLoadIfNeeded())
+        global.replaceInitial(
+            with: page([
+                Edge(timelineListID: "post-1"),
+                Edge(timelineListID: "share-post-1", postID: "share-post-1", displayedPostID: "post-1"),
+                Edge(timelineListID: "global-surviving")
+            ])
+        )
+
+        let handled = ExploreTimelinePostContentSync.handleNotification(
+            Notification(name: .postContentDidChange, object: PostContentEvent.postDeleted(postID: "post-1")),
+            localStore: local,
+            globalStore: global
+        )
+
+        #expect(handled)
+        #expect(local.deletionFenceRevision == 1)
+        #expect(global.deletionFenceRevision == 1)
+        #expect(!local.isCurrent(pendingLocalInitial))
+        let replay = try #require(local.consumePendingPostContentReplay())
+        #expect(local.isCurrent(replay))
+        #expect(global.consumePendingPostContentReplay() == nil)
+        #expect(global.edges.map(\.timelineListID) == ["global-surviving"])
+        #expect(global.deletedPostIDs.contains("post-1"))
+        #expect(local.deletedPostIDs.contains("post-1"))
+
+        _ = local.resolve(
+            pendingLocalInitial,
+            with: .success(success(page([Edge(timelineListID: "post-1")])))
+        )
+        #expect(local.edges.isEmpty)
+
+        _ = local.resolve(
+            replay,
+            with: .success(
+                success(
+                    page([
+                        Edge(timelineListID: "post-1"),
+                        Edge(timelineListID: "share-post-1", displayedPostID: "post-1"),
+                        Edge(timelineListID: "local-surviving")
+                    ])
+                )
+            )
+        )
+        #expect(local.edges.map(\.timelineListID) == ["local-surviving"])
+    }
+
+    @Test("FUN-10: non-post-content notifications are ignored by ExploreTimelinePostContentSync")
+    @MainActor
+    func nonPostContentNotificationIsIgnored() {
+        let local = ExploreTimelineScopeStore<Edge>()
+        let global = ExploreTimelineScopeStore<Edge>()
+
+        let handled = ExploreTimelinePostContentSync.handleNotification(
+            Notification(name: .postContentDidChange, object: "unexpected-payload"),
+            localStore: local,
+            globalStore: global
+        )
+
+        #expect(!handled)
+        #expect(local.deletionFenceRevision == 0)
+        #expect(global.deletionFenceRevision == 0)
+        #expect(local.deletedPostIDs.isEmpty)
+        #expect(global.deletedPostIDs.isEmpty)
     }
 
     private func page(_ edges: [Edge]) -> ExploreTimelinePage<Edge> {

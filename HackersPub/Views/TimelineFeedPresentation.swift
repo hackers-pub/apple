@@ -15,11 +15,18 @@ struct TimelineFeedPresentationState: Equatable {
     let inlineErrorMessage: String?
 
     init(timelineState: TimelineState<some Any>) {
-        if timelineState.isInitialLoading && timelineState.edges.isEmpty {
+        let isFetchingFirstRows = timelineState.isInitialLoading || timelineState.isLoadingMore
+        if isFetchingFirstRows && timelineState.edges.isEmpty {
+            // An older page fetched past a fully filtered first page is still
+            // the first visible content.
             phase = .initialLoading
-        } else if let errorMessage = timelineState.errorMessage, timelineState.edges.isEmpty {
+        } else if let errorMessage = timelineState.errorMessage,
+                  timelineState.edges.isEmpty,
+                  !timelineState.isOlderPaginationStalled {
             phase = .emptyError(errorMessage)
         } else if timelineState.edges.isEmpty {
+            // A stalled continuation is exhausted for display purposes. The empty
+            // state's Retry re-requests the stalled page.
             phase = .empty
         } else {
             phase = .content
@@ -32,7 +39,43 @@ struct TimelineFeedPresentationState: Equatable {
     }
 }
 
-struct TimelineFeedContent<Edge, Post: PostProtocol & ReactionCapablePostProtocol, Sharer: ActorProtocol>: View {
+struct TimelineLoadMoreTriggerState: Equatable {
+    private(set) var visibleRowIDs: Set<String> = []
+
+    func isBottomRowVisible(lastRowID: String?) -> Bool {
+        guard let lastRowID else { return false }
+        return visibleRowIDs.contains(lastRowID)
+    }
+
+    mutating func rowDidAppear(
+        rowID: String,
+        lastRowID: String?,
+        canLoadMore: Bool,
+        failedRequestKind: TimelineRequestKind?
+    ) -> Bool {
+        visibleRowIDs.insert(rowID)
+        guard rowID == lastRowID else { return false }
+        return canLoadMore && failedRequestKind != .older
+    }
+
+    mutating func rowDidDisappear(rowID: String) {
+        visibleRowIDs.remove(rowID)
+    }
+
+    func shouldAutoTriggerOnCanLoadMoreChange(
+        lastRowID: String?,
+        canLoadMore: Bool,
+        errorMessage: String?
+    ) -> Bool {
+        canLoadMore && isBottomRowVisible(lastRowID: lastRowID) && errorMessage == nil
+    }
+}
+
+struct TimelineFeedContent<
+    Edge,
+    Post: PostProtocol & ReactionCapablePostProtocol,
+    Sharer: ActorProtocol
+>: View where Post.SharedPostType: ReactionCapablePostProtocol {
     let timelineState: TimelineState<Edge>
     @Binding var scrollPositionID: String?
     let edgeID: KeyPath<Edge, String>
@@ -44,10 +87,15 @@ struct TimelineFeedContent<Edge, Post: PostProtocol & ReactionCapablePostProtoco
     let refresh: () async -> Void
     let loadNewer: () -> Void
     let loadMore: () -> Void
+    @State private var loadMoreTrigger = TimelineLoadMoreTriggerState()
     @Environment(\.feedMaximumWidth) private var feedMaximumWidth
 
     private var presentation: TimelineFeedPresentationState {
         TimelineFeedPresentationState(timelineState: timelineState)
+    }
+
+    private var lastEdgeID: String? {
+        timelineState.edges.last?[keyPath: edgeID]
     }
 
     var body: some View {
@@ -82,11 +130,17 @@ struct TimelineFeedContent<Edge, Post: PostProtocol & ReactionCapablePostProtoco
                     )
                     .padding()
                     .onAppear {
-                        let lastCursor = timelineState.edges.last?[keyPath: edgeCursor]
-                        let isLastVisibleEdge = edge[keyPath: edgeCursor] == lastCursor
-                        if isLastVisibleEdge, timelineState.canLoadMore {
+                        if loadMoreTrigger.rowDidAppear(
+                            rowID: edge[keyPath: edgeID],
+                            lastRowID: lastEdgeID,
+                            canLoadMore: timelineState.canLoadMore,
+                            failedRequestKind: timelineState.failedRequestKind
+                        ) {
                             loadMore()
                         }
+                    }
+                    .onDisappear {
+                        loadMoreTrigger.rowDidDisappear(rowID: edge[keyPath: edgeID])
                     }
 
                     Divider()
@@ -111,6 +165,24 @@ struct TimelineFeedContent<Edge, Post: PostProtocol & ReactionCapablePostProtoco
             .frame(maxWidth: .infinity)
         }
         .scrollPosition(id: $scrollPositionID)
+        .onChange(of: timelineState.canLoadMore) { _, canLoadMore in
+            if loadMoreTrigger.shouldAutoTriggerOnCanLoadMoreChange(
+                lastRowID: lastEdgeID,
+                canLoadMore: canLoadMore,
+                errorMessage: timelineState.errorMessage
+            ) {
+                loadMore()
+            }
+        }
+        .onChange(of: lastEdgeID) { _, newLastEdgeID in
+            if loadMoreTrigger.shouldAutoTriggerOnCanLoadMoreChange(
+                lastRowID: newLastEdgeID,
+                canLoadMore: timelineState.canLoadMore,
+                errorMessage: timelineState.errorMessage
+            ) {
+                loadMore()
+            }
+        }
         .refreshable {
             await refresh()
         }

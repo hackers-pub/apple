@@ -11,7 +11,9 @@ struct ExploreTimelineContent<Edge: ExploreTimelineEdge, Row: View>: View {
 
     var body: some View {
         Group {
-            if store.isLoadingInitial, store.edges.isEmpty {
+            // An older page fetched past a fully filtered first page is still the
+            // first visible content.
+            if store.isLoadingInitial || store.isLoadingOlder, store.edges.isEmpty {
                 ProgressView()
             } else if let errorMessage = store.errorMessage, store.edges.isEmpty {
                 LoadFailureView(message: errorMessage) {
@@ -80,7 +82,11 @@ struct ExploreTimelineContent<Edge: ExploreTimelineEdge, Row: View>: View {
             await launch(store.requestRefresh())
         }
         .task {
-            await launch(store.startInitialLoadIfNeeded())
+            if let replay = store.consumePendingPostContentReplay() {
+                await launch(replay)
+            } else {
+                await launch(store.startAppearanceLoadIfNeeded())
+            }
         }
         .onDisappear {
             cancelVisibleRequestTask()
@@ -97,8 +103,8 @@ struct ExploreTimelineContent<Edge: ExploreTimelineEdge, Row: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("RefreshTimeline"))) { _ in
             shouldRefresh = true
         }
-        .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
-            handlePostContentNotification(notification)
+        .onChange(of: store.deletionFenceRevision) { _, _ in
+            handleDeletionFenceRevisionChange()
         }
     }
 
@@ -163,16 +169,10 @@ struct ExploreTimelineContent<Edge: ExploreTimelineEdge, Row: View>: View {
     }
 
     @MainActor
-    private func handlePostContentNotification(_ notification: Notification) {
-        guard let event = PostContentEventCenter.event(from: notification),
-              case let .applied(replay) = store.applyPostContentEvent(event)
-        else {
-            return
-        }
-
+    private func handleDeletionFenceRevisionChange() {
         // The store fenced stale completions before this cancellation can resolve.
         cancelVisibleRequestTask()
-        guard let replay else { return }
+        guard let replay = store.consumePendingPostContentReplay() else { return }
 
         Task {
             await launch(replay)

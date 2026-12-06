@@ -19,10 +19,14 @@ struct FeedAnchorRowMeasurementStamp: Hashable {
 }
 
 private struct FeedScrollRowOwnerMeasurements {
+    static let maxRetiredOwnersPerRow = 8
+
     var frames: [UUID: CGRect] = [:]
     var orders: [UUID: Int] = [:]
     var activeGenerations: [UUID: Int] = [:]
     var retiredGenerations: [UUID: Int] = [:]
+    private var retiredOwnerSequences: [UUID: Int] = [:]
+    private var nextRetirementSequence = 0
 
     var currentOwner: UUID? {
         orders.max { $0.value < $1.value }?.key
@@ -41,16 +45,20 @@ private struct FeedScrollRowOwnerMeasurements {
             return nil
         }
 
-        let activeGeneration = activeGenerations[owner]
-        guard activeGeneration == nil || generation >= activeGeneration! else {
-            return nil
-        }
-        let startsNewLifetime = activeGeneration == nil || generation > activeGeneration!
-        if let activeGeneration, startsNewLifetime {
-            retiredGenerations[owner] = max(retiredGenerations[owner, default: -1], activeGeneration)
-            frames.removeValue(forKey: owner)
-            orders.removeValue(forKey: owner)
-            activeGenerations.removeValue(forKey: owner)
+        let startsNewLifetime: Bool
+        if let activeGeneration = activeGenerations[owner] {
+            guard generation >= activeGeneration else {
+                return nil
+            }
+            startsNewLifetime = generation > activeGeneration
+            if startsNewLifetime {
+                recordRetiredGeneration(activeGeneration, for: owner, preserving: owner)
+                frames.removeValue(forKey: owner)
+                orders.removeValue(forKey: owner)
+                activeGenerations.removeValue(forKey: owner)
+            }
+        } else {
+            startsNewLifetime = true
         }
 
         if frames[owner] == nil {
@@ -69,17 +77,50 @@ private struct FeedScrollRowOwnerMeasurements {
 
         orders.removeValue(forKey: owner)
         activeGenerations.removeValue(forKey: owner)
-        retiredGenerations[owner] = max(retiredGenerations[owner, default: -1], generation)
+        recordRetiredGeneration(generation, for: owner)
         return true
+    }
+
+    private mutating func recordRetiredGeneration(
+        _ generation: Int,
+        for owner: UUID,
+        preserving ownerToPreserve: UUID? = nil
+    ) {
+        retiredGenerations[owner] = max(retiredGenerations[owner, default: -1], generation)
+        nextRetirementSequence &+= 1
+        retiredOwnerSequences[owner] = nextRetirementSequence
+        pruneRetiredOwners(preserving: ownerToPreserve)
+    }
+
+    private mutating func pruneRetiredOwners(preserving ownerToPreserve: UUID? = nil) {
+        var inactiveCount = retiredGenerations.keys.reduce(into: 0) { count, candidate in
+            if candidate != ownerToPreserve && activeGenerations[candidate] == nil {
+                count += 1
+            }
+        }
+        while inactiveCount > Self.maxRetiredOwnersPerRow {
+            let oldestInactive = retiredGenerations.keys
+                .filter { $0 != ownerToPreserve && activeGenerations[$0] == nil }
+                .min { retiredOwnerSequences[$0, default: 0] < retiredOwnerSequences[$1, default: 0] }
+            guard let oldestInactive else { break }
+            retiredGenerations.removeValue(forKey: oldestInactive)
+            retiredOwnerSequences.removeValue(forKey: oldestInactive)
+            inactiveCount -= 1
+        }
     }
 }
 
 @MainActor
 final class FeedScrollMeasurementBuffer<ID: Hashable> {
+    static var maxInactiveRowMeasurements: Int { 256 }
+    static var maxRetiredOwnersPerRow: Int { FeedScrollRowOwnerMeasurements.maxRetiredOwnersPerRow }
+
     var viewportFrame = CGRect.zero
     var rowFrames: [ID: CGRect] = [:]
     private var rowOwners: [ID: UUID] = [:]
     private var rowOwnerMeasurements: [ID: FeedScrollRowOwnerMeasurements] = [:]
+    private var inactiveRowRetirementSequences: [ID: Int] = [:]
+    private var nextInactiveRowRetirementSequence = 0
     private var nextRowOwnerOrder = 0
     var rowFrameRevision: Int
     private var expectedRowFrameRevision: Int
@@ -188,17 +229,50 @@ final class FeedScrollMeasurementBuffer<ID: Hashable> {
         requiresWatchdogCancellation = false
     }
 
+    var trackedRowMeasurementCount: Int {
+        rowOwnerMeasurements.count
+    }
+
+    var inactiveRowMeasurementCount: Int {
+        inactiveRowRetirementSequences.count
+    }
+
+    func retiredOwnerCount(for id: ID) -> Int {
+        rowOwnerMeasurements[id]?.retiredGenerations.count ?? 0
+    }
+
     private func clearRowMeasurements() {
         rowFrames.removeAll()
         rowOwners.removeAll()
         rowOwnerMeasurements.removeAll()
+        inactiveRowRetirementSequences.removeAll()
     }
 
     private func persist(_ measurements: FeedScrollRowOwnerMeasurements, for id: ID) {
         if measurements.isEmpty {
             rowOwnerMeasurements.removeValue(forKey: id)
+            inactiveRowRetirementSequences.removeValue(forKey: id)
         } else {
             rowOwnerMeasurements[id] = measurements
+            if measurements.frames.isEmpty {
+                nextInactiveRowRetirementSequence &+= 1
+                inactiveRowRetirementSequences[id] = nextInactiveRowRetirementSequence
+                evictOverflowingInactiveRowMeasurements()
+            } else {
+                inactiveRowRetirementSequences.removeValue(forKey: id)
+            }
+        }
+    }
+
+    private func evictOverflowingInactiveRowMeasurements() {
+        while inactiveRowRetirementSequences.count > Self.maxInactiveRowMeasurements {
+            guard let oldest = inactiveRowRetirementSequences.min(by: { $0.value < $1.value }) else {
+                break
+            }
+            inactiveRowRetirementSequences.removeValue(forKey: oldest.key)
+            if rowOwnerMeasurements[oldest.key]?.frames.isEmpty == true {
+                rowOwnerMeasurements.removeValue(forKey: oldest.key)
+            }
         }
     }
 }

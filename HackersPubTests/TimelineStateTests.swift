@@ -306,6 +306,100 @@ struct TimelineStateTests {
         #expect(disposition == .failure("timeline unavailable"))
     }
 
+    @Test func partialRefreshSnapshotOnEmptyStateAppliesFirstPageInfoForPagination() {
+        var state = TimelineState<TimelineFixture>()
+        let request = state.beginInitial()
+        #expect(request != nil)
+        guard let request else { return }
+
+        let snapshot = TimelineRefreshSnapshot(
+            edges: [
+                TimelineFixture(id: "a", title: "A", cursor: "a"),
+                TimelineFixture(id: "b", title: "B", cursor: "b")
+            ],
+            pageInfo: pageInfo(hasNextPage: true, startCursor: "a", endCursor: "b"),
+            completeness: .partial(
+                TimelineRefreshWarning.graphQLPartialResponse(debugMessage: "partial field error")
+            )
+        )
+
+        let applied = state.applyRefreshSnapshot(snapshot, identifier: \.id, for: request)
+        _ = state.finish(request, outcome: .partialSuccess(TimelineRefreshWarning.localizedMessage))
+
+        #expect(applied)
+        #expect(state.edges.map(\.id) == ["a", "b"])
+        #expect(state.hasNextPage)
+        #expect(state.startCursor == "a")
+        #expect(state.endCursor == "b")
+        #expect(state.canLoadMore)
+        #expect(state.failedRequestKind == .initial)
+    }
+
+    @Test func failedRequestKindTracksFailuresAndClearsOnSuccessCancellationAndNextStart() throws {
+        var state = TimelineState<TimelineFixture>()
+
+        let initialFailRaw = state.beginInitial()
+        let initialFail = try #require(initialFailRaw)
+        _ = state.finish(initialFail, outcome: .failure("offline"))
+        #expect(state.failedRequestKind == .initial)
+
+        let initialRetryRaw = state.beginInitial()
+        let initialRetry = try #require(initialRetryRaw)
+        #expect(state.failedRequestKind == nil)
+        _ = state.replaceFirstPage(
+            [TimelineFixture(id: "a", title: "A", cursor: "a")],
+            pageInfo: TimelinePageInfo(hasPreviousPage: true, hasNextPage: true, startCursor: "a", endCursor: "a"),
+            identifier: \.id,
+            for: initialRetry
+        )
+        _ = state.finish(initialRetry, outcome: .success)
+        #expect(state.failedRequestKind == nil)
+
+        let olderFailRaw = state.beginMore()
+        let olderFail = try #require(olderFailRaw)
+        _ = state.finish(olderFail, outcome: .partialSuccess("older failed"))
+        #expect(state.failedRequestKind == .older)
+
+        let newerCancelRaw = state.beginNewer()
+        let newerCancel = try #require(newerCancelRaw)
+        #expect(state.failedRequestKind == nil)
+        _ = state.finish(newerCancel, outcome: .cancelled)
+        #expect(state.failedRequestKind == nil)
+
+        let newerFailRaw = state.beginNewer()
+        let newerFail = try #require(newerFailRaw)
+        _ = state.finish(newerFail, outcome: .partialSuccess("newer failed"))
+        #expect(state.failedRequestKind == .newer)
+
+        let refreshRequestRaw = state.beginRefresh()
+        let refreshRequest = try #require(refreshRequestRaw)
+        state.discardStaleRequestForNewOwner()
+        #expect(state.failedRequestKind == nil)
+        #expect(!state.isCurrent(refreshRequest))
+    }
+
+    @Test func deletionFenceRecordsDeletedIDsAndFiltersDirectAndSharedMatches() {
+        var state = TimelineState<TimelineFixture>()
+        state.recordDeletedPost(id: "deleted-post")
+
+        #expect(state.deletedPostIDs.contains("deleted-post"))
+
+        let incoming = [
+            TimelineFixture(id: "deleted-post", title: "direct", cursor: "c1"),
+            TimelineFixture(id: "share-wrapper", title: "shared", cursor: "c2"),
+            TimelineFixture(id: "kept-post", title: "kept", cursor: "c3")
+        ]
+        let filtered = state.filteringDeleted(incoming) { fixture in
+            PostListItemIdentity(
+                rowID: fixture.id,
+                postID: fixture.id,
+                displayedPostID: fixture.id == "share-wrapper" ? "deleted-post" : nil
+            )
+        }
+
+        #expect(filtered.map(\.id) == ["kept-post"])
+    }
+
     private func pageInfo(
         hasNextPage: Bool = false,
         startCursor: String? = "start",
@@ -324,4 +418,68 @@ private struct TimelineFixture: Equatable {
     let id: String
     let title: String
     let cursor: String
+}
+
+struct TimelineStateOlderProgressTests {
+    // F13: an older page that returns to an already requested cursor without new rows stalls.
+    @Test func olderPageReturningToVisitedCursorStallsInsteadOfCycling() throws {
+        var state = TimelineState<TimelineFixture>()
+        let initialToken = state.beginInitial()
+        let initial = try #require(initialToken)
+        _ = state.replaceFirstPage(
+            [TimelineFixture(id: "a", title: "A", cursor: "c1")],
+            pageInfo: TimelinePageInfo(hasPreviousPage: false, hasNextPage: true, startCursor: "c1", endCursor: "c1"),
+            identifier: \.id,
+            for: initial
+        )
+        _ = state.finish(initial, outcome: .success)
+
+        let firstToken = state.beginMore()
+        let first = try #require(firstToken)
+        _ = state.appendPage(
+            [TimelineFixture(id: "a", title: "A", cursor: "c1")],
+            pageInfo: TimelinePageInfo(hasPreviousPage: false, hasNextPage: true, startCursor: "c2", endCursor: "c2"),
+            identifier: \.id,
+            for: first
+        )
+        _ = state.finish(first, outcome: .success)
+        #expect(!state.isOlderPaginationStalled)
+        #expect(state.endCursor == "c2")
+
+        let secondToken = state.beginMore()
+        let second = try #require(secondToken)
+        _ = state.appendPage(
+            [TimelineFixture(id: "a", title: "A", cursor: "c1")],
+            pageInfo: TimelinePageInfo(hasPreviousPage: false, hasNextPage: true, startCursor: "c1", endCursor: "c1"),
+            identifier: \.id,
+            for: second
+        )
+        #expect(state.isOlderPaginationStalled)
+        #expect(state.endCursor == "c2")
+        #expect(state.hasNextPage)
+    }
+
+    @Test func exhaustedOlderPageWithoutRowsEndsPaginationWithoutStalling() throws {
+        var state = TimelineState<TimelineFixture>()
+        let initialToken = state.beginInitial()
+        let initial = try #require(initialToken)
+        _ = state.replaceFirstPage(
+            [TimelineFixture(id: "a", title: "A", cursor: "c1")],
+            pageInfo: TimelinePageInfo(hasPreviousPage: false, hasNextPage: true, startCursor: "c1", endCursor: "c1"),
+            identifier: \.id,
+            for: initial
+        )
+        _ = state.finish(initial, outcome: .success)
+
+        let olderToken = state.beginMore()
+        let older = try #require(olderToken)
+        _ = state.appendPage(
+            [],
+            pageInfo: TimelinePageInfo(hasPreviousPage: false, hasNextPage: false, startCursor: nil, endCursor: nil),
+            identifier: \.id,
+            for: older
+        )
+        #expect(!state.isOlderPaginationStalled)
+        #expect(!state.hasNextPage)
+    }
 }

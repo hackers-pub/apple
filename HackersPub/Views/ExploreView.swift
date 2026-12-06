@@ -134,5 +134,12 @@ struct ExploreView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
+            ExploreTimelinePostContentSync.handleNotification(
+                notification,
+                localStore: localTimelineStore,
+                globalStore: globalTimelineStore
+            )
+        }
     }
 }

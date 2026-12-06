@@ -203,6 +203,56 @@ struct TimelinePartialRefreshTests {
         #expect(state.endCursor == "current")
     }
 
+    @Test func partialSnapshotOnEmptyStateEnablesPaginationWhileEstablishedExtentPreservesCursors() throws {
+        var state = TimelineState<PartialRefreshFixture>()
+        let initialRequestRaw = state.beginInitial()
+        let initialRequest = try #require(initialRequestRaw)
+        let initialPartialSnapshot = TimelineRefreshSnapshot(
+            edges: [fixture("a"), fixture("b")],
+            pageInfo: pageInfo(hasNextPage: true, startCursor: "a", endCursor: "b"),
+            completeness: .partial(
+                TimelineRefreshWarning(
+                    reason: .graphQLPartialResponse,
+                    message: partialWarningMessage,
+                    debugMessage: "partial initial error"
+                )
+            )
+        )
+
+        let initialApplied = state.applyRefreshSnapshot(initialPartialSnapshot, identifier: \.id, for: initialRequest)
+        _ = state.finish(initialRequest, outcome: .partialSuccess(partialWarningMessage))
+
+        #expect(initialApplied)
+        #expect(state.edges.map(\.id) == ["a", "b"])
+        #expect(state.startCursor == "a")
+        #expect(state.endCursor == "b")
+        #expect(state.hasNextPage)
+        #expect(state.canLoadMore)
+
+        let refreshRequestRaw = state.beginRefresh()
+        let refreshRequest = try #require(refreshRequestRaw)
+        let refreshPartialSnapshot = TimelineRefreshSnapshot(
+            edges: [fixture("new")],
+            pageInfo: pageInfo(hasNextPage: false, startCursor: "new", endCursor: "new"),
+            completeness: .partial(
+                TimelineRefreshWarning(
+                    reason: .laterPageFailure,
+                    message: partialWarningMessage,
+                    debugMessage: "later page failed"
+                )
+            )
+        )
+
+        let refreshApplied = state.applyRefreshSnapshot(refreshPartialSnapshot, identifier: \.id, for: refreshRequest)
+        _ = state.finish(refreshRequest, outcome: .partialSuccess(partialWarningMessage))
+
+        #expect(refreshApplied)
+        #expect(state.edges.map(\.id) == ["new", "a", "b"])
+        #expect(state.startCursor == "a")
+        #expect(state.endCursor == "b")
+        #expect(state.hasNextPage)
+    }
+
     private func loadedState(_ edges: [PartialRefreshFixture]) -> TimelineState<PartialRefreshFixture> {
         var state = TimelineState<PartialRefreshFixture>()
         guard let request = state.beginInitial() else { return state }

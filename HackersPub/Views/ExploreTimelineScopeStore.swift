@@ -38,10 +38,28 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
     private var activeRequest: ExploreTimelineRequest?
     private var nextGeneration = 0
     private var refreshReplayPending = false
-    private var deletedPostIDs: Set<String> = []
+    private(set) var deletedPostIDs: Set<String> = []
+    private(set) var deletionFenceRevision: UInt64 = 0
+    private(set) var pendingPostContentReplay: ExploreTimelineRequest?
+    private var requestedOlderCursors: Set<String> = []
+    /// The cursor of a filtered-page continuation that started but has not
+    /// resolved. A cancellation keeps it so the next appearance can resume.
+    private var pendingFilteredContinuationCursor: String?
 
     var isLoading: Bool {
         activeRequest != nil
+    }
+
+    /// The scope shows no rows, yet an older page may still hold rows that the
+    /// deletion fence did not filter.
+    var needsFilteredContinuation: Bool {
+        hasLoadedInitial && FilteredPageContinuationPolicy.shouldContinue(
+            visibleCount: edges.count,
+            hasNextPage: hasNextPage,
+            nextCursor: endCursor,
+            isLoading: isLoading,
+            hasError: errorMessage != nil
+        )
     }
 
     var isLoadingInitial: Bool {
@@ -71,6 +89,26 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
     func startInitialLoadIfNeeded() -> ExploreTimelineRequest? {
         guard !hasLoadedInitial, activeRequest == nil else { return nil }
         return begin(.initial)
+    }
+
+    /// The work a scope starts when it appears: the first page once, otherwise
+    /// a filtered continuation that an earlier disappearance cancelled.
+    func startAppearanceLoadIfNeeded() -> ExploreTimelineRequest? {
+        startInitialLoadIfNeeded() ?? resumeFilteredContinuationIfNeeded()
+    }
+
+    /// Restarts a filtered-page continuation that was cancelled before it
+    /// resolved, while the scope still shows no rows and is idle. No rendered
+    /// row exists to trigger load-more, so appearance resumes it. A genuinely
+    /// empty server page never started a continuation and stays empty.
+    func resumeFilteredContinuationIfNeeded() -> ExploreTimelineRequest? {
+        guard needsFilteredContinuation,
+              let endCursor,
+              pendingFilteredContinuationCursor == endCursor
+        else {
+            return nil
+        }
+        return begin(.older(endCursor))
     }
 
     func requestRefresh() -> ExploreTimelineRequest? {
@@ -112,15 +150,28 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
         with result: Result<ExploreTimelineFetchResult<Edge>, Error>
     ) -> ExploreTimelineRequest? {
         guard activeRequest == request else { return nil }
+        if pendingPostContentReplay == request {
+            pendingPostContentReplay = nil
+        }
 
         activeRequest = nil
 
         switch result {
         case let .success(response):
+            pendingFilteredContinuationCursor = nil
             apply(response, for: request.operation)
+            let serverReturnedRows = !(response.page?.edges.isEmpty ?? true)
+            if serverReturnedRows, !refreshReplayPending, needsFilteredContinuation, let endCursor {
+                // The deletion fence filtered every row of a nonempty page. No
+                // rendered row exists to trigger load-more, so the view runs
+                // this continuation as the request's follow-up.
+                pendingFilteredContinuationCursor = endCursor
+                return begin(.older(endCursor))
+            }
         case let .failure(error) where error is CancellationError:
             break
         case let .failure(error):
+            pendingFilteredContinuationCursor = nil
             record(error: error)
         }
 
@@ -150,7 +201,15 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
         nextGeneration &+= 1
         activeRequest = nil
 
-        return .applied(replay: beginPendingRefreshReplayIfNeeded())
+        let replay = beginPendingRefreshReplayIfNeeded()
+        pendingPostContentReplay = replay
+        deletionFenceRevision &+= 1
+        return .applied(replay: replay)
+    }
+
+    func consumePendingPostContentReplay() -> ExploreTimelineRequest? {
+        defer { pendingPostContentReplay = nil }
+        return pendingPostContentReplay
     }
 
     /// Scope changes cancel the visible task. Bumping the generation makes any
@@ -158,6 +217,7 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
     func cancelVisibleWork() {
         activeRequest = nil
         refreshReplayPending = false
+        pendingPostContentReplay = nil
         nextGeneration &+= 1
     }
 
@@ -168,20 +228,45 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
         hasNextPage = page.pageInfo.hasNextPage
         startCursor = page.pageInfo.startCursor
         endCursor = page.pageInfo.endCursor
+        requestedOlderCursors.removeAll()
         errorMessage = nil
     }
 
     func appendOlder(_ page: ExploreTimelinePage<Edge>) {
-        edges.append(contentsOf: unique(page.edges, excluding: Set(edges.map(\.timelineListID))))
-        hasNextPage = page.pageInfo.hasNextPage
-        endCursor = page.pageInfo.endCursor
+        let appended = unique(page.edges, excluding: Set(edges.map(\.timelineListID)))
+        edges.append(contentsOf: appended)
+        if let endCursor {
+            requestedOlderCursors.insert(endCursor)
+        }
+        let madeProgress = FilteredPageContinuationPolicy.madeProgress(
+            previousCursor: endCursor,
+            nextCursor: page.pageInfo.endCursor,
+            insertedCount: appended.count,
+            visitedCursors: requestedOlderCursors
+        )
+        if madeProgress {
+            hasNextPage = page.pageInfo.hasNextPage
+            endCursor = page.pageInfo.endCursor
+        } else {
+            // A page that neither adds rows nor advances cannot continue.
+            hasNextPage = false
+        }
         errorMessage = nil
     }
 
-    func mergeNewer(_ page: ExploreTimelinePage<Edge>) {
+    /// - Parameter receivedEdgeCount: Edges the server returned before the
+    ///   deletion fence filtered them.
+    func mergeNewer(_ page: ExploreTimelinePage<Edge>, receivedEdgeCount: Int = 0) {
         guard !page.edges.isEmpty else {
-            hasPreviousPage = false
-            pendingNewerCursor = nil
+            // A nonempty server page whose rows were all filtered as deleted
+            // still advances the newer continuation.
+            let requestedCursor = pendingNewerCursor ?? startCursor
+            let advances = receivedEdgeCount > 0
+                && page.pageInfo.hasPreviousPage
+                && page.pageInfo.startCursor != nil
+                && page.pageInfo.startCursor != requestedCursor
+            pendingNewerCursor = advances ? page.pageInfo.startCursor : nil
+            hasPreviousPage = advances
             return
         }
 
@@ -240,7 +325,7 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
         case .older:
             appendOlder(filteredPage)
         case .newer:
-            mergeNewer(filteredPage)
+            mergeNewer(filteredPage, receivedEdgeCount: page.edges.count)
         }
         errorMessage = response.errorMessage
     }
@@ -263,5 +348,24 @@ final class ExploreTimelineScopeStore<Edge: ExploreTimelineEdge> {
         return incoming.filter { edge in
             seenIDs.insert(edge.timelineListID).inserted
         }
+    }
+}
+
+/// Forwards post-content notifications to both Explore scope stores so deletions
+/// update the hidden scope as well as the currently visible scope.
+@MainActor
+enum ExploreTimelinePostContentSync {
+    @discardableResult
+    static func handleNotification(
+        _ notification: Notification,
+        localStore: ExploreTimelineScopeStore<some ExploreTimelineEdge>,
+        globalStore: ExploreTimelineScopeStore<some ExploreTimelineEdge>
+    ) -> Bool {
+        guard let event = PostContentEventCenter.event(from: notification) else {
+            return false
+        }
+        _ = localStore.applyPostContentEvent(event)
+        _ = globalStore.applyPostContentEvent(event)
+        return true
     }
 }
