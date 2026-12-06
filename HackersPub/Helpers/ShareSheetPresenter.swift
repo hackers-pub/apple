@@ -121,6 +121,15 @@ struct ShareSheetPresentationCaller {
 // swiftlint:disable:next type_body_length
 final class ShareSheetPresenter: ShareSheetPresenting {
     static let pendingQueueCapacity = 8
+    nonisolated static let defaultTransitionRetryDelay: Duration = .milliseconds(50)
+    nonisolated static let defaultMaxTransitionRetries = 10
+    /// How long a UIKit transition that accepted our completion callback may run
+    /// before the request is abandoned. Long enough for interactive dismissals,
+    /// short enough that the queue can never wait forever.
+    nonisolated static let defaultCoordinatedTransitionTimeout: Duration = .seconds(10)
+    /// Upper bound on back-to-back coordinated transitions one request waits
+    /// through, so a chain of transitions cannot defer a request forever.
+    nonisolated static let maxCoordinatedTransitionWaits = 10
 
     static let shared = ShareSheetPresenter(
         sceneProvider: ApplicationShareSheetSceneProvider(),
@@ -133,19 +142,29 @@ final class ShareSheetPresenter: ShareSheetPresenting {
     private let activityFactory: any ShareSheetActivityFactory
     private let presentationDriver: any ShareSheetPresentationDriving
     private let eventObserver: any ShareSheetPresentationEventObserving
+    private let transitionRetryDelay: Duration
+    private let maxTransitionRetries: Int
+    private let coordinatedTransitionTimeout: Duration
     private var activeRequest: ShareSheetRequest?
     private var pendingRequests: [ShareSheetRequest] = []
+    private var pendingTransitionDeferral: TransitionDeferral?
 
     init(
         sceneProvider: any ShareSheetSceneProviding,
         activityFactory: any ShareSheetActivityFactory,
         presentationDriver: any ShareSheetPresentationDriving,
-        eventObserver: any ShareSheetPresentationEventObserving
+        eventObserver: any ShareSheetPresentationEventObserving,
+        transitionRetryDelay: Duration = ShareSheetPresenter.defaultTransitionRetryDelay,
+        maxTransitionRetries: Int = ShareSheetPresenter.defaultMaxTransitionRetries,
+        coordinatedTransitionTimeout: Duration = ShareSheetPresenter.defaultCoordinatedTransitionTimeout
     ) {
         self.sceneProvider = sceneProvider
         self.activityFactory = activityFactory
         self.presentationDriver = presentationDriver
         self.eventObserver = eventObserver
+        self.transitionRetryDelay = transitionRetryDelay
+        self.maxTransitionRetries = max(1, maxTransitionRetries)
+        self.coordinatedTransitionTimeout = coordinatedTransitionTimeout
 
         eventObserver.beginObserving { [weak self] in
             self?.advanceQueueIfPossible()
@@ -155,14 +174,26 @@ final class ShareSheetPresenter: ShareSheetPresenting {
     convenience init(
         sceneProvider: any ShareSheetSceneProviding,
         activityFactory: any ShareSheetActivityFactory,
-        presentationDriver: any ShareSheetPresentationDriving
+        presentationDriver: any ShareSheetPresentationDriving,
+        transitionRetryDelay: Duration = ShareSheetPresenter.defaultTransitionRetryDelay,
+        maxTransitionRetries: Int = ShareSheetPresenter.defaultMaxTransitionRetries,
+        coordinatedTransitionTimeout: Duration = ShareSheetPresenter.defaultCoordinatedTransitionTimeout
     ) {
         self.init(
             sceneProvider: sceneProvider,
             activityFactory: activityFactory,
             presentationDriver: presentationDriver,
-            eventObserver: NoopShareSheetPresentationEventObserver()
+            eventObserver: NoopShareSheetPresentationEventObserver(),
+            transitionRetryDelay: transitionRetryDelay,
+            maxTransitionRetries: maxTransitionRetries,
+            coordinatedTransitionTimeout: coordinatedTransitionTimeout
         )
+    }
+
+    /// Number of requests admitted to the pending queue and not yet active.
+    /// Tests use it to synchronize on admission order.
+    var pendingRequestCount: Int {
+        pendingRequests.count
     }
 
     func present(items: [Any], from view: UIView? = nil) async throws -> ShareSheetPresentationResult {
@@ -285,8 +316,11 @@ final class ShareSheetPresenter: ShareSheetPresenting {
         }
     }
 
-    private func advanceQueueIfPossible() {
-        guard activeRequest == nil else { return }
+    private func advanceQueueIfPossible(wakeup: TransitionDeferralWakeup? = nil) {
+        guard activeRequest == nil else {
+            cancelTransitionDeferral()
+            return
+        }
 
         while let request = pendingRequests.first {
             guard !request.hasNoWaiters else {
@@ -298,17 +332,115 @@ final class ShareSheetPresenter: ShareSheetPresenting {
                 for: request.sourceView,
                 requiresSourceView: request.requiresSourceView
             ) {
-            case let .success(target):
+            case let .ready(target):
+                cancelTransitionDeferral()
                 pendingRequests.removeFirst()
                 startPresentation(of: request, at: target)
                 return
-            case let .failure(error) where error.isAvailabilityIssue:
+            case .unavailable:
+                cancelTransitionDeferral()
                 return
-            case let .failure(error):
+            case let .transitioning(coordinator):
+                let requestID = ObjectIdentifier(request)
+                if let wakeup, wakeup.requestID == requestID {
+                    if shouldAbandonTransitionWait(for: request, after: wakeup.reason) {
+                        cancelTransitionDeferral()
+                        pendingRequests.removeFirst()
+                        finishRequest(request, with: .failure(.presentationFailed))
+                        continue
+                    }
+                } else if pendingTransitionDeferral?.requestID == requestID {
+                    return
+                }
+                scheduleTransitionDeferral(for: request, coordinator: coordinator)
+                return
+            case let .failed(error):
+                cancelTransitionDeferral()
                 pendingRequests.removeFirst()
                 finishRequest(request, with: .failure(error))
             }
         }
+
+        cancelTransitionDeferral()
+    }
+
+    private func shouldAbandonTransitionWait(
+        for request: ShareSheetRequest,
+        after reason: TransitionDeferralWakeup.Reason
+    ) -> Bool {
+        switch reason {
+        case .poll:
+            // No coordinator accepted a completion callback: bounded polling.
+            request.transitionRetryCount += 1
+            return request.transitionRetryCount >= maxTransitionRetries
+        case .coordinatorCompleted:
+            // The transition finished but another one is running.
+            return request.coordinatedTransitionWaitCount >= Self.maxCoordinatedTransitionWaits
+        case .watchdogExpired:
+            // A coordinated transition outlived its watchdog.
+            return true
+        }
+    }
+
+    private func scheduleTransitionDeferral(
+        for request: ShareSheetRequest,
+        coordinator: (any UIViewControllerTransitionCoordinator)?
+    ) {
+        cancelTransitionDeferral()
+
+        let token = UUID()
+        let requestID = ObjectIdentifier(request)
+
+        // Register first: only a coordinator that accepts the completion
+        // callback earns the long watchdog. Otherwise poll on a short timer.
+        let isCoordinated = coordinator?.animate(alongsideTransition: nil) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleTransitionDeferralWakeup(
+                    token: token,
+                    wakeup: TransitionDeferralWakeup(requestID: requestID, reason: .coordinatorCompleted)
+                )
+            }
+        } ?? false
+
+        let delay: Duration
+        let timerReason: TransitionDeferralWakeup.Reason
+        if isCoordinated {
+            request.coordinatedTransitionWaitCount += 1
+            delay = coordinatedTransitionTimeout
+            timerReason = .watchdogExpired
+        } else {
+            delay = transitionRetryDelay
+            timerReason = .poll
+        }
+
+        let fallbackTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            self?.handleTransitionDeferralWakeup(
+                token: token,
+                wakeup: TransitionDeferralWakeup(requestID: requestID, reason: timerReason)
+            )
+        }
+
+        pendingTransitionDeferral = TransitionDeferral(
+            token: token,
+            requestID: requestID,
+            fallbackTask: fallbackTask
+        )
+    }
+
+    private func handleTransitionDeferralWakeup(token: UUID, wakeup: TransitionDeferralWakeup) {
+        guard pendingTransitionDeferral?.token == token else { return }
+        cancelTransitionDeferral()
+        advanceQueueIfPossible(wakeup: wakeup)
+    }
+
+    private func cancelTransitionDeferral() {
+        pendingTransitionDeferral?.fallbackTask.cancel()
+        pendingTransitionDeferral = nil
     }
 
     private func startPresentation(of request: ShareSheetRequest, at target: PresentationTarget) {
@@ -365,94 +497,128 @@ final class ShareSheetPresenter: ShareSheetPresenting {
     private func presentationTarget(
         for sourceView: UIView?,
         requiresSourceView: Bool
-    ) -> Result<PresentationTarget, ShareSheetPresentationError> {
+    ) -> PresentationTargetResolution {
         let activeScenes = sceneProvider.scenes.filter { $0.activationState == .foregroundActive }
         guard !activeScenes.isEmpty else {
-            return .failure(.noActiveScene)
+            return .unavailable(.noActiveScene)
         }
 
         let visibleWindows = activeScenes
             .flatMap(\.windows)
             .filter(\.isVisible)
         guard !visibleWindows.isEmpty else {
-            return .failure(.noPresentingWindow)
+            return .unavailable(.noPresentingWindow)
         }
 
         let selectedWindow: any ShareSheetWindow
-        let popoverSourceView: UIView
+        let popoverSourceView: UIView?
 
         if requiresSourceView, sourceView == nil {
-            return .failure(.sourceViewUnavailable)
+            return .failed(.sourceViewUnavailable)
         }
 
         if let sourceView {
             guard let sourceWindow = sourceView.window else {
-                return .failure(.sourceViewUnavailable)
+                return .failed(.sourceViewUnavailable)
             }
             guard let matchingWindow = visibleWindows.first(where: { $0.uiWindow === sourceWindow }) else {
-                return .failure(.sourceViewIsNotInActiveScene)
+                return .unavailable(.sourceViewIsNotInActiveScene)
             }
             selectedWindow = matchingWindow
             popoverSourceView = sourceView
         } else {
             guard let keyWindow = visibleWindows.first(where: \.isKeyWindow) else {
-                return .failure(.noPresentingWindow)
+                return .unavailable(.noPresentingWindow)
             }
             selectedWindow = keyWindow
-            guard let rootViewController = keyWindow.rootViewController else {
-                return .failure(.noPresenter)
-            }
-            let presenter = topViewController(startingAt: rootViewController)
-            return .success(
-                PresentationTarget(
-                    presenter: presenter,
-                    sourceView: presenter.view
-                )
-            )
+            popoverSourceView = nil
         }
 
         guard let rootViewController = selectedWindow.rootViewController else {
-            return .failure(.noPresenter)
+            return .unavailable(.noPresenter)
         }
 
-        return .success(
+        let presenter = topViewController(startingAt: rootViewController)
+        if isPresenterTransitioning(presenter) {
+            return .transitioning(activeTransitionCoordinator(for: presenter))
+        }
+
+        return .ready(
             PresentationTarget(
-                presenter: topViewController(startingAt: rootViewController),
-                sourceView: popoverSourceView
+                presenter: presenter,
+                sourceView: popoverSourceView ?? presenter.view
             )
         )
     }
 
     private func topViewController(startingAt root: UIViewController) -> UIViewController {
-        if let presented = root.presentedViewController, !presented.isBeingDismissed {
+        if let presented = root.presentedViewController {
+            if presented.isBeingDismissed || presented === root {
+                return root
+            }
             return topViewController(startingAt: presented)
         }
 
+        if root.isBeingPresented || root.isBeingDismissed {
+            return root
+        }
+
         if let navigationController = root as? UINavigationController {
-            if let visibleViewController = navigationController.visibleViewController {
+            if let visibleViewController = navigationController.visibleViewController,
+               visibleViewController !== root {
                 return topViewController(startingAt: visibleViewController)
             }
         }
 
         if let tabBarController = root as? UITabBarController {
-            if let selectedViewController = tabBarController.selectedViewController {
+            if let selectedViewController = tabBarController.selectedViewController,
+               selectedViewController !== root {
                 return topViewController(startingAt: selectedViewController)
             }
         }
 
         return root
     }
+
+    private func isPresenterTransitioning(_ presenter: UIViewController) -> Bool {
+        presenter.isBeingPresented
+            || presenter.isBeingDismissed
+            || presenter.presentedViewController != nil
+    }
+
+    private func activeTransitionCoordinator(
+        for presenter: UIViewController
+    ) -> (any UIViewControllerTransitionCoordinator)? {
+        presenter.presentedViewController?.transitionCoordinator
+            ?? presenter.transitionCoordinator
+            ?? presenter.presentingViewController?.transitionCoordinator
+    }
 }
 
-private extension ShareSheetPresentationError {
-    var isAvailabilityIssue: Bool {
-        switch self {
-        case .noActiveScene, .noPresentingWindow, .noPresenter, .sourceViewIsNotInActiveScene:
-            true
-        case .emptyItems, .sourceViewUnavailable, .queueFull, .presentationFailed:
-            false
-        }
+@MainActor
+private struct TransitionDeferral {
+    let token: UUID
+    let requestID: ObjectIdentifier
+    let fallbackTask: Task<Void, Never>
+}
+
+private struct TransitionDeferralWakeup {
+    enum Reason {
+        case poll
+        case coordinatorCompleted
+        case watchdogExpired
     }
+
+    let requestID: ObjectIdentifier
+    let reason: Reason
+}
+
+@MainActor
+private enum PresentationTargetResolution {
+    case ready(PresentationTarget)
+    case unavailable(ShareSheetPresentationError)
+    case transitioning((any UIViewControllerTransitionCoordinator)?)
+    case failed(ShareSheetPresentationError)
 }
 
 @MainActor
@@ -463,6 +629,8 @@ private final class ShareSheetRequest {
     let payloadIdentity: ShareSheetPayloadIdentity?
     var activityController: (any ShareSheetActivityController)?
     var isCancellationDismissalRequested = false
+    var transitionRetryCount = 0
+    var coordinatedTransitionWaitCount = 0
 
     private var waiters: [UUID: CheckedContinuation<ShareSheetPresentationResult, Error>] = [:]
 
@@ -633,7 +801,7 @@ private final class NoopShareSheetPresentationEventObserver: ShareSheetPresentat
 }
 
 @MainActor
-private final class UIKitShareSheetActivityController: ShareSheetActivityController {
+final class UIKitShareSheetActivityController: ShareSheetActivityController {
     private let activityViewController: UIActivityViewController
     private var dismissalObserver: ShareSheetDismissalObserver?
 
@@ -681,6 +849,13 @@ private final class UIKitShareSheetActivityController: ShareSheetActivityControl
         animated: Bool,
         completion: @escaping @MainActor @Sendable () -> Void
     ) {
+        guard activityViewController.presentingViewController != nil
+            || activityViewController.isBeingPresented
+        else {
+            completion()
+            return
+        }
+
         activityViewController.dismiss(animated: animated) {
             Task { @MainActor in
                 completion()
@@ -711,11 +886,27 @@ private struct UIKitShareSheetActivityFactory: ShareSheetActivityFactory {
 }
 
 @MainActor
-private struct UIKitShareSheetPresentationDriver: ShareSheetPresentationDriving {
+struct UIKitShareSheetPresentationDriver: ShareSheetPresentationDriving {
     func present(
         _ activityController: any ShareSheetActivityController,
         from presenter: UIViewController
     ) throws {
-        presenter.present(activityController.viewController, animated: true)
+        guard presenter.presentedViewController == nil,
+              !presenter.isBeingPresented,
+              !presenter.isBeingDismissed,
+              presenter.viewIfLoaded?.window != nil
+        else {
+            throw ShareSheetPresentationError.presentationFailed
+        }
+
+        let targetViewController = activityController.viewController
+        presenter.present(targetViewController, animated: true)
+
+        guard presenter.presentedViewController === targetViewController
+            || targetViewController.presentingViewController != nil
+            || targetViewController.isBeingPresented
+        else {
+            throw ShareSheetPresentationError.presentationFailed
+        }
     }
 }

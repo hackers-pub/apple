@@ -46,6 +46,7 @@ enum DeepLinkNavigator {
     ) -> Task<Void, Never>? {
         guard let route = HackersPubURLRouter.resolve(url) else {
             guard isWebFallbackURL(url) else { return nil }
+            navigationCoordinator.cancelPostRoute()
             let dependencies = urlDependencies ?? .live(
                 externalURLRouter: externalURLRouter
             )
@@ -71,6 +72,7 @@ enum DeepLinkNavigator {
     ) -> Task<Void, Never>? {
         switch route {
         case let .profile(handle):
+            navigationCoordinator.cancelPostRoute()
             openProfile(
                 handle,
                 authManager: authManager,
@@ -86,9 +88,11 @@ enum DeepLinkNavigator {
                 dependencies: postDependencies
             )
         case let .newsStory(id):
+            navigationCoordinator.cancelPostRoute()
             navigationCoordinator.navigateToNewsStory(id: id)
             return nil
         case let .signInVerification(token, code):
+            navigationCoordinator.cancelPostRoute()
             return openSignInVerification(
                 token: token,
                 code: code,
@@ -96,6 +100,7 @@ enum DeepLinkNavigator {
                 navigationCoordinator: navigationCoordinator
             )
         case let .tagSearch(tag):
+            navigationCoordinator.cancelPostRoute()
             navigationCoordinator.openSearch(query: tag)
             return nil
         }
@@ -236,6 +241,13 @@ enum DeepLinkNavigator {
 
     private static func isWebFallbackURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
-        return ["http", "https"].contains(scheme)
+        guard ["http", "https"].contains(scheme) else { return false }
+        // A web fallback must name a real origin. Host-less forms such as
+        // `https:relative` are not openable web pages and must neither cancel
+        // an in-flight post route nor reach the external URL router.
+        guard let host = url.host(percentEncoded: false), !host.isEmpty else {
+            return false
+        }
+        return true
     }
 }

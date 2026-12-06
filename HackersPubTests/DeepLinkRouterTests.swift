@@ -207,4 +207,88 @@ struct DeepLinkRouterTests {
 
         #expect(HackersPubURLRouter.resolve(url) == .newsStory(id: id))
     }
+
+    @Test func customSchemePostURLsEncodeKoreanHandlesAndSlugsOnce() throws {
+        let expected = "https://hackers.pub/@%EC%A0%9C%EC%9D%B8@example.com/2026/%ED%95%9C%EA%B8%80-%EA%B8%80"
+        let urls = try [
+            #require(URL(string: "hackerspub://@제인@example.com/2026/한글-글")),
+            #require(URL(string: "hackerspub://%40%EC%A0%9C%EC%9D%B8@example.com/2026/%ED%95%9C%EA%B8%80-%EA%B8%80"))
+        ]
+
+        for url in urls {
+            let route = HackersPubURLRouter.resolve(url)
+            #expect(route == .postURL(expected))
+            if case let .postURL(resolvedURL) = route {
+                #expect(!resolvedURL.contains("%25"))
+            }
+        }
+    }
+
+    @Test func customSchemePostURLsEncodeSpacesSlashesAndLiteralPercentOnce() throws {
+        let cases: [(String, String)] = [
+            (
+                "hackerspub://@alice@example.com/2026/hello%20world",
+                "https://hackers.pub/@alice@example.com/2026/hello%20world"
+            ),
+            (
+                "hackerspub://@alice@example.com/2026/swift%2Fui",
+                "https://hackers.pub/@alice@example.com/2026/swift%2Fui"
+            ),
+            (
+                "hackerspub://@alice@example.com/2026/100%25",
+                "https://hackers.pub/@alice@example.com/2026/100%25"
+            ),
+            (
+                "hackerspub://@alice@example.com/2026/%25ZZ",
+                "https://hackers.pub/@alice@example.com/2026/%25ZZ"
+            )
+        ]
+
+        for (rawURL, expectedPostURL) in cases {
+            let url = try #require(URL(string: rawURL))
+            #expect(HackersPubURLRouter.resolve(url) == .postURL(expectedPostURL))
+        }
+    }
+
+    @Test func customPostRouteRejectsNonWebAndHostlessURLs() throws {
+        let rejectedURLs = [
+            "hackerspub://post?url=shortcuts://run-shortcut",
+            "hackerspub://post?url=javascript:alert(1)",
+            "hackerspub://post?url=https:///foo",
+            "hackerspub://post?url=http:///foo",
+            "hackerspub://post?url=https:foo",
+            "hackerspub://post?url=file:///etc/passwd",
+            "hackerspub://open?url=hackerspub%3A%2F%2Fpost%3Furl%3Dshortcuts%3A%2F%2Frun"
+        ]
+
+        for rawURL in rejectedURLs {
+            let url = try #require(URL(string: rawURL))
+            #expect(
+                HackersPubURLRouter.resolve(url) == nil,
+                "Expected rejected post URL for \(rawURL)"
+            )
+        }
+    }
+
+    @Test func customPostRouteAcceptsValidFediverseWebURLs() throws {
+        let cases: [(String, String)] = [
+            (
+                "hackerspub://post?url=https://example.org/@alice/1",
+                "https://example.org/@alice/1"
+            ),
+            (
+                "hackerspub://post?url=http://example.org/@alice/1",
+                "http://example.org/@alice/1"
+            ),
+            (
+                "hackerspub://post?url=https%3A%2F%2Fexample.org%2F%40alice%2F1",
+                "https://example.org/@alice/1"
+            )
+        ]
+
+        for (rawURL, expectedPostURL) in cases {
+            let url = try #require(URL(string: rawURL))
+            #expect(HackersPubURLRouter.resolve(url) == .postURL(expectedPostURL))
+        }
+    }
 }

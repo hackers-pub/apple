@@ -140,10 +140,16 @@ enum HackersPubURLRouter {
     }
 
     private static func customPostRoute(from url: URL) -> HackersPubDeepLinkRoute? {
-        guard let postURL = queryValue("url", in: url), URL(string: postURL) != nil else {
+        guard
+            let postURL = queryValue("url", in: url),
+            let parsed = URL(string: postURL),
+            ExternalURLOpeningPolicy.isWebURL(parsed),
+            let host = parsed.host,
+            !host.isEmpty
+        else {
             return nil
         }
-        return .postURL(postURL)
+        return .postURL(parsed.absoluteString)
     }
 
     private static func customTagRoute(from segments: [String]) -> HackersPubDeepLinkRoute? {
@@ -206,12 +212,14 @@ enum HackersPubURLRouter {
     }
 
     private static func postURL(fromCustomSchemeSegments segments: [String]) -> String? {
+        let allowedCharacters = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        let encodedSegments = segments.map {
+            $0.addingPercentEncoding(withAllowedCharacters: allowedCharacters) ?? $0
+        }
         var components = URLComponents()
         components.scheme = "https"
         components.host = host
-        components.path = "/" + segments
-            .map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0 }
-            .joined(separator: "/")
+        components.percentEncodedPath = "/" + encodedSegments.joined(separator: "/")
         return components.url?.absoluteString
     }
 
