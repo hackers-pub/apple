@@ -4,10 +4,8 @@ enum ReportL10n {
     static let moreActions = localized("report.moreActions", "More actions")
     static let reportPostAction = localized("report.post.action", "Report post menu item")
     static let postTitle = localized("report.post.title", "Report post sheet title")
-    static let postDescription = localized("report.post.description", "Report post explanation")
     static let reportActorAction = localized("report.actor.action", "Report user menu item")
     static let actorTitle = localized("report.actor.title", "Report user sheet title")
-    static let actorDescription = localized("report.actor.description", "Report user explanation")
     static let reasonLabel = localized("report.reason.label", "Report reason field label")
     static let forwardDescription = localized("report.forward.description", "Forward report explanation")
     static let confidentiality = localized("report.confidentiality", "Reporter confidentiality note")
@@ -144,24 +142,9 @@ struct ReportContentSheet: View {
         }
     }
 
-    private var explanation: String {
-        switch target.kind {
-        case .post:
-            return ReportL10n.postDescription
-        case .actor:
-            return ReportL10n.actorDescription
-        }
-    }
-
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Text(explanation)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
                 Section {
                     TextEditor(text: $reason)
                         .frame(minHeight: 140)
