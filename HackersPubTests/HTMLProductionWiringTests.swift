@@ -133,9 +133,18 @@ struct HTMLProductionWiringTests {
         #expect(installedSource.contains("height: computedDocumentHeight()"))
 
         let coordinator = try #require(webView.navigationDelegate as? HTMLWebView.Coordinator)
-        #expect(coordinator.processHeightMessageBody(["generation": generation, "height": 123]))
+        let layoutWidth = Double(webView.bounds.width)
+        #expect(coordinator.processHeightMessageBody([
+            "generation": generation,
+            "width": layoutWidth,
+            "height": 123
+        ]))
         #expect(measuredHeight == 123)
-        #expect(!coordinator.processHeightMessageBody(["generation": generation + 1, "height": 456]))
+        #expect(!coordinator.processHeightMessageBody([
+            "generation": generation + 1,
+            "width": layoutWidth,
+            "height": 456
+        ]))
         #expect(measuredHeight == 123)
 
         try await eventually(attempts: 500) {
@@ -172,7 +181,10 @@ struct HTMLProductionWiringTests {
     @Test
     func mountedMarkdownUsesSharedSecurityAndCancelsLinksAndPopups() async throws {
         var isLoading = false
-        let router = ExternalURLRouter()
+        let preference = HTMLTestInAppBrowserPreference()
+        defer { preference.restore() }
+        let systemOpener = HTMLTestRecordingSystemURLOpener()
+        let router = systemOpener.makeRouter()
         router.useInAppBrowser = true
         let navigationCoordinator = NavigationCoordinator()
         let markdown = MarkdownPreviewView(
@@ -216,6 +228,7 @@ struct HTMLProductionWiringTests {
         let popupWasRejected = try #require(popupResult as? Bool)
         #expect(popupWasRejected)
         #expect(host.subviews(ofType: WKWebView.self).count == 1)
+        #expect(systemOpener.openedURLs.isEmpty)
     }
 
     @Test
@@ -380,6 +393,122 @@ struct HTMLProductionWiringTests {
         #expect(coordinator.navigationDecision(for: initialDocument) == .allowInitialDocument)
         #expect(coordinator.navigationDecision(for: initialDocument) == .allowInitialDocument)
         #expect(coordinator.navigationDecision(for: initialDocument) == .cancel)
+    }
+
+    @Test
+    func contentPlanDisambiguatesDuplicateMediaIDsWithoutMutatingItemID() {
+        let first = MediaItem(
+            id: "dup-media",
+            url: "https://example.com/dup.jpg",
+            thumbnailUrl: nil,
+            alt: "first",
+            width: 800,
+            height: 600
+        )
+        let second = MediaItem(
+            id: "dup-media",
+            url: "https://example.com/dup.jpg",
+            thumbnailUrl: nil,
+            alt: "second",
+            width: 800,
+            height: 600
+        )
+        let plan = HTMLContentRenderPlan.make(.init(
+            html: "<p>gallery</p>",
+            media: [first, second],
+            renderMode: .richWebView,
+            renderingContext: .detail,
+            hasTapHandler: false,
+            sneakPeekPostId: nil,
+            sneakPeekShareURL: nil,
+            mediaContainerWidth: 320,
+            displayScale: 2
+        ))
+
+        #expect(plan.media.map(\.id) == ["dup-media", "dup-media#2"])
+        #expect(plan.media.map(\.item.id) == ["dup-media", "dup-media"])
+    }
+
+    @Test(arguments: [
+        "\u{0600}<a href=\"https://example.com\">grapheme anchor</a>",
+        "<A\tHREF = \"https://example.com\">tab anchor</A>",
+        "\u{0600}href=\"https://example.com\""
+    ])
+    func contentPlanDetectsGraphemeClusteredAndCaseInsensitiveAnchorHTML(_ html: String) {
+        let plan = HTMLContentRenderPlan.make(.init(
+            html: html,
+            media: [],
+            renderMode: .lightweightText,
+            renderingContext: .feedPreview,
+            hasTapHandler: false,
+            sneakPeekPostId: nil,
+            sneakPeekShareURL: nil,
+            mediaContainerWidth: 0,
+            displayScale: 2
+        ))
+
+        #expect(plan.rendererKind == .interactiveText)
+    }
+
+    @Test
+    func mountedMarkdownSanitizesMarkupAndCancelsDisallowedSchemes() async throws {
+        var isLoading = false
+        let preference = HTMLTestInAppBrowserPreference()
+        defer { preference.restore() }
+        let systemOpener = HTMLTestRecordingSystemURLOpener()
+        let router = systemOpener.makeRouter()
+        router.useInAppBrowser = true
+        let navigationCoordinator = NavigationCoordinator()
+        let source = """
+        <p onclick="window.bad = true">safe markdown</p>
+        <script>window.bad = true</script>
+        <a href="shortcuts://run-shortcut?name=pwn">bad scheme</a>
+        """
+        let markdown = MarkdownPreviewView(
+            html: source,
+            isLoading: Binding(
+                get: { isLoading },
+                set: { isLoading = $0 }
+            )
+        )
+        let host = RendererViewHost(
+            appEnvironment(
+                markdown,
+                navigationCoordinator: navigationCoordinator,
+                externalURLRouter: router
+            )
+        )
+        defer { host.close() }
+
+        let webView = try await host.firstSubview(ofType: WKWebView.self)
+        try await eventually(attempts: 500) {
+            let text = try? await webView.evaluateJavaScript(
+                "document.querySelector('p')?.textContent"
+            ) as? String
+            return text == "safe markdown"
+        }
+
+        let hasScript = try #require(
+            try await webView.evaluateJavaScript("document.querySelector('script') !== null") as? Bool
+        )
+        let hasOnclick = try #require(
+            try await webView.evaluateJavaScript("document.querySelector('[onclick]') !== null") as? Bool
+        )
+        let badHref = try await webView.evaluateJavaScript("document.querySelector('a')?.getAttribute('href')")
+        #expect(!hasScript)
+        #expect(!hasOnclick)
+        #expect(badHref == nil || badHref is NSNull)
+
+        let coordinator = try #require(webView.navigationDelegate as? MarkdownPreviewView.Coordinator)
+        let disallowedURL = try #require(URL(string: "shortcuts://run-shortcut?name=pwn"))
+        #expect(
+            coordinator.navigationDecision(
+                for: HTMLWebNavigationRequest(url: disallowedURL, kind: .linkActivated, isMainFrame: true)
+            ) == .cancel
+        )
+        coordinator.route(url: disallowedURL)
+        #expect(router.destination == nil)
+        #expect(systemOpener.openedURLs.isEmpty)
     }
 }
 

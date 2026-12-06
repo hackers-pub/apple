@@ -81,4 +81,77 @@ struct HTMLMediaLayoutTests {
         #expect(HTMLMediaPager.currentMedia(fallback: fallback, allMedia: [other], index: 8).id == "fallback")
         #expect(HTMLMediaPager.initialIndex(for: fallback, in: []) == 0)
     }
+
+    @Test
+    func disambiguatedMediaItemsKeepFirstOccurrenceAndSuffixDuplicates() {
+        let first = MediaItem(
+            url: "https://example.com/same.jpg",
+            thumbnailUrl: nil,
+            alt: "First",
+            width: 400,
+            height: 300
+        )
+        let second = MediaItem(
+            url: "https://example.com/same.jpg",
+            thumbnailUrl: nil,
+            alt: "Second",
+            width: 400,
+            height: 300
+        )
+        let third = MediaItem(
+            url: "https://example.com/same.jpg",
+            thumbnailUrl: nil,
+            alt: "Third",
+            width: 400,
+            height: 300
+        )
+
+        let disambiguated = MediaItem.disambiguatedItems([first, second, third])
+        #expect(disambiguated.map(\.id) == [
+            "https://example.com/same.jpg",
+            "https://example.com/same.jpg#2",
+            "https://example.com/same.jpg#3"
+        ])
+        #expect(disambiguated.map(\.alt) == ["First", "Second", "Third"])
+        #expect(HTMLMediaPager.initialIndex(for: disambiguated[1], in: disambiguated) == 1)
+
+        // Pre-existing #2 IDs never collide with generated suffixes.
+        let preexistingSuffix = MediaItem(
+            id: "https://example.com/same.jpg#2",
+            url: "https://example.com/other.jpg",
+            thumbnailUrl: nil,
+            alt: "Explicit",
+            width: nil,
+            height: nil
+        )
+        let collisionSafe = MediaItem.disambiguatedItems([first, preexistingSuffix, second])
+        #expect(collisionSafe.map(\.id) == [
+            "https://example.com/same.jpg",
+            "https://example.com/same.jpg#2",
+            "https://example.com/same.jpg#3"
+        ])
+    }
+
+    @Test
+    func resolvedInitialIndexPrefersInBoundsTappedIndexForDuplicateMedia() {
+        let first = MediaItem(
+            url: "https://example.com/dup.jpg",
+            thumbnailUrl: nil,
+            alt: "First",
+            width: nil,
+            height: nil
+        )
+        let second = MediaItem(
+            url: "https://example.com/dup.jpg",
+            thumbnailUrl: nil,
+            alt: "Second",
+            width: nil,
+            height: nil
+        )
+        let all = [first, second]
+
+        #expect(HTMLMediaPager.resolvedInitialIndex(preferredIndex: 1, for: second, in: all) == 1)
+        #expect(HTMLMediaPager.resolvedInitialIndex(preferredIndex: 9, for: second, in: all) == 0)
+        #expect(HTMLMediaPager.resolvedInitialIndex(preferredIndex: nil, for: second, in: all) == 0)
+    }
 }

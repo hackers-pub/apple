@@ -24,6 +24,18 @@ public struct HTMLTruncateOptions {
     public static let `default` = HTMLTruncateOptions()
 }
 
+/// Result of truncating HTML while keeping any read-more label out-of-band
+/// so untrusted HTML cannot spoof read-more styling via marker characters.
+public struct HTMLTruncatedContent: Equatable, Sendable {
+    public let html: String
+    public let readMoreText: String?
+
+    public init(html: String, readMoreText: String? = nil) {
+        self.html = html
+        self.readMoreText = readMoreText
+    }
+}
+
 /// Private-use characters that carry app-generated read-more semantics through
 /// Foundation's HTML importer. `HTMLTextRenderer` removes both before display.
 enum HTMLReadMoreMarker {
@@ -44,6 +56,29 @@ public extension String {
 
         return HTMLSafeTruncator.truncate(html: self, limit: limit, options: options)
     }
+
+    /// Truncate an HTML string and return any read-more label out-of-band so
+    /// untrusted HTML content never needs private-use marker interpretation.
+    func htmlTruncatedContent(
+        maxLength: Int,
+        readMoreText: String? = nil,
+        keepImageTag: Bool = false,
+        ellipsis: String = "\u{2026}"
+    ) -> HTMLTruncatedContent {
+        guard maxLength > 0 else {
+            return HTMLTruncatedContent(html: "", readMoreText: nil)
+        }
+
+        return HTMLSafeTruncator.truncateContent(
+            html: self,
+            limit: maxLength,
+            options: HTMLTruncateOptions(
+                keepImageTag: keepImageTag,
+                ellipsis: ellipsis,
+                readMoreText: readMoreText
+            )
+        )
+    }
 }
 
 // MARK: - HTMLSafeTruncator
@@ -62,6 +97,36 @@ enum HTMLSafeTruncator {
         }
 
         return buildTruncatedOutput(tokens: tokens, limit: limit, options: options)
+    }
+
+    /// Truncate *html* and keep any read-more label out-of-band instead of
+    /// embedding private-use marker characters into the HTML string.
+    static func truncateContent(
+        html: String,
+        limit: Int,
+        options: HTMLTruncateOptions
+    ) -> HTMLTruncatedContent {
+        let tokens = HTMLTokenizer.tokenize(html)
+        let visibleLength = visibleTextLength(of: tokens)
+
+        guard visibleLength > limit else {
+            return HTMLTruncatedContent(
+                html: rebuildSafe(tokens: tokens, options: options),
+                readMoreText: nil
+            )
+        }
+
+        let bodyOptions = HTMLTruncateOptions(
+            keepImageTag: options.keepImageTag,
+            ellipsis: options.ellipsis,
+            readMoreText: nil
+        )
+        let truncatedHTML = buildTruncatedOutput(tokens: tokens, limit: limit, options: bodyOptions)
+        let normalizedReadMore = options.readMoreText.flatMap { $0.isEmpty ? nil : $0 }
+        return HTMLTruncatedContent(
+            html: truncatedHTML,
+            readMoreText: normalizedReadMore
+        )
     }
 }
 

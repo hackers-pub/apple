@@ -48,6 +48,17 @@ enum HTMLMediaPager {
         allMedia.firstIndex(where: { $0.id == media.id }) ?? 0
     }
 
+    static func resolvedInitialIndex(
+        preferredIndex: Int?,
+        for media: MediaItem,
+        in allMedia: [MediaItem]
+    ) -> Int {
+        if let preferredIndex, allMedia.indices.contains(preferredIndex) {
+            return preferredIndex
+        }
+        return initialIndex(for: media, in: allMedia)
+    }
+
     static func currentMedia(
         fallback: MediaItem,
         allMedia: [MediaItem],

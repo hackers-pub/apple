@@ -47,6 +47,18 @@ enum HTMLWebViewScriptBuilder {
         ) + bodyPaddingTop + bodyPaddingBottom + 8);
     }
 
+    // The layout width the height was measured at. The host rejects a message
+    // whose width no longer matches the view, because a width-only resize keeps
+    // the render generation and would otherwise cache a stale height.
+    function measuredLayoutWidth() {
+        var root = document.documentElement;
+        var rect = root ? root.getBoundingClientRect() : null;
+        if (rect && rect.width > 0) {
+            return rect.width;
+        }
+        return window.innerWidth || 0;
+    }
+
     var pendingHeightFrame = false;
     function reportHeightSoon() {
         if (pendingHeightFrame) {
@@ -57,6 +69,7 @@ enum HTMLWebViewScriptBuilder {
             pendingHeightFrame = false;
             window.webkit.messageHandlers.heightHandler.postMessage({
                 generation: __RENDER_GENERATION__,
+                width: measuredLayoutWidth(),
                 height: computedDocumentHeight()
             });
         });

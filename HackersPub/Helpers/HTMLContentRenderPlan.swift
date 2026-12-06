@@ -8,14 +8,11 @@ enum HTMLContentRendererKind: Equatable {
 }
 
 struct HTMLContentMediaRenderPlan: Identifiable {
+    let id: String
     let item: MediaItem
     let sourceURL: URL?
     let downsamplingSize: CGSize
     let cancelsOnDisappear: Bool
-
-    var id: String {
-        item.id
-    }
 }
 
 struct HTMLContentRenderPlan {
@@ -50,20 +47,24 @@ struct HTMLContentRenderPlan {
             displayScale: input.displayScale
         )
 
+        let uniqueIDs = MediaItem.uniqueIDs(for: input.media.map(\.id))
+        let mediaPlans = zip(input.media, uniqueIDs).map { item, uniqueID in
+            HTMLContentMediaRenderPlan(
+                id: uniqueID,
+                item: item,
+                sourceURL: item.thumbnailUrl.flatMap(URL.init(string:)) ?? URL(string: item.url),
+                downsamplingSize: downsamplingSize,
+                cancelsOnDisappear: true
+            )
+        }
+
         return Self(
             rendererKind: rendererKind,
             allowsTextSelection: rendererKind == .interactiveText &&
                 HTMLTextInteractionPolicy.allowsSelection(in: input.renderingContext),
             contentIdentity: input.sneakPeekPostId ?? input.html,
             carouselHeight: carouselHeight,
-            media: input.media.map { item in
-                HTMLContentMediaRenderPlan(
-                    item: item,
-                    sourceURL: item.thumbnailUrl.flatMap(URL.init(string:)) ?? URL(string: item.url),
-                    downsamplingSize: downsamplingSize,
-                    cancelsOnDisappear: true
-                )
-            }
+            media: mediaPlans
         )
     }
 
@@ -82,10 +83,34 @@ struct HTMLContentRenderPlan {
         }
     }
 
-    private static func containsAnchorHTML(_ html: String) -> Bool {
-        let normalized = html.lowercased()
-        return normalized.contains("<a ") ||
-            normalized.contains("<a\n") ||
-            normalized.contains("href=")
+    static func containsAnchorHTML(_ html: String) -> Bool {
+        let utf8 = html.utf8
+        var index = utf8.startIndex
+
+        while index < utf8.endIndex {
+            let byte = utf8[index]
+            if byte == HTMLASCII.lessThan {
+                let afterLT = utf8.index(after: index)
+                if afterLT < utf8.endIndex, utf8[afterLT].lowercasedASCII == 0x61 { // 'a'
+                    let afterA = utf8.index(after: afterLT)
+                    if afterA < utf8.endIndex, utf8[afterA].isHTMLWhitespace {
+                        return true
+                    }
+                }
+            } else if byte.lowercasedASCII == 0x68, // 'h'
+                      HTMLUTF8Scanner.hasPrefix("href", in: utf8, at: index, caseInsensitive: true)
+            {
+                var probe = utf8.index(index, offsetBy: 4)
+                while probe < utf8.endIndex, utf8[probe].isHTMLWhitespace {
+                    probe = utf8.index(after: probe)
+                }
+                if probe < utf8.endIndex, utf8[probe] == HTMLASCII.equals {
+                    return true
+                }
+            }
+            index = utf8.index(after: index)
+        }
+
+        return false
     }
 }

@@ -15,6 +15,47 @@ struct HTMLContentKey: Equatable, Hashable {
     let useSystemDynamicType: Bool
     let dynamicTypeSize: DynamicTypeSize
     let availableWidth: CGFloat
+
+    static func quantizedWidth(_ width: CGFloat) -> CGFloat {
+        guard width.isFinite, width > 0 else { return 0 }
+        return width.rounded(.toNearestOrAwayFromZero)
+    }
+
+    func withAvailableWidth(_ width: CGFloat) -> HTMLContentKey {
+        HTMLContentKey(
+            measurementVersion: measurementVersion,
+            html: html,
+            fontName: fontName,
+            sizeMultiplier: sizeMultiplier,
+            useSystemDynamicType: useSystemDynamicType,
+            dynamicTypeSize: dynamicTypeSize,
+            availableWidth: Self.quantizedWidth(width)
+        )
+    }
+}
+
+/// Identifies the rendered document independent of layout width so width changes
+/// re-measure in place without reloading the HTML document.
+struct HTMLWebDocumentKey: Equatable, Hashable {
+    let measurementVersion: Int
+    let html: String
+    let fontName: String
+    let sizeMultiplier: Double
+    let useSystemDynamicType: Bool
+    let dynamicTypeSize: DynamicTypeSize
+    let suppressLongPressInteractions: Bool
+
+    func contentKey(availableWidth: CGFloat) -> HTMLContentKey {
+        HTMLContentKey(
+            measurementVersion: measurementVersion,
+            html: html,
+            fontName: fontName,
+            sizeMultiplier: sizeMultiplier,
+            useSystemDynamicType: useSystemDynamicType,
+            dynamicTypeSize: dynamicTypeSize,
+            availableWidth: HTMLContentKey.quantizedWidth(availableWidth)
+        )
+    }
 }
 
 // MARK: - Height Cache
@@ -62,7 +103,8 @@ final class HTMLHeightCache: @unchecked Sendable {
         }
 
         func updateNSView(_ webView: WKWebView, context _: Context) {
-            let styledHTML = HTMLStyles.wrapHTML(html)
+            let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
+            let styledHTML = HTMLStyles.wrapHTML(sanitizedHTML)
             webView.loadHTMLString(styledHTML, baseURL: nil)
         }
 
@@ -101,6 +143,11 @@ final class HTMLHeightCache: @unchecked Sendable {
                     return
                 }
 
+                guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
+                    decisionHandler(.cancel)
+                    return
+                }
+
                 switch RendererWebViewNavigationPolicy.action(for: url) {
                 case .allow:
                     decisionHandler(.allow)
@@ -111,6 +158,19 @@ final class HTMLHeightCache: @unchecked Sendable {
         }
     }
 #else
+    final class LayoutObservingHTMLWebView: WKWebView {
+        var onWidthChange: ((CGFloat) -> Void)?
+        private var lastObservedWidth: CGFloat = 0
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let quantizedWidth = HTMLContentKey.quantizedWidth(bounds.width)
+            guard quantizedWidth != lastObservedWidth else { return }
+            lastObservedWidth = quantizedWidth
+            onWidthChange?(quantizedWidth)
+        }
+    }
+
     struct HTMLWebView: UIViewRepresentable {
         private enum InteractionTiming {
             static let pressToTapThresholdMs = 450
@@ -151,7 +211,7 @@ final class HTMLHeightCache: @unchecked Sendable {
             configuration.userContentController.add(context.coordinator, name: "linkPressHandler")
             configuration.userContentController.add(context.coordinator, name: "heightHandler")
 
-            let webView = WKWebView(frame: .zero, configuration: configuration)
+            let webView = LayoutObservingHTMLWebView(frame: .zero, configuration: configuration)
             webView.isOpaque = false
             webView.backgroundColor = .clear
             webView.navigationDelegate = context.coordinator
@@ -167,6 +227,9 @@ final class HTMLHeightCache: @unchecked Sendable {
             webView.scrollView.panGestureRecognizer.isEnabled = false
             webView.scrollView.setContentOffset(.zero, animated: false)
             context.coordinator.webView = webView
+            webView.onWidthChange = { [weak coordinator = context.coordinator] width in
+                coordinator?.handleLayoutWidthChange(width)
+            }
 
             // Replace WKWebView's built-in link-only context menu with our own
             // UIContextMenuInteraction that handles both links AND non-link post preview.
@@ -183,63 +246,27 @@ final class HTMLHeightCache: @unchecked Sendable {
             // Update coordinator reference
             context.coordinator.parent = self
             context.coordinator.webView = webView
-            // Build a content key that captures every variable affecting the rendered output
-            let contentKey = HTMLContentKey(
+            if let observingWebView = webView as? LayoutObservingHTMLWebView {
+                observingWebView.onWidthChange = { [weak coordinator = context.coordinator] width in
+                    coordinator?.handleLayoutWidthChange(width)
+                }
+            }
+
+            let documentKey = HTMLWebDocumentKey(
                 measurementVersion: 7,
                 html: html,
                 fontName: fontSettings.selectedFontName,
                 sizeMultiplier: fontSettings.fontSizeMultiplier,
                 useSystemDynamicType: fontSettings.useSystemDynamicType,
                 dynamicTypeSize: dynamicTypeSize,
-                availableWidth: webView.bounds.width
+                suppressLongPressInteractions: suppressLongPressInteractions
             )
-
-            // Skip reload if nothing relevant changed (same html + same style + same size)
-            guard contentKey != context.coordinator.lastContentKey else { return }
-            context.coordinator.lastContentKey = contentKey
-            let renderToken = context.coordinator.beginRender(for: contentKey)
-
-            // If we already measured the height for this exact content, reuse it immediately
-            if let cached = HTMLHeightCache.shared.height(for: contentKey) {
-                if height != cached {
-                    DispatchQueue.main.async {
-                        context.coordinator.applyMeasuredHeight(cached, for: renderToken)
-                    }
-                }
-            }
-
-            // Generate CSS once per settings change, not per cell
-            let fontSize = fontSettings.scaledSize(for: .body)
-            var css = HTMLStyles.generateCSS(fontSize: fontSize, fontFamily: fontSettings.cssFontFamily)
-            if suppressLongPressInteractions {
-                css += """
-
-                body, body *:not(a):not(a *) {
-                    -webkit-user-select: none !important;
-                    user-select: none !important;
-                }
-                """
-            }
-            let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
-            let styledHTML = HTMLStyles.wrapHTML(sanitizedHTML, css: css)
-
-            let userContentController = webView.configuration.userContentController
-            userContentController.removeAllUserScripts()
-            let source = HTMLWebViewScriptBuilder.source(
-                suppressLongPressInteractions: suppressLongPressInteractions,
-                pressToTapThresholdMs: InteractionTiming.pressToTapThresholdMs,
-                renderGeneration: renderToken.generation
+            let renderInput = Coordinator.RenderInput(
+                documentKey: documentKey,
+                fontSize: fontSettings.scaledSize(for: .body),
+                cssFontFamily: fontSettings.cssFontFamily
             )
-            userContentController.addUserScript(WKUserScript(
-                source: source,
-                injectionTime: .atDocumentEnd,
-                forMainFrameOnly: true
-            ))
-
-            context.coordinator.beginInitialDocumentLoad()
-            webView.scrollView.setContentOffset(.zero, animated: false)
-            let navigation = webView.loadHTMLString(styledHTML, baseURL: nil)
-            context.coordinator.bindNavigationIdentity(navigation, to: renderToken)
+            context.coordinator.syncRender(input: renderInput, in: webView)
         }
 
         func makeCoordinator() -> Coordinator {
@@ -247,6 +274,9 @@ final class HTMLHeightCache: @unchecked Sendable {
         }
 
         static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+            if let observingWebView = uiView as? LayoutObservingHTMLWebView {
+                observingWebView.onWidthChange = nil
+            }
             HTMLWebViewLifecycle.dismantle(uiView)
             coordinator.detach()
         }
@@ -254,6 +284,12 @@ final class HTMLHeightCache: @unchecked Sendable {
         // MARK: - Coordinator
 
         class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIScrollViewDelegate, UIContextMenuInteractionDelegate {
+            struct RenderInput: Equatable {
+                let documentKey: HTMLWebDocumentKey
+                let fontSize: CGFloat
+                let cssFontFamily: String
+            }
+
             private enum ContextMenuCommitTarget {
                 case post(id: String)
                 case link(url: URL)
@@ -261,6 +297,10 @@ final class HTMLHeightCache: @unchecked Sendable {
 
             var parent: HTMLWebView
             var lastContentKey: HTMLContentKey?
+            private(set) var loadedDocumentKey: HTMLWebDocumentKey?
+            private(set) var pendingRenderInput: RenderInput?
+            private(set) var lastObservedWidth: CGFloat = 0
+            private(set) var documentLoadCount = 0
             weak var webView: WKWebView?
             private var renderSession = HTMLWebRenderSession()
             private var ignoreTapUntil: Date = .distantPast
@@ -275,6 +315,124 @@ final class HTMLHeightCache: @unchecked Sendable {
 
             init(_ parent: HTMLWebView) {
                 self.parent = parent
+            }
+
+            func syncRender(input: RenderInput, in webView: WKWebView) {
+                self.webView = webView
+                let width = HTMLContentKey.quantizedWidth(webView.bounds.width)
+
+                guard width > 0 else {
+                    pendingRenderInput = input
+                    return
+                }
+
+                if loadedDocumentKey == input.documentKey {
+                    pendingRenderInput = nil
+                    handleWidthTransition(to: width, for: input.documentKey, in: webView)
+                    return
+                }
+
+                performDocumentLoad(input, width: width, in: webView)
+            }
+
+            func handleLayoutWidthChange(_ quantizedWidth: CGFloat) {
+                guard quantizedWidth > 0, let webView else { return }
+
+                if let pendingRenderInput {
+                    if loadedDocumentKey == pendingRenderInput.documentKey {
+                        self.pendingRenderInput = nil
+                        handleWidthTransition(
+                            to: quantizedWidth,
+                            for: pendingRenderInput.documentKey,
+                            in: webView
+                        )
+                    } else {
+                        performDocumentLoad(pendingRenderInput, width: quantizedWidth, in: webView)
+                    }
+                    return
+                }
+
+                guard let loadedDocumentKey else { return }
+                handleWidthTransition(to: quantizedWidth, for: loadedDocumentKey, in: webView)
+            }
+
+            private func handleWidthTransition(
+                to width: CGFloat,
+                for documentKey: HTMLWebDocumentKey,
+                in webView: WKWebView
+            ) {
+                guard width > 0, width != lastObservedWidth else { return }
+                lastObservedWidth = width
+
+                let resizedContentKey = documentKey.contentKey(availableWidth: width)
+                lastContentKey = resizedContentKey
+
+                guard let activeToken = renderSession.activeToken else { return }
+                if let cached = HTMLHeightCache.shared.height(for: resizedContentKey),
+                   abs(parent.height - cached) > 0.5
+                {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.applyCachedHeight(cached, for: activeToken, expectedWidth: width)
+                    }
+                }
+                measureAndApplyHeight(from: webView, token: activeToken)
+            }
+
+            private func performDocumentLoad(
+                _ input: RenderInput,
+                width: CGFloat,
+                in webView: WKWebView
+            ) {
+                let contentKey = input.documentKey.contentKey(availableWidth: width)
+                pendingRenderInput = nil
+                loadedDocumentKey = input.documentKey
+                lastObservedWidth = width
+                lastContentKey = contentKey
+                documentLoadCount += 1
+
+                let renderToken = beginRender(for: contentKey)
+
+                if let cached = HTMLHeightCache.shared.height(for: contentKey),
+                   abs(parent.height - cached) > 0.5
+                {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.applyCachedHeight(cached, for: renderToken, expectedWidth: width)
+                    }
+                }
+
+                var css = HTMLStyles.generateCSS(
+                    fontSize: input.fontSize,
+                    fontFamily: input.cssFontFamily
+                )
+                if input.documentKey.suppressLongPressInteractions {
+                    css += """
+
+                    body, body *:not(a):not(a *) {
+                        -webkit-user-select: none !important;
+                        user-select: none !important;
+                    }
+                    """
+                }
+                let sanitizedHTML = HTMLServerContentSanitizer.sanitize(input.documentKey.html)
+                let styledHTML = HTMLStyles.wrapHTML(sanitizedHTML, css: css)
+
+                let userContentController = webView.configuration.userContentController
+                userContentController.removeAllUserScripts()
+                let source = HTMLWebViewScriptBuilder.source(
+                    suppressLongPressInteractions: input.documentKey.suppressLongPressInteractions,
+                    pressToTapThresholdMs: InteractionTiming.pressToTapThresholdMs,
+                    renderGeneration: renderToken.generation
+                )
+                userContentController.addUserScript(WKUserScript(
+                    source: source,
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: true
+                ))
+
+                beginInitialDocumentLoad()
+                webView.scrollView.setContentOffset(.zero, animated: false)
+                let navigation = webView.loadHTMLString(styledHTML, baseURL: nil)
+                bindNavigationIdentity(navigation, to: renderToken)
             }
 
             func beginInitialDocumentLoad() {
@@ -315,10 +473,16 @@ final class HTMLHeightCache: @unchecked Sendable {
             func detach() {
                 renderSession.invalidate()
                 lastContentKey = nil
+                loadedDocumentKey = nil
+                pendingRenderInput = nil
+                lastObservedWidth = 0
                 lastPressedLinkURL = nil
                 lastPressedLinkAt = .distantPast
                 pendingCommitTarget = nil
                 pendingInitialDocumentLoads = 0
+                if let observingWebView = webView as? LayoutObservingHTMLWebView {
+                    observingWebView.onWidthChange = nil
+                }
                 webView = nil
             }
 
@@ -344,6 +508,7 @@ final class HTMLHeightCache: @unchecked Sendable {
                 token: HTMLWebRenderToken
             ) {
                 guard renderSession.accepts(token) else { return }
+                let measuredAtWidth = HTMLContentKey.quantizedWidth(webView.bounds.width)
                 webView.evaluateJavaScript(
                     """
                     (function() {
@@ -360,7 +525,7 @@ final class HTMLHeightCache: @unchecked Sendable {
                         ) + bodyPaddingTop + bodyPaddingBottom + 8);
                     })()
                     """
-                ) { result, _ in
+                ) { [weak self, weak webView] result, _ in
                     let measuredHeight: CGFloat?
                     if let number = result as? NSNumber {
                         measuredHeight = CGFloat(truncating: number)
@@ -375,6 +540,9 @@ final class HTMLHeightCache: @unchecked Sendable {
                     guard let measuredHeight, measuredHeight > 0 else { return }
 
                     DispatchQueue.main.async {
+                        guard let self, let webView else { return }
+                        let currentWidth = HTMLContentKey.quantizedWidth(webView.bounds.width)
+                        guard currentWidth == measuredAtWidth else { return }
                         self.applyMeasuredHeight(measuredHeight, for: token)
                     }
                 }
@@ -383,13 +551,67 @@ final class HTMLHeightCache: @unchecked Sendable {
             @discardableResult
             func processHeightMessageBody(_ body: Any) -> Bool {
                 guard let message = HTMLWebHeightMessage(body: body),
+                      let measuredWidth = Self.measuredLayoutWidth(fromHeightMessageBody: body),
                       let token = renderSession.activeToken,
                       token.generation == message.generation
                 else {
                     return false
                 }
 
+                // A width-only resize keeps the render generation, so a message
+                // measured at the previous width must not update the binding or
+                // be cached under the new width.
+                let currentWidth = webView?.bounds.width ?? token.contentKey.availableWidth
+                guard Self.isMeasuredWidth(measuredWidth, currentFor: currentWidth) else {
+                    return false
+                }
+
                 return applyMeasuredHeight(message.height, for: token)
+            }
+
+            /// Compares width identities with the quantization `HTMLContentKey`
+            /// uses for cache keys. WebKit may report a fractional layout width
+            /// that differs slightly from the view bounds; that is tolerated while
+            /// both round to the same key. A measurement in another bucket, even
+            /// less than one point away, was taken at another width and would be
+            /// cached under the wrong key.
+            static func isMeasuredWidth(_ measuredWidth: CGFloat, currentFor currentWidth: CGFloat) -> Bool {
+                guard measuredWidth.isFinite, measuredWidth > 0,
+                      currentWidth.isFinite, currentWidth > 0
+                else {
+                    return false
+                }
+                return HTMLContentKey.quantizedWidth(measuredWidth) == HTMLContentKey.quantizedWidth(currentWidth)
+            }
+
+            static func measuredLayoutWidth(fromHeightMessageBody body: Any) -> CGFloat? {
+                guard let payload = body as? [String: Any],
+                      let number = payload["width"] as? NSNumber
+                else {
+                    return nil
+                }
+                let width = CGFloat(number.doubleValue)
+                return width.isFinite && width > 0 ? width : nil
+            }
+
+            private func applyCachedHeight(
+                _ cachedHeight: CGFloat,
+                for token: HTMLWebRenderToken,
+                expectedWidth: CGFloat
+            ) {
+                guard cachedHeight.isFinite,
+                      cachedHeight > 0,
+                      renderSession.accepts(token)
+                else {
+                    return
+                }
+                let currentWidth = HTMLContentKey.quantizedWidth(
+                    webView?.bounds.width ?? expectedWidth
+                )
+                guard currentWidth == expectedWidth else { return }
+                if abs(parent.height - cachedHeight) > 0.5 {
+                    parent.height = cachedHeight
+                }
             }
 
             @discardableResult
@@ -404,7 +626,13 @@ final class HTMLHeightCache: @unchecked Sendable {
                     return false
                 }
 
-                HTMLHeightCache.shared.setHeight(measuredHeight, for: token.contentKey)
+                let currentWidth = HTMLContentKey.quantizedWidth(
+                    webView?.bounds.width ?? token.contentKey.availableWidth
+                )
+                if currentWidth > 0 {
+                    let cacheKey = token.contentKey.withAvailableWidth(currentWidth)
+                    HTMLHeightCache.shared.setHeight(measuredHeight, for: cacheKey)
+                }
                 if abs(parent.height - measuredHeight) > 0.5 {
                     parent.height = measuredHeight
                 }
@@ -553,15 +781,23 @@ final class HTMLHeightCache: @unchecked Sendable {
                 parent.onLinkPressStateChange?(nil)
             }
 
-            private func fallbackPressedLinkURL() -> URL? {
-                guard Date().timeIntervalSince(lastPressedLinkAt) <= InteractionTiming.linkPressFallbackWindow else {
+            func fallbackPressedLinkURL() -> URL? {
+                guard Date().timeIntervalSince(lastPressedLinkAt) <= InteractionTiming.linkPressFallbackWindow,
+                      let url = lastPressedLinkURL,
+                      HTMLWebNavigationPolicy.isAllowedUserURL(url)
+                else {
                     return nil
                 }
-                return lastPressedLinkURL
+                return url
             }
 
-            private func normalizedURL(from rawURL: String) -> URL? {
-                HTMLURLNormalizer.normalize(rawURL)
+            func normalizedURL(from rawURL: String) -> URL? {
+                guard let url = HTMLURLNormalizer.normalize(rawURL),
+                      HTMLWebNavigationPolicy.isAllowedUserURL(url)
+                else {
+                    return nil
+                }
+                return url
             }
 
             private func commitContextMenuTarget(_ target: ContextMenuCommitTarget) {
@@ -577,7 +813,9 @@ final class HTMLHeightCache: @unchecked Sendable {
                 }
             }
 
-            private func route(url: URL) {
+            func route(url: URL) {
+                guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
+
                 switch RendererLinkRoutingPolicy.action(
                     for: url,
                     hasNavigationCoordinator: parent.navigationCoordinator != nil

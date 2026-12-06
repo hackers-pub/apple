@@ -101,6 +101,13 @@ final class ExternalURLRouter {
     static let useInAppBrowserKey = "links.useInAppBrowser"
 
     private var browserPresentation = BrowserPresentationCoordinator()
+    private let systemOpener: @MainActor (URL) -> Void
+
+    /// `systemOpener` hands non-browser routes to the OS. Tests inject a
+    /// recorder so they can prove a disallowed URL never reaches the system.
+    init(systemOpener: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) }) {
+        self.systemOpener = systemOpener
+    }
 
     var destination: InAppBrowserDestination? {
         browserPresentation.destination
@@ -128,7 +135,7 @@ final class ExternalURLRouter {
         case .inAppBrowser:
             enqueueBrowser(url)
         case .systemOpen:
-            UIApplication.shared.open(url)
+            systemOpener(url)
         }
     }
 
@@ -143,7 +150,7 @@ final class ExternalURLRouter {
         case .inAppBrowser:
             enqueueBrowser(url)
         case .systemOpen:
-            UIApplication.shared.open(url)
+            systemOpener(url)
         }
     }
 

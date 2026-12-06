@@ -11,6 +11,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
     var authManager: AuthManager?
     var navigationCoordinator: NavigationCoordinator?
     var externalURLRouter: ExternalURLRouter?
+    let readMoreText: String?
     let attributedStringImporter: HTMLAttributedStringImporter
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -24,6 +25,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
         authManager: AuthManager? = nil,
         navigationCoordinator: NavigationCoordinator? = nil,
         externalURLRouter: ExternalURLRouter? = nil,
+        readMoreText: String? = nil,
         attributedStringImporter: HTMLAttributedStringImporter = .production
     ) {
         self.html = html
@@ -33,6 +35,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
         self.authManager = authManager
         self.navigationCoordinator = navigationCoordinator
         self.externalURLRouter = externalURLRouter
+        self.readMoreText = readMoreText
         self.attributedStringImporter = attributedStringImporter
     }
 
@@ -60,17 +63,36 @@ struct SelectableHTMLTextView: UIViewRepresentable {
 
         let cacheKey = HTMLTextRenderer.renderConfigurationKey(
             html: html,
+            readMoreText: readMoreText,
             font: font,
             fontSettings: fontSettings,
             dynamicTypeSize: dynamicTypeSize,
             color: color
         )
+        let bodyCacheKey: String? = if let readMoreText, !readMoreText.isEmpty {
+            HTMLTextRenderer.renderConfigurationKey(
+                html: html,
+                font: font,
+                fontSettings: fontSettings,
+                dynamicTypeSize: dynamicTypeSize,
+                color: color
+            )
+        } else {
+            nil
+        }
         let textStyle = HTMLTextRenderer.textStyle(for: font)
         let uiFont = fontSettings.uiFont(
             for: textStyle,
             weight: HTMLTextRenderer.defaultWeight(for: textStyle)
         )
-        context.coordinator.render(cacheKey: cacheKey, html: html, uiFont: uiFont, uiColor: UIColor(color))
+        context.coordinator.render(
+            cacheKey: cacheKey,
+            html: html,
+            uiFont: uiFont,
+            uiColor: UIColor(color),
+            readMoreText: readMoreText,
+            bodyCacheKey: bodyCacheKey
+        )
     }
 
     func sizeThatFits(
@@ -97,7 +119,14 @@ struct SelectableHTMLTextView: UIViewRepresentable {
             renderTask?.cancel()
         }
 
-        func render(cacheKey: String, html: String, uiFont: UIFont, uiColor: UIColor) {
+        func render(
+            cacheKey: String,
+            html: String,
+            uiFont: UIFont,
+            uiColor: UIColor,
+            readMoreText: String? = nil,
+            bodyCacheKey: String? = nil
+        ) {
             guard cacheKey != lastCacheKey else { return }
             lastCacheKey = cacheKey
             renderGeneration &+= 1
@@ -107,12 +136,35 @@ struct SelectableHTMLTextView: UIViewRepresentable {
             renderTask = Task { [weak self] in
                 guard let self else { return }
                 do {
-                    let attributed = try await importer(
-                        cacheKey: cacheKey,
-                        html: html,
-                        uiFont: uiFont,
-                        uiColor: uiColor
-                    )
+                    let attributed: NSAttributedString
+                    if let cached = await MainActor.run(body: {
+                        HTMLAttributedStringCache.shared.value(for: cacheKey)
+                    }) {
+                        attributed = cached
+                    } else if let readMoreText, !readMoreText.isEmpty {
+                        let imported = try await importer(
+                            cacheKey: bodyCacheKey ?? "\(cacheKey)#body",
+                            html: html,
+                            uiFont: uiFont,
+                            uiColor: uiColor
+                        )
+                        attributed = await MainActor.run {
+                            let combined = HTMLTextRenderer.appendingReadMore(
+                                readMoreText,
+                                to: imported,
+                                uiFont: uiFont
+                            )
+                            HTMLAttributedStringCache.shared.set(combined, for: cacheKey)
+                            return combined
+                        }
+                    } else {
+                        attributed = try await importer(
+                            cacheKey: cacheKey,
+                            html: html,
+                            uiFont: uiFont,
+                            uiColor: uiColor
+                        )
+                    }
                     guard !Task.isCancelled else { return }
                     await MainActor.run {
                         self.apply(attributedText: attributed)
@@ -123,7 +175,8 @@ struct SelectableHTMLTextView: UIViewRepresentable {
                         self.apply(attributedText: HTMLTextRenderer.visibleTextFallback(
                             html: html,
                             uiFont: uiFont,
-                            uiColor: uiColor
+                            uiColor: uiColor,
+                            readMoreText: readMoreText
                         ))
                     }
                 }
@@ -162,6 +215,10 @@ struct SelectableHTMLTextView: UIViewRepresentable {
             in _: NSRange,
             interaction: UITextItemInteraction
         ) -> Bool {
+            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
+                return false
+            }
+
             switch interaction {
             case .invokeDefaultAction:
                 route(url: url)
@@ -173,7 +230,9 @@ struct SelectableHTMLTextView: UIViewRepresentable {
             }
         }
 
-        private func route(url: URL) {
+        func route(url: URL) {
+            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
+
             switch RendererLinkRoutingPolicy.action(
                 for: url,
                 hasNavigationCoordinator: parent.navigationCoordinator != nil

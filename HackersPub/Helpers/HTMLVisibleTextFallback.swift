@@ -14,43 +14,61 @@ enum HTMLVisibleTextFallback {
     }
 
     static func scan(_ html: String) -> ScanResult {
-        var output = ""
-        var index = html.startIndex
+        let utf8 = html.utf8
+        var outputBytes: [UInt8] = []
+        outputBytes.reserveCapacity(utf8.count)
+        var index = utf8.startIndex
+        var tagEndScanner = HTMLUTF8TagEndScanner(utf8: utf8)
         var unsafeTagPrefixCharactersInspected = 0
 
-        while index < html.endIndex {
-            guard html[index] == "<" else {
-                output.append(html[index])
-                index = html.index(after: index)
+        while index < utf8.endIndex {
+            if utf8[index] != HTMLASCII.lessThan {
+                let textStart = index
+                repeat {
+                    index = utf8.index(after: index)
+                } while index < utf8.endIndex && utf8[index] != HTMLASCII.lessThan
+                outputBytes.append(contentsOf: utf8[textStart ..< index])
                 continue
             }
 
-            if html[index...].hasPrefix("<!--") {
-                index = afterComment(in: html, from: index)
-                appendSeparator(to: &output)
+            if HTMLUTF8Scanner.hasPrefix("<!--", in: utf8, at: index) {
+                index = HTMLUTF8Scanner.indexAfter("-->", in: utf8, from: index) ?? utf8.endIndex
+                appendSeparator(to: &outputBytes)
                 continue
             }
 
             if let unsafeName = unsafeTagName(
-                in: html,
+                in: utf8,
                 from: index,
                 charactersInspected: &unsafeTagPrefixCharactersInspected
             ) {
-                index = afterUnsafeBlock(named: unsafeName, in: html, from: index)
-                appendSeparator(to: &output)
+                index = afterUnsafeBlock(
+                    named: unsafeName,
+                    in: html,
+                    from: index,
+                    tagEndScanner: &tagEndScanner
+                )
+                appendSeparator(to: &outputBytes)
                 continue
             }
 
-            guard let end = tagEnd(in: html, from: index) else {
-                appendSeparator(to: &output)
-                break
+            let afterLT = utf8.index(after: index)
+            guard isValidTagStart(in: utf8, after: afterLT),
+                  let end = tagEndScanner.tagEnd(from: afterLT)
+            else {
+                outputBytes.append(HTMLASCII.lessThan)
+                index = afterLT
+                continue
             }
-            index = html.index(after: end)
-            appendSeparator(to: &output)
+
+            index = utf8.index(after: end)
+            appendSeparator(to: &outputBytes)
         }
 
-        let text = decodeCommonEntities(in: output)
-            .split(whereSeparator: \.isWhitespace)
+        let decoded = decodeCommonEntities(in: outputBytes)
+        let text = decoded.unicodeScalars
+            .split { $0.properties.isWhitespace }
+            .map(String.init)
             .joined(separator: " ")
         return ScanResult(
             text: text,
@@ -58,14 +76,33 @@ enum HTMLVisibleTextFallback {
         )
     }
 
+    private static func isValidTagStart(
+        in utf8: String.UTF8View,
+        after afterLT: String.Index
+    ) -> Bool {
+        guard afterLT < utf8.endIndex else { return false }
+        let byte = utf8[afterLT]
+
+        if byte.isASCIILetter || byte == HTMLASCII.exclamation || byte == HTMLASCII.question {
+            return true
+        }
+
+        if byte == HTMLASCII.slash {
+            let nameStart = utf8.index(after: afterLT)
+            return nameStart < utf8.endIndex && utf8[nameStart].isASCIILetter
+        }
+
+        return false
+    }
+
     private static func unsafeTagName(
-        in html: String,
+        in utf8: String.UTF8View,
         from start: String.Index,
         charactersInspected: inout Int
     ) -> String? {
         if hasASCIIName(
             "script",
-            in: html,
+            in: utf8,
             after: start,
             charactersInspected: &charactersInspected
         ) {
@@ -73,7 +110,7 @@ enum HTMLVisibleTextFallback {
         }
         if hasASCIIName(
             "style",
-            in: html,
+            in: utf8,
             after: start,
             charactersInspected: &charactersInspected
         ) {
@@ -83,85 +120,101 @@ enum HTMLVisibleTextFallback {
     }
 
     private static func hasASCIIName(
-        _ name: String,
-        in html: String,
+        _ name: StaticString,
+        in utf8: String.UTF8View,
         after tagStart: String.Index,
         charactersInspected: inout Int
     ) -> Bool {
-        let scalars = html.unicodeScalars
-        var index = scalars.index(after: tagStart)
+        name.withUTF8Buffer { buffer in
+            var index = utf8.index(after: tagStart)
 
-        for expected in name.unicodeScalars {
-            guard index < scalars.endIndex else { return false }
+            for expected in buffer {
+                guard index < utf8.endIndex else { return false }
+                charactersInspected += 1
+                guard utf8[index].lowercasedASCII == expected else { return false }
+                index = utf8.index(after: index)
+            }
+
+            guard index < utf8.endIndex else { return true }
             charactersInspected += 1
-            guard lowercasedASCII(scalars[index].value) == expected.value else { return false }
-            index = scalars.index(after: index)
+            let boundary = utf8[index]
+            return boundary.isHTMLWhitespace
+                || boundary == HTMLASCII.greaterThan
+                || boundary == HTMLASCII.slash
         }
-
-        guard index < scalars.endIndex else { return true }
-        charactersInspected += 1
-        let boundary = scalars[index]
-        return CharacterSet.whitespacesAndNewlines.contains(boundary) ||
-            boundary == ">" ||
-            boundary == "/"
-    }
-
-    private static func lowercasedASCII(_ value: UInt32) -> UInt32 {
-        (65 ... 90).contains(value) ? value + 32 : value
     }
 
     private static func afterUnsafeBlock(
         named name: String,
         in html: String,
-        from start: String.Index
+        from start: String.Index,
+        tagEndScanner: inout HTMLUTF8TagEndScanner
     ) -> String.Index {
-        guard let openingEnd = tagEnd(in: html, from: start) else { return html.endIndex }
-        let contentStart = html.index(after: openingEnd)
-        return HTMLRawTextScanner.indexAfterClosingTag(named: name, in: html, from: contentStart) ?? html.endIndex
-    }
-
-    private static func afterComment(
-        in html: String,
-        from start: String.Index
-    ) -> String.Index {
-        guard let range = html.range(of: "-->", range: start ..< html.endIndex) else {
-            return html.endIndex
+        let utf8 = html.utf8
+        guard let openingEnd = tagEndScanner.tagEnd(from: utf8.index(after: start)) else {
+            return utf8.endIndex
         }
-        return range.upperBound
+        let contentStart = utf8.index(after: openingEnd)
+        return HTMLRawTextScanner.indexAfterClosingTag(named: name, in: html, from: contentStart)
+            ?? utf8.endIndex
     }
 
-    private static func tagEnd(in html: String, from start: String.Index) -> String.Index? {
-        var index = html.index(after: start)
-        var quote: Character?
+    private static func appendSeparator(to outputBytes: inout [UInt8]) {
+        guard outputBytes.last?.isHTMLWhitespace != true else { return }
+        outputBytes.append(HTMLASCII.space)
+    }
 
-        while index < html.endIndex {
-            let character = html[index]
-            if let activeQuote = quote {
-                if character == activeQuote {
-                    quote = nil
-                }
-            } else if character == "\"" || character == "'" {
-                quote = character
-            } else if character == ">" {
-                return index
+    private static func decodeCommonEntities(in bytes: [UInt8]) -> String {
+        let raw = String(decoding: bytes, as: UTF8.self)
+        let utf8 = raw.utf8
+        var output: [UInt8] = []
+        output.reserveCapacity(utf8.count)
+        var index = utf8.startIndex
+
+        while index < utf8.endIndex {
+            guard utf8[index] == HTMLASCII.ampersand else {
+                let runStart = index
+                repeat {
+                    index = utf8.index(after: index)
+                } while index < utf8.endIndex && utf8[index] != HTMLASCII.ampersand
+                output.append(contentsOf: utf8[runStart ..< index])
+                continue
             }
-            index = html.index(after: index)
+
+            if let (replacement, advanceBy) = matchedCommonEntity(in: utf8, at: index) {
+                output.append(replacement)
+                index = utf8.index(index, offsetBy: advanceBy)
+            } else {
+                output.append(HTMLASCII.ampersand)
+                index = utf8.index(after: index)
+            }
+        }
+
+        return String(decoding: output, as: UTF8.self)
+    }
+
+    private static func matchedCommonEntity(
+        in utf8: String.UTF8View,
+        at index: String.Index
+    ) -> (byte: UInt8, count: Int)? {
+        if HTMLUTF8Scanner.hasPrefix("&nbsp;", in: utf8, at: index) {
+            return (HTMLASCII.space, 6)
+        }
+        if HTMLUTF8Scanner.hasPrefix("&amp;", in: utf8, at: index) {
+            return (HTMLASCII.ampersand, 5)
+        }
+        if HTMLUTF8Scanner.hasPrefix("&lt;", in: utf8, at: index) {
+            return (HTMLASCII.lessThan, 4)
+        }
+        if HTMLUTF8Scanner.hasPrefix("&gt;", in: utf8, at: index) {
+            return (HTMLASCII.greaterThan, 4)
+        }
+        if HTMLUTF8Scanner.hasPrefix("&quot;", in: utf8, at: index) {
+            return (HTMLASCII.doubleQuote, 6)
+        }
+        if HTMLUTF8Scanner.hasPrefix("&apos;", in: utf8, at: index) {
+            return (HTMLASCII.singleQuote, 6)
         }
         return nil
-    }
-
-    private static func appendSeparator(to output: inout String) {
-        guard output.last?.isWhitespace != true else { return }
-        output.append(" ")
-    }
-
-    private static func decodeCommonEntities(in value: String) -> String {
-        value
-            .replacingOccurrences(of: "&nbsp;", with: " ")
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&apos;", with: "'")
     }
 }

@@ -380,4 +380,35 @@ struct HTMLSafeTruncateTests {
         let result = html.htmlTruncated(limit: 2)
         #expect(result == "<b></b><i></i><p>Te\u{2026}</p>")
     }
+
+    // MARK: - Out-of-Band Truncated Content
+
+    @Test func truncatedContentReturnsOutOfBandReadMoreWithoutPUAMarkers() {
+        let html = #"<p><strong><a href="https://example.com">Long linked text</a></strong></p>"#
+        let result = html.htmlTruncatedContent(maxLength: 4, readMoreText: "Read more")
+
+        #expect(result.html == #"<p><strong><a href="https://example.com">Long\#u{2026}</a></strong></p>"#)
+        #expect(result.readMoreText == "Read more")
+        #expect(!result.html.contains(HTMLReadMoreMarker.start))
+        #expect(!result.html.contains(HTMLReadMoreMarker.end))
+    }
+
+    @Test func untruncatedContentReturnsNilReadMoreText() {
+        let html = "<p>Short</p>"
+        let result = html.htmlTruncatedContent(maxLength: 50, readMoreText: "Read more")
+
+        #expect(result == HTMLTruncatedContent(html: "<p>Short</p>", readMoreText: nil))
+    }
+
+    @Test func zeroLimitTruncatedContentReturnsEmptyAndNilReadMore() {
+        let result = "<p>Hello</p>".htmlTruncatedContent(maxLength: 0, readMoreText: "Read more")
+
+        #expect(result == HTMLTruncatedContent(html: "", readMoreText: nil))
+    }
+
+    @Test func emptyReadMoreTextNormalizesToNil() {
+        let result = "<p>Hello World</p>".htmlTruncatedContent(maxLength: 5, readMoreText: "")
+
+        #expect(result == HTMLTruncatedContent(html: "<p>Hello\u{2026}</p>", readMoreText: nil))
+    }
 }

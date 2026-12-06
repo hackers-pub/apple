@@ -38,7 +38,13 @@ struct FontSettingsSnapshot: Equatable {
             if contentChanged || fontChanged {
                 context.coordinator.lastHTML = html
                 context.coordinator.lastFontSettings = currentFontSettings
-                webView.loadHTMLString(html, baseURL: nil)
+                let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
+                let css = HTMLStyles.generateComposePreviewCSS(
+                    fontSize: fontSettings.scaledSize(for: .body),
+                    fontFamily: fontSettings.cssFontFamily
+                )
+                let styledHTML = HTMLStyles.wrapHTML(sanitizedHTML, css: css)
+                webView.loadHTMLString(styledHTML, baseURL: nil)
             }
         }
 
@@ -75,6 +81,10 @@ struct FontSettingsSnapshot: Equatable {
             func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
                 if navigationAction.navigationType == .linkActivated {
                     if let url = navigationAction.request.url {
+                        guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
+                            decisionHandler(.cancel)
+                            return
+                        }
                         if ExternalURLOpeningPolicy.action(
                             for: url,
                             useInAppBrowser: false
@@ -125,8 +135,14 @@ struct FontSettingsSnapshot: Equatable {
                 context.coordinator.lastHTML = html
                 context.coordinator.lastFontSettings = currentFontSettings
                 context.coordinator.lastDynamicTypeSize = dynamicTypeSize
+                let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
+                let css = HTMLStyles.generateComposePreviewCSS(
+                    fontSize: fontSettings.scaledSize(for: .body),
+                    fontFamily: fontSettings.cssFontFamily
+                )
+                let styledHTML = HTMLStyles.wrapHTML(sanitizedHTML, css: css)
                 context.coordinator.beginInitialDocumentLoad()
-                webView.loadHTMLString(html, baseURL: nil)
+                webView.loadHTMLString(styledHTML, baseURL: nil)
             }
         }
 
@@ -186,35 +202,8 @@ struct FontSettingsSnapshot: Equatable {
                 isLoading.wrappedValue = false
             }
 
-            // swiftlint:disable:next line_length cyclomatic_complexity
+            // swiftlint:disable:next line_length
             func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-                if navigationAction.navigationType == .linkActivated {
-                    if let url = navigationAction.request.url {
-                        switch RendererLinkRoutingPolicy.action(
-                            for: url,
-                            hasNavigationCoordinator: navigationCoordinator != nil
-                        ) {
-                        case .consumeOwnedScheme:
-                            break
-                        case .inAppBrowser:
-                            (externalURLRouter ?? .shared).openInApp(url)
-                        case .external:
-                            (externalURLRouter ?? .shared).open(url)
-                        case .deepLink:
-                            if let navigationCoordinator {
-                                DeepLinkNavigator.open(
-                                    url,
-                                    authManager: authManager ?? .shared,
-                                    navigationCoordinator: navigationCoordinator,
-                                    externalURLRouter: externalURLRouter ?? .shared
-                                )
-                            }
-                        }
-                        decisionHandler(.cancel)
-                        return
-                    }
-                }
-
                 let kind: HTMLWebNavigationKind
                 switch navigationAction.navigationType {
                 case .linkActivated:
@@ -234,10 +223,35 @@ struct FontSettingsSnapshot: Equatable {
                 case .allowInitialDocument:
                     decisionHandler(.allow)
                 case let .route(url):
-                    (externalURLRouter ?? .shared).open(url)
+                    route(url: url)
                     decisionHandler(.cancel)
                 case .cancel:
                     decisionHandler(.cancel)
+                }
+            }
+
+            func route(url: URL) {
+                guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
+
+                switch RendererLinkRoutingPolicy.action(
+                    for: url,
+                    hasNavigationCoordinator: navigationCoordinator != nil
+                ) {
+                case .consumeOwnedScheme:
+                    break
+                case .inAppBrowser:
+                    (externalURLRouter ?? .shared).openInApp(url)
+                case .external:
+                    (externalURLRouter ?? .shared).open(url)
+                case .deepLink:
+                    if let navigationCoordinator {
+                        DeepLinkNavigator.open(
+                            url,
+                            authManager: authManager ?? .shared,
+                            navigationCoordinator: navigationCoordinator,
+                            externalURLRouter: externalURLRouter ?? .shared
+                        )
+                    }
                 }
             }
 

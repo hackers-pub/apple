@@ -43,7 +43,7 @@ struct MarkdownProductionLifecycleTests {
         let coordinator = try #require(webView.navigationDelegate as? MarkdownPreviewView.Coordinator)
         try await waitForMarkdownLifecycle(attempts: 500) {
             let text = try? await webView.evaluateJavaScript(
-                "document.querySelector('#second')?.textContent"
+                "document.querySelector('p')?.textContent"
             ) as? String
             return text == "second document"
         }

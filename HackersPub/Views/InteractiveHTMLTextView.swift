@@ -20,6 +20,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
     var sneakPeekPostId: String?
     var sneakPeekActorHandle: String?
     var sneakPeekShareURL: URL?
+    let readMoreText: String?
     let attributedStringImporter: HTMLAttributedStringImporter
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -37,6 +38,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
         sneakPeekPostId: String? = nil,
         sneakPeekActorHandle: String? = nil,
         sneakPeekShareURL: URL? = nil,
+        readMoreText: String? = nil,
         attributedStringImporter: HTMLAttributedStringImporter = .production
     ) {
         self.html = html
@@ -50,6 +52,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
         self.sneakPeekPostId = sneakPeekPostId
         self.sneakPeekActorHandle = sneakPeekActorHandle
         self.sneakPeekShareURL = sneakPeekShareURL
+        self.readMoreText = readMoreText
         self.attributedStringImporter = attributedStringImporter
     }
 
@@ -90,11 +93,23 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
 
         let cacheKey = HTMLTextRenderer.renderConfigurationKey(
             html: html,
+            readMoreText: readMoreText,
             font: font,
             fontSettings: fontSettings,
             dynamicTypeSize: dynamicTypeSize,
             color: color
         )
+        let bodyCacheKey: String? = if let readMoreText, !readMoreText.isEmpty {
+            HTMLTextRenderer.renderConfigurationKey(
+                html: html,
+                font: font,
+                fontSettings: fontSettings,
+                dynamicTypeSize: dynamicTypeSize,
+                color: color
+            )
+        } else {
+            nil
+        }
         let textStyle = HTMLTextRenderer.textStyle(for: font)
         let weight = HTMLTextRenderer.defaultWeight(for: textStyle)
         let uiFont = fontSettings.uiFont(for: textStyle, weight: weight)
@@ -104,7 +119,9 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             cacheKey: cacheKey,
             html: html,
             uiFont: uiFont,
-            uiColor: uiColor
+            uiColor: uiColor,
+            readMoreText: readMoreText,
+            bodyCacheKey: bodyCacheKey
         )
     }
 
@@ -158,7 +175,9 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             cacheKey: String,
             html: String,
             uiFont: UIFont,
-            uiColor: UIColor
+            uiColor: UIColor,
+            readMoreText: String? = nil,
+            bodyCacheKey: String? = nil
         ) {
             guard cacheKey != lastCacheKey else { return }
             lastCacheKey = cacheKey
@@ -169,12 +188,35 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             renderTask = Task { [weak self] in
                 guard let self else { return }
                 do {
-                    let attributed = try await importer(
-                        cacheKey: cacheKey,
-                        html: html,
-                        uiFont: uiFont,
-                        uiColor: uiColor
-                    )
+                    let attributed: NSAttributedString
+                    if let cached = await MainActor.run(body: {
+                        HTMLAttributedStringCache.shared.value(for: cacheKey)
+                    }) {
+                        attributed = cached
+                    } else if let readMoreText, !readMoreText.isEmpty {
+                        let imported = try await importer(
+                            cacheKey: bodyCacheKey ?? "\(cacheKey)#body",
+                            html: html,
+                            uiFont: uiFont,
+                            uiColor: uiColor
+                        )
+                        attributed = await MainActor.run {
+                            let combined = HTMLTextRenderer.appendingReadMore(
+                                readMoreText,
+                                to: imported,
+                                uiFont: uiFont
+                            )
+                            HTMLAttributedStringCache.shared.set(combined, for: cacheKey)
+                            return combined
+                        }
+                    } else {
+                        attributed = try await importer(
+                            cacheKey: cacheKey,
+                            html: html,
+                            uiFont: uiFont,
+                            uiColor: uiColor
+                        )
+                    }
                     guard !Task.isCancelled else { return }
                     await MainActor.run {
                         self.label?.attributedText = attributed
@@ -189,7 +231,8 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                         self.label?.attributedText = HTMLTextRenderer.visibleTextFallback(
                             html: html,
                             uiFont: uiFont,
-                            uiColor: uiColor
+                            uiColor: uiColor,
+                            readMoreText: readMoreText
                         )
                         self.label?.invalidateIntrinsicContentSize()
                         self.label?.setNeedsLayout()
@@ -265,7 +308,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             }
         }
 
-        private func linkTarget(at location: CGPoint) -> URL? {
+        func linkTarget(at location: CGPoint) -> URL? {
             guard let label,
                   let attributedText = label.attributedText,
                   attributedText.length > 0,
@@ -313,13 +356,18 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             let linkRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
             guard linkRect.insetBy(dx: -8, dy: -8).contains(containerPoint) else { return nil }
 
+            let candidate: URL?
             if let url = value as? URL {
-                return url
+                candidate = url
+            } else if let raw = value as? String {
+                candidate = URL(string: raw)
+            } else {
+                candidate = nil
             }
-            if let raw = value as? String {
-                return URL(string: raw)
+            guard let candidate, HTMLWebNavigationPolicy.isAllowedUserURL(candidate) else {
+                return nil
             }
-            return nil
+            return candidate
         }
 
         private func makePostContextMenuConfiguration(postId: String) -> UIContextMenuConfiguration {
@@ -580,7 +628,9 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             }
         }
 
-        private func route(url: URL) {
+        func route(url: URL) {
+            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
+
             switch RendererLinkRoutingPolicy.action(
                 for: url,
                 hasNavigationCoordinator: parent.navigationCoordinator != nil

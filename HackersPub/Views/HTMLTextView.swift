@@ -29,6 +29,7 @@ enum HTMLTextRenderer {
 
     static func renderConfigurationKey(
         html: String,
+        readMoreText: String? = nil,
         font: Font,
         fontSettings: FontSettingsManager,
         dynamicTypeSize: DynamicTypeSize,
@@ -36,6 +37,7 @@ enum HTMLTextRenderer {
     ) -> String {
         var hasher = Hasher()
         hasher.combine(html)
+        hasher.combine(readMoreText)
         hasher.combine(textStyle(for: font).rawValue)
         hasher.combine(fontSettings.selectedFontName)
         hasher.combine(fontSettings.fontSizeMultiplier)
@@ -76,7 +78,9 @@ enum HTMLTextRenderer {
         cacheKey: String,
         html: String,
         uiFont: UIFont,
-        uiColor: UIColor
+        uiColor: UIColor,
+        readMoreText: String? = nil,
+        allowsReadMoreMarkers: Bool = false
     ) async throws -> NSAttributedString {
         if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
             return cached
@@ -87,14 +91,19 @@ enum HTMLTextRenderer {
             rendered = styledAttributedString(
                 from: NSMutableAttributedString(string: html),
                 uiFont: uiFont,
-                uiColor: uiColor
+                uiColor: uiColor,
+                readMoreText: readMoreText,
+                allowsReadMoreMarkers: allowsReadMoreMarkers
             )
         } else {
-            guard let data = html.data(using: .utf8) else {
+            let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
+            guard let data = sanitizedHTML.data(using: .utf8) else {
                 return styledAttributedString(
-                    from: NSMutableAttributedString(string: html),
+                    from: NSMutableAttributedString(string: sanitizedHTML),
                     uiFont: uiFont,
-                    uiColor: uiColor
+                    uiColor: uiColor,
+                    readMoreText: readMoreText,
+                    allowsReadMoreMarkers: allowsReadMoreMarkers
                 )
             }
 
@@ -106,7 +115,13 @@ enum HTMLTextRenderer {
                 ],
                 documentAttributes: nil
             )
-            rendered = styledAttributedString(from: parsed, uiFont: uiFont, uiColor: uiColor)
+            rendered = styledAttributedString(
+                from: parsed,
+                uiFont: uiFont,
+                uiColor: uiColor,
+                readMoreText: readMoreText,
+                allowsReadMoreMarkers: allowsReadMoreMarkers
+            )
         }
 
         HTMLAttributedStringCache.shared.set(rendered, for: cacheKey)
@@ -117,57 +132,138 @@ enum HTMLTextRenderer {
     static func styledAttributedString(
         from attributed: NSAttributedString,
         uiFont: UIFont,
-        uiColor: UIColor
+        uiColor: UIColor,
+        readMoreText: String? = nil,
+        allowsReadMoreMarkers: Bool = false
     ) -> NSAttributedString {
         let mutableAttributed = NSMutableAttributedString(attributedString: attributed)
-        stripReadMoreMarkers(from: mutableAttributed)
+        if allowsReadMoreMarkers {
+            stripReadMoreMarkers(from: mutableAttributed)
+        }
         trimTrailingWhitespace(from: mutableAttributed)
         let fullRange = NSRange(location: 0, length: mutableAttributed.length)
 
-        guard fullRange.length > 0 else {
-            return NSAttributedString(attributedString: mutableAttributed)
-        }
-
-        var fontRuns: [(UIFont?, NSRange)] = []
-        mutableAttributed.enumerateAttribute(.font, in: fullRange) { value, range, _ in
-            fontRuns.append((value as? UIFont, range))
-        }
-        for (existingFont, range) in fontRuns {
-            mutableAttributed.addAttribute(
-                .font,
-                value: fontPreservingSemanticTraits(existingFont, on: uiFont),
-                range: range
-            )
-        }
-        mutableAttributed.addAttribute(.foregroundColor, value: uiColor, range: fullRange)
-
-        mutableAttributed.enumerateAttribute(.paragraphStyle, in: fullRange) { value, range, _ in
-            let paragraphStyle = ((value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle)
-                ?? NSMutableParagraphStyle()
-            paragraphStyle.lineHeightMultiple = 1.35
-            paragraphStyle.paragraphSpacingBefore = 0
-            paragraphStyle.lineBreakMode = .byWordWrapping
-            if NSMaxRange(range) == fullRange.length {
-                paragraphStyle.paragraphSpacing = 0
-            } else if paragraphStyle.paragraphSpacing == 0 {
-                paragraphStyle.paragraphSpacing = uiFont.pointSize * 0.25
+        if fullRange.length > 0 {
+            var fontRuns: [(UIFont?, NSRange)] = []
+            mutableAttributed.enumerateAttribute(.font, in: fullRange) { value, range, _ in
+                fontRuns.append((value as? UIFont, range))
             }
-            mutableAttributed.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+            for (existingFont, range) in fontRuns {
+                mutableAttributed.addAttribute(
+                    .font,
+                    value: fontPreservingSemanticTraits(existingFont, on: uiFont),
+                    range: range
+                )
+            }
+            mutableAttributed.addAttribute(.foregroundColor, value: uiColor, range: fullRange)
+
+            mutableAttributed.enumerateAttribute(.paragraphStyle, in: fullRange) { value, range, _ in
+                let paragraphStyle = ((value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle)
+                    ?? NSMutableParagraphStyle()
+                paragraphStyle.lineHeightMultiple = 1.35
+                paragraphStyle.paragraphSpacingBefore = 0
+                paragraphStyle.lineBreakMode = .byWordWrapping
+                if NSMaxRange(range) == fullRange.length {
+                    paragraphStyle.paragraphSpacing = 0
+                } else if paragraphStyle.paragraphSpacing == 0 {
+                    paragraphStyle.paragraphSpacing = uiFont.pointSize * 0.25
+                }
+                mutableAttributed.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+            }
+
+            var allowedLinkRanges: [NSRange] = []
+            var disallowedLinkRanges: [NSRange] = []
+            mutableAttributed.enumerateAttribute(.link, in: fullRange) { value, range, _ in
+                guard value != nil else { return }
+                if allowedLinkURL(from: value) != nil {
+                    allowedLinkRanges.append(range)
+                } else {
+                    disallowedLinkRanges.append(range)
+                }
+            }
+            for range in disallowedLinkRanges {
+                mutableAttributed.removeAttribute(.link, range: range)
+            }
+            for range in allowedLinkRanges {
+                mutableAttributed.addAttribute(.foregroundColor, value: richLinkColor, range: range)
+                mutableAttributed.addAttribute(.underlineStyle, value: 0, range: range)
+            }
+
+            if allowsReadMoreMarkers {
+                mutableAttributed.enumerateAttribute(readMoreAttribute, in: fullRange) { value, range, _ in
+                    guard value != nil else { return }
+                    mutableAttributed.addAttribute(.foregroundColor, value: richLinkColor, range: range)
+                }
+                mutableAttributed.removeAttribute(readMoreAttribute, range: fullRange)
+            }
         }
 
-        mutableAttributed.enumerateAttribute(.link, in: fullRange) { value, range, _ in
-            guard value != nil else { return }
-            mutableAttributed.addAttribute(.foregroundColor, value: richLinkColor, range: range)
-            mutableAttributed.addAttribute(.underlineStyle, value: 0, range: range)
-        }
-
-        mutableAttributed.enumerateAttribute(readMoreAttribute, in: fullRange) { value, range, _ in
-            guard value != nil else { return }
-            mutableAttributed.addAttribute(.foregroundColor, value: richLinkColor, range: range)
-        }
-        mutableAttributed.removeAttribute(readMoreAttribute, range: fullRange)
+        appendReadMore(readMoreText, to: mutableAttributed, uiFont: uiFont)
 
         return NSAttributedString(attributedString: mutableAttributed)
+    }
+
+    @MainActor
+    static func appendingReadMore(
+        _ readMoreText: String?,
+        to attributed: NSAttributedString,
+        uiFont: UIFont
+    ) -> NSAttributedString {
+        guard let readMoreText, !readMoreText.isEmpty else {
+            return attributed
+        }
+        let mutableAttributed = NSMutableAttributedString(attributedString: attributed)
+        appendReadMore(readMoreText, to: mutableAttributed, uiFont: uiFont)
+        return NSAttributedString(attributedString: mutableAttributed)
+    }
+
+    private static func allowedLinkURL(from value: Any?) -> URL? {
+        let candidate: URL?
+        if let url = value as? URL {
+            candidate = url
+        } else if let raw = value as? String {
+            candidate = URL(string: raw)
+        } else {
+            candidate = nil
+        }
+        guard let candidate, HTMLWebNavigationPolicy.isAllowedUserURL(candidate) else {
+            return nil
+        }
+        return candidate
+    }
+
+    private static func appendReadMore(
+        _ readMoreText: String?,
+        to attributed: NSMutableAttributedString,
+        uiFont: UIFont
+    ) {
+        guard let readMoreText, !readMoreText.isEmpty else { return }
+
+        let paragraphStyle: NSParagraphStyle
+        if attributed.length > 0,
+           let existing = attributed.attribute(
+               .paragraphStyle,
+               at: attributed.length - 1,
+               effectiveRange: nil
+           ) as? NSParagraphStyle
+        {
+            paragraphStyle = existing
+        } else {
+            let defaultStyle = NSMutableParagraphStyle()
+            defaultStyle.lineHeightMultiple = 1.35
+            defaultStyle.paragraphSpacingBefore = 0
+            defaultStyle.paragraphSpacing = 0
+            defaultStyle.lineBreakMode = .byWordWrapping
+            paragraphStyle = defaultStyle
+        }
+
+        let prefix = attributed.length > 0 ? " " : ""
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: uiFont,
+            .foregroundColor: richLinkColor,
+            .paragraphStyle: paragraphStyle
+        ]
+        attributed.append(NSAttributedString(string: prefix + readMoreText, attributes: attributes))
     }
 
     private static func stripReadMoreMarkers(from attributed: NSMutableAttributedString) {
@@ -220,12 +316,14 @@ enum HTMLTextRenderer {
     static func visibleTextFallback(
         html: String,
         uiFont: UIFont,
-        uiColor: UIColor
+        uiColor: UIColor,
+        readMoreText: String? = nil
     ) -> NSAttributedString {
         styledAttributedString(
             from: NSAttributedString(string: HTMLVisibleTextFallback.text(from: html)),
             uiFont: uiFont,
-            uiColor: uiColor
+            uiColor: uiColor,
+            readMoreText: readMoreText
         )
     }
 
@@ -277,7 +375,8 @@ enum HTMLTextRenderer {
     }
 
     static func requiresHTMLParsing(_ text: String) -> Bool {
-        text.contains("<") || text.contains("&")
+        let utf8 = text.utf8
+        return utf8.contains(HTMLASCII.lessThan) || utf8.contains(HTMLASCII.ampersand)
     }
 }
 
@@ -285,6 +384,7 @@ struct HTMLTextView: View {
     let html: String
     let font: Font
     let color: Color
+    let readMoreText: String?
     let attributedStringImporter: HTMLAttributedStringImporter
     @State private var attributedText: AttributedString?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -294,11 +394,13 @@ struct HTMLTextView: View {
         html: String,
         font: Font = .body,
         color: Color = .primary,
+        readMoreText: String? = nil,
         attributedStringImporter: HTMLAttributedStringImporter = .production
     ) {
         self.html = html
         self.font = font
         self.color = color
+        self.readMoreText = readMoreText
         self.attributedStringImporter = attributedStringImporter
     }
 
@@ -307,16 +409,42 @@ struct HTMLTextView: View {
             if let attributedText {
                 Text(attributedText)
             } else {
-                Text(HTMLVisibleTextFallback.text(from: html))
+                Text(fallbackText)
             }
         }
         .tint(Color(uiColor: HTMLTextRenderer.richLinkColor))
+        .environment(\.openURL, OpenURLAction { url in
+            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
+                return .discarded
+            }
+            ExternalURLRouter.shared.open(url)
+            return .handled
+        })
         .task(id: renderConfigurationKey) {
             await parseHTML(cacheKey: renderConfigurationKey)
         }
     }
 
+    private var fallbackText: String {
+        let base = HTMLVisibleTextFallback.text(from: html)
+        guard let readMoreText, !readMoreText.isEmpty else {
+            return base
+        }
+        return base.isEmpty ? readMoreText : "\(base) \(readMoreText)"
+    }
+
     private var renderConfigurationKey: String {
+        HTMLTextRenderer.renderConfigurationKey(
+            html: html,
+            readMoreText: readMoreText,
+            font: font,
+            fontSettings: fontSettings,
+            dynamicTypeSize: dynamicTypeSize,
+            color: color
+        )
+    }
+
+    private var bodyRenderConfigurationKey: String {
         HTMLTextRenderer.renderConfigurationKey(
             html: html,
             font: font,
@@ -355,7 +483,27 @@ struct HTMLTextView: View {
         uiFont: UIFont,
         uiColor: UIColor
     ) async -> NSAttributedString {
+        if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
+            return cached
+        }
+
         do {
+            if let readMoreText, !readMoreText.isEmpty {
+                let imported = try await attributedStringImporter(
+                    cacheKey: bodyRenderConfigurationKey,
+                    html: html,
+                    uiFont: uiFont,
+                    uiColor: uiColor
+                )
+                let combined = HTMLTextRenderer.appendingReadMore(
+                    readMoreText,
+                    to: imported,
+                    uiFont: uiFont
+                )
+                HTMLAttributedStringCache.shared.set(combined, for: cacheKey)
+                return combined
+            }
+
             return try await attributedStringImporter(
                 cacheKey: cacheKey,
                 html: html,
@@ -366,7 +514,8 @@ struct HTMLTextView: View {
             return HTMLTextRenderer.visibleTextFallback(
                 html: html,
                 uiFont: uiFont,
-                uiColor: uiColor
+                uiColor: uiColor,
+                readMoreText: readMoreText
             )
         }
     }

@@ -33,6 +33,55 @@ struct MediaItem: Identifiable {
     }
 }
 
+extension MediaItem {
+    /// Returns one unique ID per input position. The first occurrence of every
+    /// original ID keeps it, and every original ID is reserved before any
+    /// suffix is allocated, so a duplicate can never take an ID (such as
+    /// `photo#2`) that a later item already owns.
+    static func uniqueIDs(for ids: [String]) -> [String] {
+        var reservedIDs = Set(ids)
+        var claimedOriginalIDs = Set<String>()
+        claimedOriginalIDs.reserveCapacity(ids.count)
+        var nextSuffix: [String: Int] = [:]
+
+        return ids.map { id in
+            if claimedOriginalIDs.insert(id).inserted {
+                return id
+            }
+
+            var suffix = nextSuffix[id] ?? 2
+            var candidate = "\(id)#\(suffix)"
+            while reservedIDs.contains(candidate) {
+                suffix += 1
+                candidate = "\(id)#\(suffix)"
+            }
+            reservedIDs.insert(candidate)
+            nextSuffix[id] = suffix + 1
+            return candidate
+        }
+    }
+
+    static func disambiguatedItems(_ items: [MediaItem]) -> [MediaItem] {
+        zip(items, uniqueIDs(for: items.map(\.id))).map { item, uniqueID in
+            guard uniqueID != item.id else { return item }
+            return MediaItem(
+                id: uniqueID,
+                url: item.url,
+                thumbnailUrl: item.thumbnailUrl,
+                alt: item.alt,
+                width: item.width,
+                height: item.height
+            )
+        }
+    }
+}
+
+private struct SelectedMediaPresentation: Identifiable {
+    let id: String
+    let index: Int
+    let item: MediaItem
+}
+
 struct HTMLContentView: View {
     let html: String
     let media: [MediaItem]
@@ -43,7 +92,8 @@ struct HTMLContentView: View {
     var sneakPeekPostId: String?
     var sneakPeekActorHandle: String?
     var sneakPeekShareURL: URL?
-    @State private var selectedMedia: MediaItem?
+    var readMoreText: String? = nil
+    @State private var selectedMedia: SelectedMediaPresentation?
     @State private var richContentState = HTMLContentReloadState()
     @State private var lightweightTextHeight: CGFloat = 0
     @State private var mediaContainerWidth: CGFloat = 0
@@ -164,7 +214,8 @@ struct HTMLContentView: View {
                             color: .primary,
                             authManager: authManager,
                             navigationCoordinator: navigationCoordinator,
-                            externalURLRouter: externalURLRouter
+                            externalURLRouter: externalURLRouter,
+                            readMoreText: readMoreText
                         )
                     } else {
                         InteractiveHTMLTextView(
@@ -178,7 +229,8 @@ struct HTMLContentView: View {
                             externalURLRouter: externalURLRouter,
                             sneakPeekPostId: sneakPeekPostId,
                             sneakPeekActorHandle: sneakPeekActorHandle,
-                            sneakPeekShareURL: sneakPeekShareURL
+                            sneakPeekShareURL: sneakPeekShareURL,
+                            readMoreText: readMoreText
                         )
                     }
                 }
@@ -191,7 +243,7 @@ struct HTMLContentView: View {
                     lightweightTextHeight = 0
                 }
             } else {
-                HTMLTextView(html: html)
+                HTMLTextView(html: html, readMoreText: readMoreText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 4)
                     .padding(.bottom, 2)
@@ -201,7 +253,7 @@ struct HTMLContentView: View {
             if !plan.media.isEmpty {
                 TabView {
                     if mediaContainerWidth > 0 {
-                        ForEach(plan.media) { mediaPlan in
+                        ForEach(Array(plan.media.enumerated()), id: \.element.id) { index, mediaPlan in
                             HTMLRetryableRemoteImage(
                                 url: mediaPlan.sourceURL,
                                 alternativeText: mediaPlan.item.alt,
@@ -211,14 +263,22 @@ struct HTMLContentView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
                             .onTapGesture {
-                                selectedMedia = mediaPlan.item
+                                selectedMedia = SelectedMediaPresentation(
+                                    id: mediaPlan.id,
+                                    index: index,
+                                    item: mediaPlan.item
+                                )
                             }
                             .uiContextMenu(
                                 makeConfiguration: {
                                     makeMediaContextMenuConfiguration(for: mediaPlan.item)
                                 },
                                 onCommit: {
-                                    selectedMedia = mediaPlan.item
+                                    selectedMedia = SelectedMediaPresentation(
+                                        id: mediaPlan.id,
+                                        index: index,
+                                        item: mediaPlan.item
+                                    )
                                 }
                             )
                         }
@@ -247,10 +307,11 @@ struct HTMLContentView: View {
                 }
             }
         }
-        .fullScreenCover(item: $selectedMedia) { item in
+        .fullScreenCover(item: $selectedMedia) { selection in
             FullScreenImageView(
-                mediaItem: item,
+                mediaItem: selection.item,
                 allMedia: media,
+                initialIndex: selection.index,
                 onClose: {
                     selectedMedia = nil
                 }
@@ -276,6 +337,8 @@ struct HTMLContentView: View {
     }
 
     private func openLink(_ url: URL) {
+        guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
+
         switch RendererLinkRoutingPolicy.action(for: url, hasNavigationCoordinator: true) {
         case .consumeOwnedScheme:
             return
@@ -458,6 +521,7 @@ struct PostContentPreviewView: View {
     var sneakPeekPostId: String?
     var sneakPeekActorHandle: String?
     var sneakPeekShareURL: URL?
+    var readMoreText: String? = nil
 
     var body: some View {
         HTMLContentView(
@@ -469,7 +533,8 @@ struct PostContentPreviewView: View {
             suppressLongPressInteractions: suppressLongPressInteractions,
             sneakPeekPostId: sneakPeekPostId,
             sneakPeekActorHandle: sneakPeekActorHandle,
-            sneakPeekShareURL: sneakPeekShareURL
+            sneakPeekShareURL: sneakPeekShareURL,
+            readMoreText: readMoreText
         )
     }
 }
@@ -482,6 +547,7 @@ struct EmbeddedPostContentPreviewView: View {
     var sneakPeekPostId: String?
     var sneakPeekActorHandle: String?
     var sneakPeekShareURL: URL?
+    var readMoreText: String? = nil
 
     var body: some View {
         HTMLContentView(
@@ -493,7 +559,8 @@ struct EmbeddedPostContentPreviewView: View {
             suppressLongPressInteractions: suppressLongPressInteractions,
             sneakPeekPostId: sneakPeekPostId,
             sneakPeekActorHandle: sneakPeekActorHandle,
-            sneakPeekShareURL: sneakPeekShareURL
+            sneakPeekShareURL: sneakPeekShareURL,
+            readMoreText: readMoreText
         )
     }
 }
@@ -606,6 +673,7 @@ struct FullScreenImageView: View {
     init(
         mediaItem: MediaItem,
         allMedia: [MediaItem],
+        initialIndex: Int? = nil,
         showsToolbar: Bool = true,
         showsAltText: Bool = true,
         onClose: (() -> Void)? = nil
@@ -615,7 +683,11 @@ struct FullScreenImageView: View {
         self.showsToolbar = showsToolbar
         self.showsAltText = showsAltText
         self.onClose = onClose
-        let index = HTMLMediaPager.initialIndex(for: mediaItem, in: allMedia)
+        let index = HTMLMediaPager.resolvedInitialIndex(
+            preferredIndex: initialIndex,
+            for: mediaItem,
+            in: allMedia
+        )
         _currentIndex = State(initialValue: index)
     }
 
@@ -633,7 +705,7 @@ struct FullScreenImageView: View {
             imagePage(mediaItem)
         } else {
             TabView(selection: $currentIndex) {
-                ForEach(Array(allMedia.enumerated()), id: \.element.id) { index, item in
+                ForEach(Array(allMedia.enumerated()), id: \.offset) { index, item in
                     imagePage(item)
                         .tag(index)
                 }

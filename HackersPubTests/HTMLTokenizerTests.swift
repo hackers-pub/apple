@@ -81,4 +81,79 @@ struct HTMLTokenizerTests {
             .closeTag(raw: "</p>", name: "p")
         ])
     }
+
+    @Test func tokenizerSplitsASCIIDelimitersAcrossGraphemeClusterBoundaries() {
+        let prependStyle = HTMLTokenizer.tokenize("\u{0600}<style>body{}</style><p>Ok</p>")
+        #expect(prependStyle == [
+            .text("\u{0600}"),
+            .openTag(raw: "<style>", name: "style"),
+            .unsafeContent(raw: "body{}", name: "style"),
+            .closeTag(raw: "</style>", name: "style"),
+            .openTag(raw: "<p>", name: "p"),
+            .text("Ok"),
+            .closeTag(raw: "</p>", name: "p")
+        ])
+
+        let zwjAfterCloseScript = HTMLTokenizer.tokenize("<script>evil</script>\u{200D}<p>After</p>")
+        #expect(zwjAfterCloseScript == [
+            .openTag(raw: "<script>", name: "script"),
+            .unsafeContent(raw: "evil", name: "script"),
+            .closeTag(raw: "</script>", name: "script"),
+            .text("\u{200D}"),
+            .openTag(raw: "<p>", name: "p"),
+            .text("After"),
+            .closeTag(raw: "</p>", name: "p")
+        ])
+
+        let zwjAfterOpenTag = HTMLTokenizer.tokenize("<p>\u{200D}Hi</p>")
+        #expect(zwjAfterOpenTag == [
+            .openTag(raw: "<p>", name: "p"),
+            .text("\u{200D}Hi"),
+            .closeTag(raw: "</p>", name: "p")
+        ])
+
+        let combiningAfterQuote = HTMLTokenizer.tokenize("<img alt=\"a\"\u{0301} src=\"u.jpg\">")
+        #expect(combiningAfterQuote == [
+            .voidTag(raw: "<img alt=\"a\"\u{0301} src=\"u.jpg\">", name: "img")
+        ])
+
+        let graphemeClusteredEntity = HTMLTokenizer.tokenize("\u{0600}&amp;\u{0301}")
+        #expect(graphemeClusteredEntity == [
+            .text("\u{0600}"),
+            .entity(raw: "&amp;", decoded: "&"),
+            .text("\u{0301}")
+        ])
+    }
+
+    @Test func tokenizerHandlesAdversarialUnclosedTagInputsInLinearTime() {
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            let strayLessThan = String(repeating: "<", count: 32_000)
+            let strayTokens = HTMLTokenizer.tokenize(strayLessThan)
+            #expect(strayTokens.count == 32_000)
+
+            let strayWithClose = strayLessThan + ">"
+            let strayWithCloseTokens = HTMLTokenizer.tokenize(strayWithClose)
+            #expect(strayWithCloseTokens.count == 32_001)
+            #expect(strayWithCloseTokens.last == .text(">"))
+
+            let unclosedTags = String(repeating: "<a ", count: 12_000)
+            let unclosedTagTokens = HTMLTokenizer.tokenize(unclosedTags)
+            #expect(unclosedTagTokens.count == 24_000)
+
+            let contiguousPseudoTags = String(repeating: "<a", count: 12_000)
+            let contiguousTokens = HTMLTokenizer.tokenize(contiguousPseudoTags)
+            #expect(contiguousTokens.count == 24_000)
+
+            let unclosedQuotedTags = String(repeating: "<a x=\"", count: 12_001) + ">"
+            let unclosedQuotedTokens = HTMLTokenizer.tokenize(unclosedQuotedTags)
+            #expect(!unclosedQuotedTokens.isEmpty)
+
+            let quoteHidingClose = String(repeating: "<a ", count: 12_000) + "\" >"
+            let quoteHidingCloseTokens = HTMLTokenizer.tokenize(quoteHidingClose)
+            #expect(quoteHidingCloseTokens.first == .text("<"))
+        }
+
+        #expect(elapsed < .seconds(2))
+    }
 }
