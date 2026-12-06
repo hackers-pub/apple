@@ -175,6 +175,7 @@ struct SearchServiceTests {
         guard didStart else {
             search.cancel()
             network.cancelPosts()
+            _ = try? await search.value
             return
         }
         search.cancel()
@@ -292,11 +293,12 @@ private final class SuspendedGuestSearchNetwork {
     private(set) var actorQueries: [String] = []
 
     func makeNetwork() -> SearchNetwork {
+        // Capture strongly: a late search task must never touch a freed fixture.
         SearchNetwork(
-            searchPosts: { [unowned self] _ in
+            searchPosts: { _ in
                 try await self.loadPosts()
             },
-            searchActors: { [unowned self] query in
+            searchActors: { query in
                 self.actorQueries.append(query)
                 return []
             },
@@ -306,12 +308,12 @@ private final class SuspendedGuestSearchNetwork {
         )
     }
 
-    func waitForPostRequest(timeout: Duration = .seconds(1)) async -> Bool {
+    func waitForPostRequest(timeout: Duration = .seconds(10)) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
         while postContinuation == nil {
             guard clock.now < deadline else { return false }
-            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(5))
         }
         return true
     }

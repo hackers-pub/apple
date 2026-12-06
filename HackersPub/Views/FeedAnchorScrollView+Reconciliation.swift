@@ -161,12 +161,16 @@ extension FeedAnchorScrollView {
             latestCommandFrameGeneration = commandFrame.generation
             latestCommandFrameTimestamp = commandFrame.timestamp
             latestIssuedTargetY = nil
+            pendingPositionRestore = nil
             updatedPosition.scrollTo(id: id, anchor: .top)
         case let .position(targetY):
             latestCommandPhase = "position"
             latestCommandFrameGeneration = commandFrame.generation
             latestCommandFrameTimestamp = commandFrame.timestamp
             latestIssuedTargetY = targetY
+            pendingPositionRestore = measurement.scrollMetrics.flatMap {
+                FeedScrollPositionRestore(targetY: targetY, metrics: $0)
+            }
             updatedPosition.scrollTo(y: targetY)
         }
         var transaction = Transaction()
@@ -219,6 +223,27 @@ extension FeedAnchorScrollView {
         watchdogTask?.cancel()
         watchdogTask = nil
         watchdogToken = nil
+    }
+
+    /// Stores an applied `scrollTo(y:)` target a second time once the scroll view has moved for it.
+    ///
+    /// See `FeedScrollPositionRestore`. The scroll metrics that report the move are published
+    /// from the render that applied the first store, so this second store always lands on a
+    /// later frame, which is what makes SwiftUI's resolution of the target stable.
+    func restorePositionTargetIfApplied(observedOffsetY: CGFloat) {
+        guard let restore = pendingPositionRestore,
+              restore.isApplied(observedOffsetY: observedOffsetY)
+        else {
+            return
+        }
+        pendingPositionRestore = nil
+        var updatedPosition = scrollPosition
+        updatedPosition.scrollTo(y: restore.targetY)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            scrollPosition = updatedPosition
+        }
     }
 
     func schedule(_ command: FeedScrollCommand<ID>) {
@@ -331,5 +356,29 @@ extension FeedAnchorScrollView {
                 viewportHeight: measurement.scrollMetrics?.viewportHeight
             )
         )
+    }
+}
+
+/// A logical `scrollTo(y:)` target that must be stored again after it first applies.
+///
+/// With a nonzero adjusted top inset, SwiftUI resolves the first `y` target stored after an id
+/// or edge target as `y - adjustedContentInset.top`, but the first unrelated view update after
+/// that re-resolves the same stored target as a raw content offset `y`, moving the content by
+/// the top inset and possibly past the adjusted bottom range. Storing the same target again on
+/// a later frame makes the resolution stable, and also undoes such a move if it already happened.
+struct FeedScrollPositionRestore: Equatable {
+    let targetY: CGFloat
+    let issuedFromOffsetY: CGFloat
+
+    /// Returns nil when the top inset is zero, where both resolutions agree.
+    init?(targetY: CGFloat, metrics: FeedScrollMetrics) {
+        guard abs(metrics.topInset) >= 0.5 else { return nil }
+        self.targetY = targetY
+        issuedFromOffsetY = metrics.contentOffsetY
+    }
+
+    /// Whether the scroll view has moved for the first store of the target.
+    func isApplied(observedOffsetY: CGFloat) -> Bool {
+        abs(observedOffsetY - issuedFromOffsetY) >= 0.5
     }
 }

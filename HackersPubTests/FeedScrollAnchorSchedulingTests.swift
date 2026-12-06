@@ -158,30 +158,60 @@ struct FeedScrollAnchorSchedulingTests {
 
     @Test("SOC-13: the production scheduler preserves its arm on replacement and cancels stale work")
     @MainActor
-    func productionSchedulerPreservesArmOnReplacementAndCancels() async {
-        let scheduler = FeedScrollCommandDisplayLinkScheduler()
+    func productionSchedulerPreservesArmOnReplacementAndCancels() {
+        // The production scheduler is driven by an injected frame source so each physical
+        // tick is delivered exactly when the test says. Pacing a real CADisplayLink with a
+        // second, independent display link is a race: under main-thread load the scheduler's
+        // link can tick twice before the awaiting test resumes.
+        let frameSource = ManualFeedScrollDisplayFrameSource()
+        let scheduler = FeedScrollCommandDisplayLinkScheduler(frameSource: frameSource)
         defer { scheduler.cancel() }
         var executedTokens = [String]()
 
         scheduler.schedule { frame in
             executedTokens.append("1-\(frame.generation)")
         }
-        await awaitNextDisplayFrame()
+        frameSource.fireFrame()
         #expect(executedTokens.isEmpty)
         scheduler.schedule { frame in
             executedTokens.append("2-\(frame.generation)")
         }
-        await awaitNextDisplayFrame()
+        #expect(frameSource.startCount == 1)
+        frameSource.fireFrame()
 
         #expect(executedTokens == ["2-2"])
+        #expect(!frameSource.isRunning)
         scheduler.schedule { frame in
             executedTokens.append("3-\(frame.generation)")
         }
+        #expect(frameSource.isRunning)
         scheduler.cancel()
-        await awaitNextDisplayFrame()
-        await awaitNextDisplayFrame()
+        #expect(!frameSource.isRunning)
+        frameSource.fireFrame()
+        frameSource.fireFrame()
 
         #expect(executedTokens == ["2-2"])
+    }
+
+    @Test(
+        "SOC-13: the display-link frame source defers an operation to the scheduler's second physical tick",
+        .timeLimit(.minutes(1))
+    )
+    @MainActor
+    func displayLinkSchedulerExecutesOnItsSecondPhysicalTick() async {
+        let scheduler = FeedScrollCommandDisplayLinkScheduler()
+        defer { scheduler.cancel() }
+
+        // The awaited event is the operation itself; generations count the scheduler's own
+        // CADisplayLink ticks, so the result does not depend on wall-clock or frame pacing.
+        let frame = await withCheckedContinuation { continuation in
+            scheduler.schedule { frame in
+                continuation.resume(returning: frame)
+            }
+        }
+
+        #expect(frame.generation == 2)
+        #expect(frame.timestamp > 0)
     }
 }
 

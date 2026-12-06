@@ -103,34 +103,78 @@ protocol FeedScrollCommandFrameScheduling: AnyObject {
     func cancel()
 }
 
+/// A source of physical display-frame callbacks for `FeedScrollCommandDisplayLinkScheduler`.
+///
+/// `start` delivers every display tick's timestamp to `onFrame` until `stop` is called.
 @MainActor
-final class FeedScrollCommandDisplayLinkScheduler: NSObject, FeedScrollCommandFrameScheduling {
-    private var displayLink: CADisplayLink?
-    private var pendingOperation: FeedScrollCommandFrameOperation?
-    private var commandFrameGeneration = 0
-    private var eligibleFrameGeneration: Int?
+protocol FeedScrollDisplayFrameSource: AnyObject {
+    var isRunning: Bool { get }
+    func start(onFrame: @escaping @MainActor (TimeInterval) -> Void)
+    func stop()
+}
 
-    func schedule(_ operation: @escaping FeedScrollCommandFrameOperation) {
-        pendingOperation = operation
+@MainActor
+final class FeedScrollDisplayLinkFrameSource: NSObject, FeedScrollDisplayFrameSource {
+    private var displayLink: CADisplayLink?
+    private var onFrame: (@MainActor (TimeInterval) -> Void)?
+
+    var isRunning: Bool {
+        displayLink != nil
+    }
+
+    func start(onFrame: @escaping @MainActor (TimeInterval) -> Void) {
+        self.onFrame = onFrame
         guard displayLink == nil else { return }
 
         let displayLink = CADisplayLink(target: self, selector: #selector(displayFrameDidFire(_:)))
         self.displayLink = displayLink
-        // The first callback only establishes a physical-frame boundary for work
-        // enqueued from a SwiftUI measurement callback. The operation runs on a
-        // later display tick, never in that originating render frame.
-        eligibleFrameGeneration = commandFrameGeneration + 2
         displayLink.add(to: .main, forMode: .common)
     }
 
-    func cancel() {
-        pendingOperation = nil
-        eligibleFrameGeneration = nil
+    func stop() {
+        onFrame = nil
         displayLink?.invalidate()
         displayLink = nil
     }
 
     @objc private func displayFrameDidFire(_ displayLink: CADisplayLink) {
+        onFrame?(displayLink.timestamp)
+    }
+}
+
+@MainActor
+final class FeedScrollCommandDisplayLinkScheduler: FeedScrollCommandFrameScheduling {
+    private let frameSource: any FeedScrollDisplayFrameSource
+    private var pendingOperation: FeedScrollCommandFrameOperation?
+    private var commandFrameGeneration = 0
+    private var eligibleFrameGeneration: Int?
+
+    init(frameSource: (any FeedScrollDisplayFrameSource)? = nil) {
+        self.frameSource = frameSource ?? FeedScrollDisplayLinkFrameSource()
+    }
+
+    func schedule(_ operation: @escaping FeedScrollCommandFrameOperation) {
+        pendingOperation = operation
+        guard !frameSource.isRunning else { return }
+
+        // The first callback only establishes a physical-frame boundary for work
+        // enqueued from a SwiftUI measurement callback. The operation runs on a
+        // later display tick, never in that originating render frame.
+        eligibleFrameGeneration = commandFrameGeneration + 2
+        // The frame source retains this scheduler until `stop`, matching a display
+        // link that retains its target until it is invalidated.
+        frameSource.start { timestamp in
+            self.displayFrameDidFire(timestamp: timestamp)
+        }
+    }
+
+    func cancel() {
+        pendingOperation = nil
+        eligibleFrameGeneration = nil
+        frameSource.stop()
+    }
+
+    private func displayFrameDidFire(timestamp: TimeInterval) {
         guard let pendingOperation else { return }
 
         commandFrameGeneration &+= 1
@@ -138,12 +182,11 @@ final class FeedScrollCommandDisplayLinkScheduler: NSObject, FeedScrollCommandFr
 
         self.pendingOperation = nil
         eligibleFrameGeneration = nil
-        displayLink.invalidate()
-        self.displayLink = nil
+        frameSource.stop()
         pendingOperation(
             FeedScrollCommandFrame(
                 generation: commandFrameGeneration,
-                timestamp: displayLink.timestamp
+                timestamp: timestamp
             )
         )
     }

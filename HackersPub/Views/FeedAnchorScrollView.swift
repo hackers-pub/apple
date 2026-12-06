@@ -138,6 +138,7 @@ struct FeedAnchorScrollView<ID: Hashable & Sendable, Content: View>: View {
     @State var latestCommandPhase: String?
     @State var latestCommandFrameGeneration: Int?
     @State var latestCommandFrameTimestamp: TimeInterval?
+    @State var pendingPositionRestore: FeedScrollPositionRestore?
     let onDiagnostic: ((FeedAnchorScrollDiagnostics<ID>) -> Void)?
     let measurementMetricsAdmission: (@MainActor (FeedScrollMetrics) -> Bool)?
     let watchdogTimeout: Duration
@@ -260,15 +261,12 @@ extension FeedAnchorScrollView {
     }
 
     func receiveScrollMetrics(_ metrics: FeedScrollMetrics, measurementEpoch: Int) {
-        guard measurementMetricsAdmission?(metrics) ?? true else {
+        guard measurementMetricsAdmission?(metrics) ?? true,
+              measurementBuffer.acceptScrollMetrics(metrics, measurementEpoch: measurementEpoch)
+        else {
             return
         }
-        guard measurementBuffer.acceptScrollMetrics(
-            metrics,
-            measurementEpoch: measurementEpoch
-        ) else {
-            return
-        }
+        restorePositionTargetIfApplied(observedOffsetY: metrics.contentOffsetY)
         scheduleMeasurementReconciliation()
     }
 
@@ -341,6 +339,7 @@ extension FeedAnchorScrollView {
     }
 
     func handleDisappear() {
+        pendingPositionRestore = nil
         pendingMaterializationSequence = pendingRestoration?.sequence
         measurementBuffer.clearForDisappearance(layoutRevision: layoutRevision)
         attemptTracker.reset()

@@ -86,6 +86,33 @@ final class ManualFeedScrollCommandFrameScheduler: FeedScrollCommandFrameSchedul
     }
 }
 
+/// Drives `FeedScrollCommandDisplayLinkScheduler` one physical frame at a time.
+@MainActor
+final class ManualFeedScrollDisplayFrameSource: FeedScrollDisplayFrameSource {
+    private var onFrame: (@MainActor (TimeInterval) -> Void)?
+    private var timestamp: TimeInterval = 0
+    private(set) var startCount = 0
+
+    var isRunning: Bool {
+        onFrame != nil
+    }
+
+    func start(onFrame: @escaping @MainActor (TimeInterval) -> Void) {
+        startCount &+= 1
+        self.onFrame = onFrame
+    }
+
+    func stop() {
+        onFrame = nil
+    }
+
+    /// Delivers one display tick, as a running display link would; a stopped source delivers nothing.
+    func fireFrame() {
+        timestamp += 1
+        onFrame?(timestamp)
+    }
+}
+
 @MainActor
 func waitForDisplayFrames(until predicate: () -> Bool) async -> Bool {
     for _ in 0 ..< 12 {
