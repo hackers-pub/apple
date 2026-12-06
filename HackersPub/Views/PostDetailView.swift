@@ -236,6 +236,26 @@ struct PostDetailView: View {
         authManager.isAuthenticated
     }
 
+    /// Report targets for the detail overflow menu, or `nil` when the viewer
+    /// is signed out or wrote the post.  A repost reports the original post
+    /// and its author, never the boost wrapper or the booster.
+    private func reportTargets(
+        post: HackersPub.PostDetailQuery.Data.Node.AsPost
+    ) -> (post: ReportContentTarget, author: ReportContentTarget)? {
+        guard canPerformEngagementActions else { return nil }
+        let authorID = post.sharedPost?.actor.id ?? post.actor.id
+        let authorHandle = post.sharedPost?.actor.handle ?? post.actor.handle
+        if let viewerHandle = authManager.currentAccount?.handle,
+           viewerHandle.caseInsensitiveCompare(authorHandle) == .orderedSame {
+            return nil
+        }
+        let postID = post.sharedPost?.id ?? post.id
+        return (
+            post: ReportContentTarget(id: postID, kind: .post, handle: authorHandle),
+            author: ReportContentTarget(id: authorID, kind: .actor, handle: authorHandle)
+        )
+    }
+
     private var selectedArticleContentHTML: String? {
         if !showingOriginalArticle, let translatedArticleContent {
             return translatedArticleContent.content
@@ -844,6 +864,10 @@ struct PostDetailView: View {
                                 .buttonStyle(.borderless)
                                 .foregroundStyle(.red)
                                 .accessibilityLabel(NSLocalizedString("post.action.delete", comment: "Delete post"))
+                            }
+
+                            if let reportTargets = reportTargets(post: post) {
+                                PostReportMenu(postTarget: reportTargets.post, authorTarget: reportTargets.author)
                             }
                         }
                         .foregroundStyle(.secondary)

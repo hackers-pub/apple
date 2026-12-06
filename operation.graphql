@@ -2966,3 +2966,41 @@ mutation RemoveNewsExcludedPatternMutation($id: UUID!) {
     }
   }
 }
+
+query ReportTargetQuery($id: ID!) {
+  node(id: $id) {
+    __typename
+    ... on Actor {
+      id
+      local
+      isViewer
+    }
+    ... on Post {
+      id
+      actor {
+        id
+        local
+        isViewer
+      }
+    }
+  }
+}
+
+mutation ReportContentMutation($targetId: ID!, $reason: String!, $forwardToRemote: Boolean) {
+  reportContent(targetId: $targetId, reason: $reason, forwardToRemote: $forwardToRemote) {
+    __typename
+    ... on Flag {
+      id
+      status
+    }
+    ... on InvalidInputError {
+      inputPath
+    }
+    ... on DuplicateReportError {
+      duplicateReport
+    }
+    ... on NotAuthenticatedError {
+      notAuthenticated
+    }
+  }
+}

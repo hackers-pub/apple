@@ -65,6 +65,7 @@ public extension HackersPub {
       case "CustomEmojiReactionGroup": return HackersPub.Objects.CustomEmojiReactionGroup
       case "DeleteArticleDraftPayload": return HackersPub.Objects.DeleteArticleDraftPayload
       case "DeletePostPayload": return HackersPub.Objects.DeletePostPayload
+      case "DuplicateReportError": return HackersPub.Objects.DuplicateReportError
       case "EmailLoginUnavailableError": return HackersPub.Objects.EmailLoginUnavailableError
       case "EmojiReactionGroup": return HackersPub.Objects.EmojiReactionGroup
       case "EmptySearchQueryError": return HackersPub.Objects.EmptySearchQueryError

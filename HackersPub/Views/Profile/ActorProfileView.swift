@@ -34,6 +34,8 @@ private struct ActorProfileActionMenu: View {
     let state: ActorRelationshipState
     let isPerformingAction: Bool
     let onAction: (ActorRelationshipAction) -> Void
+    let reportActionTitle: String
+    let onReport: () -> Void
 
     var body: some View {
         Menu {
@@ -57,9 +59,17 @@ private struct ActorProfileActionMenu: View {
                 )
             }
             .disabled(isPerformingAction)
+
+            Button {
+                onReport()
+            } label: {
+                Label(reportActionTitle, systemImage: "flag")
+            }
+            .accessibilityIdentifier("profile.action.report")
         } label: {
             Image(systemName: "ellipsis.circle")
         }
+        .accessibilityIdentifier("profile.actions")
     }
 }
 
@@ -210,6 +220,7 @@ struct ActorProfileView: View {
     @State private var relationshipActionErrorMessage: String?
     @State private var failedRelationshipRetry: ActorProfileRelationshipRetry?
     @State private var editableProfileAccount: EditableProfileAccount?
+    @State private var reportTarget: ReportContentTarget?
     @State private var deletedPostIDs: Set<String> = []
 
     init(actor: HackersPub.ActorByHandleQuery.Data.ActorByHandle) {
@@ -456,7 +467,11 @@ struct ActorProfileView: View {
                     ActorProfileActionMenu(
                         state: relationshipState,
                         isPerformingAction: isPerformingAction,
-                        onAction: performRelationshipAction
+                        onAction: performRelationshipAction,
+                        reportActionTitle: ReportL10n.reportActorAction,
+                        onReport: {
+                            reportTarget = ReportContentTarget(id: actor.id, kind: .actor, handle: actor.handle)
+                        }
                     )
                 }
             }
@@ -499,6 +514,9 @@ struct ActorProfileView: View {
                     }
                 }
             }
+        }
+        .sheet(item: $reportTarget) { target in
+            ReportContentSheet(target: target)
         }
         .refreshable {
             await refreshProfile()

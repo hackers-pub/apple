@@ -1085,6 +1085,27 @@ where P.SharedPostType: ReactionCapablePostProtocol {
         authManager.isAuthenticated
     }
 
+    /// Report targets for the row's overflow menu, or `nil` when the viewer
+    /// is signed out or wrote the post.  A repost reports the original post
+    /// and its author, never the boost wrapper or the booster.
+    private var reportTargets: (post: ReportContentTarget, author: ReportContentTarget)? {
+        guard canPerformEngagementActions else { return nil }
+        let author: any ActorProtocol
+        if let sharedPost = post.sharedPost {
+            author = sharedPost.actor
+        } else {
+            author = post.actor
+        }
+        if let viewerHandle = authManager.currentAccount?.handle,
+           viewerHandle.caseInsensitiveCompare(author.handle) == .orderedSame {
+            return nil
+        }
+        return (
+            post: ReportContentTarget(id: engagementTargetID, kind: .post, handle: author.handle),
+            author: ReportContentTarget(id: author.id, kind: .actor, handle: author.handle)
+        )
+    }
+
     private var engagementTargetID: String {
         engagementState.target.postID
     }
@@ -1808,6 +1829,10 @@ where P.SharedPostType: ReactionCapablePostProtocol {
                     .buttonStyle(.borderless)
                     .foregroundStyle(.red)
                     .accessibilityLabel(NSLocalizedString("post.action.delete", comment: "Delete post"))
+                }
+
+                if let reportTargets {
+                    PostReportMenu(postTarget: reportTargets.post, authorTarget: reportTargets.author)
                 }
             }
             .foregroundStyle(.secondary)
