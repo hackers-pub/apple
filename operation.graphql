@@ -3004,3 +3004,48 @@ mutation ReportContentMutation($targetId: ID!, $reason: String!, $forwardToRemot
     }
   }
 }
+mutation RegisterPushNotificationTargetMutation($token: String!, $apnsEnvironment: ApnsEnvironment!) {
+  registerPushNotificationTarget(input: { service: APNS, token: $token, apnsEnvironment: $apnsEnvironment }) {
+    __typename
+    ... on RegisterPushNotificationTargetPayload {
+      token
+    }
+    ... on InvalidInputError {
+      inputPath
+    }
+    ... on NotAuthenticatedError {
+      notAuthenticated
+    }
+  }
+}
+
+mutation UnregisterPushNotificationTargetMutation($token: String!) {
+  unregisterPushNotificationTarget(input: { service: APNS, token: $token }) {
+    __typename
+    ... on UnregisterPushNotificationTargetPayload {
+      unregistered
+    }
+    ... on InvalidInputError {
+      inputPath
+    }
+    ... on NotAuthenticatedError {
+      notAuthenticated
+    }
+  }
+}
+
+query PushNotificationPreviewPolicyQuery {
+  viewer {
+    id
+    pushNotificationPreviewPolicy
+  }
+}
+
+mutation UpdatePushNotificationPreviewPolicyMutation($id: ID!, $policy: PushNotificationPreviewPolicy!) {
+  updateAccount(input: { id: $id, pushNotificationPreviewPolicy: $policy }) {
+    account {
+      id
+      pushNotificationPreviewPolicy
+    }
+  }
+}
