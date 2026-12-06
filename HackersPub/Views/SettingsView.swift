@@ -230,6 +230,9 @@ struct SettingsView: View {
                 }
 
                 if authManager.isAuthenticated {
+                    PushNotificationSettingsSection(sessionToken: authManager.sessionToken)
+                        .id(authManager.sessionToken)
+
                     AuthenticatedSettingsSection(
                         passkeys: authManager.passkeys,
                         passkeysLoadError: authManager.passkeysLoadError,

@@ -184,6 +184,7 @@ struct ContentView: View {
     @AppStorage("layout.notificationsCompanionRequested")
     private var isNotificationsCompanionRequested = false
     @State private var isNotificationsCompanionPresented = false
+    @State private var pushCoordinator = PushNotificationCoordinator.shared
 
     var body: some View {
         Group {
@@ -210,6 +211,12 @@ struct ContentView: View {
             proxy.size.width
         } action: { width in
             containerWidth = width
+        }
+        .onChange(of: pushCoordinator.pendingPayload, initial: true) { _, _ in
+            dispatchPendingPushRoute()
+        }
+        .onChange(of: authManager.isLoading) { _, _ in
+            dispatchPendingPushRoute()
         }
     }
 
@@ -416,13 +423,25 @@ struct ContentView: View {
             forwardRequestedSearch()
         }
         .task(id: notificationReadSession) {
+            await pushCoordinator.sessionDidChange(notificationReadSession)
             await refreshNotificationBadge()
+        }
+        .task {
+            installPushNotificationHooks()
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             Task {
+                await pushCoordinator.appDidBecomeActive()
                 await refreshNotificationBadge()
             }
+        }
+        .onChange(of: notificationReadState.unreadCount) { _, count in
+            guard let count else { return }
+            pushCoordinator.updateBadge(count)
+        }
+        .onChange(of: isNotificationsOnScreen, initial: true) { _, visible in
+            pushCoordinator.isNotificationsVisible = { visible }
         }
         .onChange(of: authManager.isAuthenticated) { _, isAuth in
             synchronizeTabCustomizationScope(isAuthenticated: isAuth)
@@ -537,6 +556,42 @@ struct ContentView: View {
     private func refreshNotificationBadge() async {
         let session = notificationReadSession
         await notificationReadState.refreshUnreadCount(for: session)
+        // Re-apply even an unchanged count: a delivered push may have set a stale icon badge.
+        guard session != nil, session == notificationReadSession,
+              let count = notificationReadState.unreadCount
+        else {
+            return
+        }
+        pushCoordinator.updateBadge(count)
+    }
+
+    /// The notifications list is on screen as the selected tab or the iPad companion column.
+    private var isNotificationsOnScreen: Bool {
+        authManager.isAuthenticated
+            && (selectedAppTab == .notifications || isNotificationsCompanionPresented)
+    }
+
+    private func installPushNotificationHooks() {
+        let readState = notificationReadState
+        let authManager = authManager
+        pushCoordinator.onForegroundNotification = {
+            Task { @MainActor in
+                await readState.refreshUnreadCount(for: currentNotificationReadSession(for: authManager))
+            }
+        }
+        let pushCoordinator = pushCoordinator
+        readState.onMarkedRead = { unreadCount in
+            // Only an all-read result clears Notification Center; newer unread pushes stay.
+            guard unreadCount == 0 else { return }
+            pushCoordinator.clearDeliveredNotifications()
+        }
+    }
+
+    private func dispatchPendingPushRoute() {
+        pushCoordinator.dispatchPendingRoute(
+            authManager: authManager,
+            navigationCoordinator: navigationCoordinator
+        )
     }
 
     private func forwardRequestedSearch() {

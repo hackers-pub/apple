@@ -11,6 +11,7 @@ import SwiftUI
 
 @main
 struct HackersPubApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var authManager = AuthManager.shared
     @State private var navigationCoordinator = NavigationCoordinator()
     @State private var notificationReadState = NotificationReadState()
@@ -24,6 +25,8 @@ struct HackersPubApp: App {
             "markdownMaxLength": 300
         ])
         setupImageCache()
+        // Install before ContentView reports the first session so registration uses the API.
+        PushNotificationCoordinator.shared.registrar = GraphQLPushTargetRegistrar()
     }
 
     var body: some Scene {

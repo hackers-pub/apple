@@ -662,3 +662,24 @@
 "report.discard.title" = "Discard report?";
 "report.discard.action" = "Discard";
 "report.discard.keepEditing" = "Keep editing";
+
+"push.explanation.title" = "Get Notified on This Device";
+"push.explanation.message" = "Turn on push notifications to hear about replies, mentions, follows, and reactions even when Hackers' Pub is closed.";
+"push.explanation.turnOn" = "Turn On";
+"push.explanation.notNow" = "Not Now";
+"settings.push" = "Push Notifications";
+"settings.push.status" = "Status";
+"settings.push.status.on" = "On";
+"settings.push.status.off" = "Off";
+"settings.push.status.provisional" = "Delivered Quietly";
+"settings.push.status.notDetermined" = "Not Set Up";
+"settings.push.turnOn" = "Turn On Notifications";
+"settings.push.openSettings" = "Open Settings";
+"settings.push.deniedHint" = "Notifications are turned off for Hackers' Pub. You can allow them in Settings.";
+"settings.push.preview" = "Show Previews";
+"settings.push.preview.all" = "Always";
+"settings.push.preview.publicOnly" = "Public Posts Only";
+"settings.push.preview.none" = "Never";
+"settings.push.preview.footer" = "Choose whether notifications include a short excerpt of the post. Notifications can appear on your lock screen.";
+"settings.push.preview.loadFailed" = "Unable to load preview settings.";
+"settings.push.preview.saveFailed" = "Unable to save preview settings. Please try again.";

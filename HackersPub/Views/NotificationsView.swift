@@ -130,6 +130,9 @@ struct NotificationsView: View {
 
     private var managedFeed: some View {
         feed
+            .safeAreaInset(edge: .top, spacing: 0) {
+                PushNotificationExplanationCard()
+            }
             .refreshable {
                 await controller.refresh(
                     for: notificationReadSession,
