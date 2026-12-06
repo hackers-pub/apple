@@ -82,14 +82,10 @@ private struct LiveSettingsCacheBacking: SettingsCacheBacking {
 
     private static func apolloSQLiteCacheSize() async throws -> Int64 {
         try await Task.detached(priority: .utility) { () throws -> Int64 in
-            guard let documentsDirectory = FileManager.default.urls(
-                for: .documentDirectory,
-                in: .userDomainMask
-            ).first else {
+            guard let fileURL = ApolloCacheConfiguration.app.fileURL else {
                 throw SettingsCacheMeasurementError.documentsDirectoryUnavailable
             }
 
-            let fileURL = documentsDirectory.appendingPathComponent(ApolloCacheConfiguration.fileName)
             return try ApolloSQLiteCacheMetric.physicalSize(at: fileURL)
         }.value
     }

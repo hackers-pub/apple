@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import Apollo
 import ApolloSQLite
 import Foundation
@@ -5,6 +6,7 @@ import Foundation
 import Testing
 
 @Suite(.serialized)
+// swiftlint:disable:next type_body_length
 struct SettingsCacheControllerTests {
     @Test func vacuumPolicyControlsDisplayedPhysicalMetricAcrossThreeFreshDatabases() throws {
         for _ in 0 ..< 3 {
@@ -133,10 +135,7 @@ struct SettingsCacheControllerTests {
     }
 
     @Test func appSingletonClientUsesTheVacuumingNormalizedCacheConfiguration() async throws {
-        let documentsURL = try #require(
-            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        )
-        let fileURL = documentsURL.appendingPathComponent(ApolloCacheConfiguration.fileName)
+        let fileURL = try #require(ApolloCacheConfiguration.app.fileURL)
         let records = cacheRecords()
 
         try await apolloClient.clearCache()
@@ -193,6 +192,160 @@ struct SettingsCacheControllerTests {
 
         #expect(result == .failure(size: nil))
         #expect(backing.events == [.apollo, .kingfisherMemory, .kingfisherDisk, .urlCache, .measure])
+    }
+
+    @Test func appCacheConfigurationLivesOutsideDocumentsAndTargetsLegacyCleanup() throws {
+        let appFileURL = try #require(ApolloCacheConfiguration.app.fileURL)
+        let cachesURL = try #require(
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        )
+        let documentsURL = try #require(
+            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        )
+
+        #expect(appFileURL.standardizedFileURL == cachesURL
+            .appendingPathComponent(ApolloCacheConfiguration.directoryName, isDirectory: true)
+            .appendingPathComponent(ApolloCacheConfiguration.fileName)
+            .standardizedFileURL)
+        #expect(!appFileURL.standardizedFileURL.path.hasPrefix(documentsURL.standardizedFileURL.path))
+        #expect(ApolloCacheConfiguration.app.legacyFileURL?.standardizedFileURL == documentsURL
+            .appendingPathComponent(ApolloCacheConfiguration.fileName)
+            .standardizedFileURL)
+    }
+
+    @Test func makeNormalizedCacheCreatesProtectedBackupExcludedDirectoryAndProtectsExistingFiles() throws {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let cacheDirectoryURL = rootURL.appendingPathComponent(
+            ApolloCacheConfiguration.directoryName,
+            isDirectory: true
+        )
+        let fileURL = cacheDirectoryURL.appendingPathComponent(ApolloCacheConfiguration.fileName)
+        let storage = RecordingApolloCacheStorageManager()
+        let configuration = ApolloCacheConfiguration(fileURL: fileURL, storage: storage)
+
+        let initialCache = try #require(configuration.makeNormalizedCache() as? SQLiteNormalizedCache)
+        _ = initialCache
+
+        let resourceValues = try cacheDirectoryURL.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(resourceValues.isExcludedFromBackup == true)
+        #expect(storage.createdDirectories().contains {
+            $0.url.standardizedFileURL == cacheDirectoryURL.standardizedFileURL &&
+                $0.protection == .completeUntilFirstUserAuthentication
+        })
+        #expect(storage.backupExcludedDirectories().contains {
+            $0.standardizedFileURL == cacheDirectoryURL.standardizedFileURL
+        })
+        #expect(storage.protectedItems().contains {
+            $0.url.standardizedFileURL == cacheDirectoryURL.standardizedFileURL &&
+                $0.protection == .completeUntilFirstUserAuthentication
+        })
+        #expect(storage.protectedItems().contains {
+            $0.url.standardizedFileURL == fileURL.standardizedFileURL &&
+                $0.protection == .completeUntilFirstUserAuthentication
+        })
+
+        let reopenStorage = RecordingApolloCacheStorageManager()
+        let reopenConfiguration = ApolloCacheConfiguration(fileURL: fileURL, storage: reopenStorage)
+        _ = try #require(reopenConfiguration.makeNormalizedCache() as? SQLiteNormalizedCache)
+
+        #expect(reopenStorage.protectedItems().contains {
+            $0.url.standardizedFileURL == cacheDirectoryURL.standardizedFileURL &&
+                $0.protection == .completeUntilFirstUserAuthentication
+        })
+        #expect(reopenStorage.protectedItems().contains {
+            $0.url.standardizedFileURL == fileURL.standardizedFileURL &&
+                $0.protection == .completeUntilFirstUserAuthentication
+        })
+    }
+
+    @Test func makeNormalizedCacheCleansUpLegacyDatabaseAndSidecars() throws {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let legacyDirectoryURL = rootURL.appendingPathComponent("LegacyDocuments", isDirectory: true)
+        let cacheDirectoryURL = rootURL.appendingPathComponent(
+            ApolloCacheConfiguration.directoryName,
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: legacyDirectoryURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let legacyFileURL = legacyDirectoryURL.appendingPathComponent(ApolloCacheConfiguration.fileName)
+        let unrelatedFileURL = legacyDirectoryURL.appendingPathComponent("keep.txt")
+        for url in ApolloCacheConfiguration.cacheFileURLs(for: legacyFileURL) {
+            try Data("legacy".utf8).write(to: url)
+        }
+        try Data("unrelated".utf8).write(to: unrelatedFileURL)
+
+        let fileURL = cacheDirectoryURL.appendingPathComponent(ApolloCacheConfiguration.fileName)
+        let configuration = ApolloCacheConfiguration(fileURL: fileURL, legacyFileURL: legacyFileURL)
+        let cache = try #require(configuration.makeNormalizedCache() as? SQLiteNormalizedCache)
+        _ = cache
+
+        for url in ApolloCacheConfiguration.cacheFileURLs(for: legacyFileURL) {
+            #expect(!FileManager.default.fileExists(atPath: url.path))
+        }
+        #expect(FileManager.default.fileExists(atPath: unrelatedFileURL.path))
+        #expect(FileManager.default.fileExists(atPath: fileURL.path))
+    }
+
+    @Test func corruptCacheRebuildRemovesWalShmAndJournalSidecarsBeforeRecreatingSQLiteCache() throws {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let cacheDirectoryURL = rootURL.appendingPathComponent(
+            ApolloCacheConfiguration.directoryName,
+            isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: cacheDirectoryURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let fileURL = cacheDirectoryURL.appendingPathComponent(ApolloCacheConfiguration.fileName)
+        try Data("not-a-valid-sqlite-database".utf8).write(to: fileURL)
+        for sidecarURL in ApolloCacheConfiguration.sidecarURLs(for: fileURL) {
+            try Data("stale-sidecar".utf8).write(to: sidecarURL)
+        }
+
+        let storage = RecordingApolloCacheStorageManager()
+        let configuration = ApolloCacheConfiguration(fileURL: fileURL, storage: storage)
+        let rebuiltCache = try #require(configuration.makeNormalizedCache() as? SQLiteNormalizedCache)
+
+        for sidecarURL in ApolloCacheConfiguration.sidecarURLs(for: fileURL) {
+            #expect(!FileManager.default.fileExists(atPath: sidecarURL.path))
+        }
+        let expectedRemoved = Set(
+            ApolloCacheConfiguration.cacheFileURLs(for: fileURL).map(\.standardizedFileURL)
+        )
+        let actualRemoved = Set(storage.removedItems().map(\.standardizedFileURL))
+        #expect(expectedRemoved.isSubset(of: actualRemoved))
+
+        _ = try rebuiltCache.merge(records: RecordSet(records: [Record(key: "probe", ["ok": true])]))
+        try rebuiltCache.clear()
+    }
+
+    @Test func sidecarURLsAndRemoveCacheFilesHandleAllSQLiteSidecarsIndependently() throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+
+        let fileURL = directoryURL.appendingPathComponent(ApolloCacheConfiguration.fileName)
+        let sidecars = ApolloCacheConfiguration.sidecarURLs(for: fileURL)
+        #expect(sidecars == [
+            sidecarURL(for: fileURL, suffix: "-wal"),
+            sidecarURL(for: fileURL, suffix: "-shm"),
+            sidecarURL(for: fileURL, suffix: "-journal")
+        ])
+
+        try Data("wal".utf8).write(to: sidecarURL(for: fileURL, suffix: "-wal"))
+        try Data("journal".utf8).write(to: sidecarURL(for: fileURL, suffix: "-journal"))
+
+        ApolloCacheConfiguration.removeCacheFiles(at: fileURL)
+
+        for url in ApolloCacheConfiguration.cacheFileURLs(for: fileURL) {
+            #expect(!FileManager.default.fileExists(atPath: url.path))
+        }
     }
 }
 
@@ -304,4 +457,74 @@ private final class CacheBackingSpy: SettingsCacheBacking {
 private enum CacheBackingSpyError: Error {
     case apolloClear
     case measurement
+}
+
+private final class RecordingApolloCacheStorageManager: ApolloCacheStorageManaging, @unchecked Sendable {
+    struct ProtectedEntry {
+        let url: URL
+        let protection: FileProtectionType
+    }
+
+    private let live = LiveApolloCacheStorageManager()
+    private let lock = NSLock()
+    private var createdDirectoryEntries: [ProtectedEntry] = []
+    private var backupExcludedDirectoryURLs: [URL] = []
+    private var protectedItemEntries: [ProtectedEntry] = []
+    private var removedItemURLs: [URL] = []
+
+    func createDirectory(at url: URL, protection: FileProtectionType) throws {
+        try live.createDirectory(at: url, protection: protection)
+        lock.lock()
+        createdDirectoryEntries.append(ProtectedEntry(url: url, protection: protection))
+        lock.unlock()
+    }
+
+    func excludeFromBackup(directoryURL: URL) throws {
+        try live.excludeFromBackup(directoryURL: directoryURL)
+        lock.lock()
+        backupExcludedDirectoryURLs.append(directoryURL)
+        lock.unlock()
+    }
+
+    func setProtection(_ protection: FileProtectionType, at url: URL) throws {
+        try live.setProtection(protection, at: url)
+        lock.lock()
+        protectedItemEntries.append(ProtectedEntry(url: url, protection: protection))
+        lock.unlock()
+    }
+
+    func fileExists(at url: URL) -> Bool {
+        live.fileExists(at: url)
+    }
+
+    func removeItem(at url: URL) throws {
+        lock.lock()
+        removedItemURLs.append(url)
+        lock.unlock()
+        try live.removeItem(at: url)
+    }
+
+    func createdDirectories() -> [ProtectedEntry] {
+        lock.lock()
+        defer { lock.unlock() }
+        return createdDirectoryEntries
+    }
+
+    func backupExcludedDirectories() -> [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return backupExcludedDirectoryURLs
+    }
+
+    func protectedItems() -> [ProtectedEntry] {
+        lock.lock()
+        defer { lock.unlock() }
+        return protectedItemEntries
+    }
+
+    func removedItems() -> [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return removedItemURLs
+    }
 }

@@ -685,6 +685,194 @@ struct AuthManagerSessionInvalidationTests {
         #expect(await invalidations.pendingMarker() == nil)
     }
 
+    @Test @MainActor
+    func relaunchPendingInvalidationWithMatchingTokenClearsApolloCacheBeforeClearingMarker() async throws {
+        let fixture = try makeSQLiteClient()
+        defer { try? FileManager.default.removeItem(at: fixture.directoryURL) }
+
+        let credentials = TestSessionCredentialStore(values: ["sessionToken": "stale-token"])
+        let invalidations = TestSessionInvalidationStore()
+        let manager = AuthManager(
+            client: fixture.client,
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: invalidations
+        )
+
+        await manager.loadSession()
+        #expect(manager.isAuthenticated)
+
+        try await fixture.store.publish(records: seededCacheRecords())
+        let populatedSize = try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL)
+        #expect(populatedSize > 200_000)
+
+        await manager.invalidateLocalSession()
+        #expect(await invalidations.pendingMarker() != nil)
+        #expect(await credentials.value(for: "sessionToken") == "stale-token")
+        // A failed credential delete must not skip invalidating the previous account's cache.
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+
+        // Repopulate so the relaunch recovery below must clear the cache again.
+        try await fixture.store.publish(records: seededCacheRecords())
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) > 200_000)
+
+        await credentials.allowDeletes()
+        await invalidations.suspendFollowingClear()
+
+        let relaunchedManager = AuthManager(
+            client: fixture.client,
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: invalidations
+        )
+        let relaunchLoad = Task { @MainActor in
+            await relaunchedManager.loadSession()
+        }
+
+        await invalidations.waitForSuspendedClear()
+        #expect(await invalidations.pendingMarker() != nil)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+
+        await invalidations.releaseSuspendedClear()
+        await relaunchLoad.value
+
+        #expect(!relaunchedManager.isAuthenticated)
+        #expect(relaunchedManager.sessionToken == nil)
+        #expect(await credentials.value(for: "sessionToken") == nil)
+        #expect(await invalidations.pendingMarker() == nil)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+    }
+
+    @Test @MainActor
+    func relaunchPendingInvalidationWithNilTokenClearsApolloCacheBeforeClearingMarker() async throws {
+        let fixture = try makeSQLiteClient()
+        defer { try? FileManager.default.removeItem(at: fixture.directoryURL) }
+
+        try await fixture.store.publish(records: seededCacheRecords())
+        let populatedSize = try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL)
+        #expect(populatedSize > 200_000)
+
+        let credentials = TestSessionCredentialStore(values: [:])
+        let invalidations = TestSessionInvalidationStore()
+        await invalidations.markPending(SessionInvalidationMarker(token: "stale-token"))
+        await invalidations.suspendFollowingClear()
+
+        let relaunchedManager = AuthManager(
+            client: fixture.client,
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: invalidations
+        )
+        let relaunchLoad = Task { @MainActor in
+            await relaunchedManager.loadSession()
+        }
+
+        await invalidations.waitForSuspendedClear()
+        #expect(await invalidations.pendingMarker() != nil)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+
+        await invalidations.releaseSuspendedClear()
+        await relaunchLoad.value
+
+        #expect(!relaunchedManager.isAuthenticated)
+        #expect(relaunchedManager.sessionToken == nil)
+        #expect(await invalidations.pendingMarker() == nil)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+    }
+
+    @Test @MainActor
+    func relaunchWithNewerNonMatchingCredentialKeepsApolloCacheIntact() async throws {
+        let fixture = try makeSQLiteClient()
+        defer { try? FileManager.default.removeItem(at: fixture.directoryURL) }
+
+        try await fixture.store.publish(records: seededCacheRecords())
+        let populatedSize = try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL)
+        #expect(populatedSize > 200_000)
+
+        let credentials = TestSessionCredentialStore(values: ["sessionToken": "new-token"])
+        let invalidations = TestSessionInvalidationStore()
+        await invalidations.markPending(SessionInvalidationMarker(token: "stale-token"))
+
+        let relaunchedManager = AuthManager(
+            client: fixture.client,
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: invalidations
+        )
+        await relaunchedManager.loadSession()
+
+        #expect(relaunchedManager.isAuthenticated)
+        #expect(relaunchedManager.sessionToken == "new-token")
+        #expect(await invalidations.pendingMarker() == nil)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) == populatedSize)
+    }
+
+    @Test @MainActor
+    func failedCredentialDeleteKeepsMarkerAndReplacementCannotInheritPreviousAccountCache() async throws {
+        let fixture = try makeSQLiteClient()
+        defer { try? FileManager.default.removeItem(at: fixture.directoryURL) }
+
+        let credentials = TestSessionCredentialStore(values: ["sessionToken": "old-token"])
+        let invalidations = TestSessionInvalidationStore()
+        let manager = AuthManager(
+            client: fixture.client,
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: invalidations
+        )
+        await manager.loadSession()
+        try await fixture.store.publish(records: seededCacheRecords())
+
+        await manager.invalidateLocalSession()
+        let pendingMarker = await invalidations.pendingMarker()
+        #expect(pendingMarker != nil)
+        #expect(await credentials.value(for: "sessionToken") == "old-token")
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+
+        // Simulate stale writes for the old account racing the logout before the next login.
+        try await fixture.store.publish(records: seededCacheRecords())
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) > 200_000)
+
+        await invalidations.suspendFollowingClear()
+        let replacement = Task { @MainActor in
+            try await manager.persistAndInstallSession("new-token")
+        }
+        await invalidations.waitForSuspendedClear()
+        // The replacement cleared the previous account's cache before it may consume the marker.
+        #expect(await invalidations.pendingMarker() == pendingMarker)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+        #expect(manager.sessionToken == nil)
+
+        await invalidations.releaseSuspendedClear()
+        try await replacement.value
+
+        #expect(manager.sessionToken == "new-token")
+        #expect(manager.isAuthenticated)
+        #expect(await credentials.value(for: "sessionToken") == "new-token")
+        #expect(await invalidations.pendingMarker() == nil)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+    }
+
+    @Test @MainActor
+    func replacementClearsCacheLeftByAnInterruptedInvalidationBeforeConsumingItsMarker() async throws {
+        let fixture = try makeSQLiteClient()
+        defer { try? FileManager.default.removeItem(at: fixture.directoryURL) }
+
+        try await fixture.store.publish(records: seededCacheRecords())
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) > 200_000)
+
+        let credentials = TestSessionCredentialStore(values: [:])
+        let invalidations = TestSessionInvalidationStore()
+        await invalidations.markPending(SessionInvalidationMarker(token: "stale-token"))
+        let manager = AuthManager(
+            client: fixture.client,
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: invalidations
+        )
+
+        try await manager.persistAndInstallSession("new-token")
+
+        #expect(manager.sessionToken == "new-token")
+        #expect(await credentials.value(for: "sessionToken") == "new-token")
+        #expect(await invalidations.pendingMarker() == nil)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+    }
+
     @MainActor
     private func makeManager(
         credentials: TestSessionCredentialStore,
@@ -698,5 +886,41 @@ struct AuthManagerSessionInvalidationTests {
             sessionCredentialStore: credentials,
             sessionInvalidationStore: invalidations
         )
+    }
+
+    private struct SQLiteClientFixture {
+        let directoryURL: URL
+        let fileURL: URL
+        let store: ApolloStore
+        let client: ApolloClient
+        let emptySize: Int64
+    }
+
+    private func makeSQLiteClient() throws -> SQLiteClientFixture {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fileURL = directoryURL
+            .appendingPathComponent(ApolloCacheConfiguration.directoryName, isDirectory: true)
+            .appendingPathComponent(ApolloCacheConfiguration.fileName)
+        let store = ApolloStore(cache: ApolloCacheConfiguration(fileURL: fileURL).makeNormalizedCache())
+        let emptySize = try ApolloSQLiteCacheMetric.physicalSize(at: fileURL)
+        let client = ApolloClient(
+            networkTransport: OfflineNetworkTransport(),
+            store: store
+        )
+        return SQLiteClientFixture(
+            directoryURL: directoryURL,
+            fileURL: fileURL,
+            store: store,
+            client: client,
+            emptySize: emptySize
+        )
+    }
+
+    private func seededCacheRecords() -> RecordSet {
+        let payload = String(repeating: "session-cache-data-", count: 512)
+        return RecordSet(records: (0 ..< 64).map { index in
+            Record(key: "session.record.\(index)", ["payload": "\(index)-\(payload)"])
+        })
     }
 }

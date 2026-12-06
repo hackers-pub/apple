@@ -99,6 +99,10 @@ struct PasskeyListRequestContext {
     let sessionToken: String?
 }
 
+private enum PasskeySignInCommitContext {
+    @TaskLocal static var activeID: UUID?
+}
+
 @Observable
 @MainActor
 // Splitting this lifecycle across files would obscure ordering-sensitive ownership guards.
@@ -123,6 +127,10 @@ class AuthManager {
     }
 
     private var activePasskeyListRequestID: UUID?
+    private var activePasskeySignInCommitTask: Task<Void, any Error>?
+    private var activePasskeySignInCommitID: UUID?
+    /// The single admitted passkey sign-in attempt, held from before the prompt until it ends.
+    private var activePasskeySignInAttemptID: UUID?
     var passkeyPageLoader: PasskeyPageLoader?
     private(set) var sessionGeneration: UInt64 = 0
     private(set) var isAuthenticated = false
@@ -208,9 +216,24 @@ class AuthManager {
                         expectedIdentity: AuthSessionIdentity(
                             token: token,
                             generation: identityAtStart.generation
-                        )
+                        ),
+                        isCleanupReplay: true
                     )
                     return
+                }
+
+                if token == nil {
+                    do {
+                        try await client.clearCache()
+                    } catch {
+                        guard ownsSessionIdentity(identityAtStart) else { return }
+                        #if DEBUG
+                            let message = String(describing: error)
+                            NSLog("Error clearing Apollo cache during pending invalidation: \(message)")
+                        #endif
+                        return
+                    }
+                    guard ownsSessionIdentity(identityAtStart) else { return }
                 }
 
                 await sessionInvalidationStore.clearPending(pendingMarker)
@@ -301,6 +324,7 @@ class AuthManager {
     }
 
     func signOut() async {
+        cancelActivePasskeySignInCommit()
         let identityAtStart = reserveSessionReplacement()
         // Try to revoke the session on the server
         if let token = identityAtStart.token {
@@ -323,6 +347,7 @@ class AuthManager {
 
     func invalidateLocalSession(expectedIdentity: AuthSessionIdentity) async {
         guard ownsSessionIdentity(expectedIdentity) else { return }
+        cancelActivePasskeySignInCommit()
         let marker = SessionInvalidationMarker(token: expectedIdentity.token)
         await sessionInvalidationStore.markPending(marker)
         guard ownsSessionIdentity(expectedIdentity) else {
@@ -330,26 +355,19 @@ class AuthManager {
             return
         }
 
-        guard await finishPendingSessionInvalidation(
+        _ = await finishPendingSessionInvalidation(
             marker: marker,
             expectedIdentity: expectedIdentity
         )
-        else {
-            return
-        }
-
-        do {
-            try await client.clearCache()
-        } catch {
-            #if DEBUG
-                NSLog("Error clearing Apollo cache: \(String(describing: error))")
-            #endif
-        }
     }
 
-    private func applyLoggedOutState() {
+    /// - Parameter invalidatesInFlightAttempts: Advances the session generation so in-flight work
+    ///   bound to the previous identity (for example a passkey sign-in) is rejected.
+    private func applyLoggedOutState(invalidatesInFlightAttempts: Bool = true) {
         needsProtectedDataRetry = false
-        sessionGeneration &+= 1
+        if invalidatesInFlightAttempts {
+            sessionGeneration &+= 1
+        }
         sessionToken = nil
         currentAccount = nil
         passkeys = []
@@ -361,42 +379,71 @@ class AuthManager {
 
     private func finishPendingSessionInvalidation(
         marker: SessionInvalidationMarker,
-        expectedIdentity: AuthSessionIdentity
+        expectedIdentity: AuthSessionIdentity,
+        isCleanupReplay: Bool = false
     ) async -> Bool {
         guard ownsSessionGeneration(expectedIdentity) else { return false }
         let activeMarker = await sessionInvalidationStore.pendingMarker()
         guard ownsSessionGeneration(expectedIdentity), activeMarker == marker else { return false }
 
-        applyLoggedOutState()
+        // Replaying the durable cleanup of a logout that already happened changes no in-memory
+        // session, so it must not reject attempts that started after that logout. Only an explicit
+        // logout or invalidation of a live session invalidates in-flight attempts.
+        applyLoggedOutState(invalidatesInFlightAttempts: !isCleanupReplay || sessionToken != nil)
         let cleanupIdentity = sessionIdentity
-        do {
-            if let token = expectedIdentity.token {
+        // Credential deletion and cache invalidation are independent cleanup steps: a failed
+        // keychain delete must not leave the previous account's normalized cache behind.
+        var credentialError: (any Error)?
+        if let token = expectedIdentity.token {
+            do {
                 try await discardPersistedSession(matching: token)
+            } catch {
+                credentialError = error
             }
-            guard ownsSessionIdentity(cleanupIdentity) else { return false }
-            await sessionInvalidationStore.clearPending(marker)
-            guard ownsSessionIdentity(cleanupIdentity) else { return false }
-            needsProtectedDataRetry = false
-            return true
-        } catch let error as KeychainError where error.isProtectedDataUnavailable {
-            guard ownsSessionIdentity(cleanupIdentity) else { return false }
-            needsProtectedDataRetry = true
-            #if DEBUG
-                NSLog("Session invalidation cleanup is waiting for protected data")
-            #endif
-            return true
+        }
+        // A replacement session that took over meanwhile clears the cache itself before
+        // consuming the still-pending marker.
+        guard ownsSessionIdentity(cleanupIdentity) else { return false }
+        var cacheError: (any Error)?
+        do {
+            try await client.clearCache()
         } catch {
-            guard ownsSessionIdentity(cleanupIdentity) else { return false }
-            needsProtectedDataRetry = false
-            #if DEBUG
-                NSLog("Session invalidation cleanup failed: \(String(describing: error))")
-            #endif
+            cacheError = error
+        }
+        guard ownsSessionIdentity(cleanupIdentity) else { return false }
+
+        guard credentialError == nil, cacheError == nil else {
+            // Keep the marker so relaunch or a replacement session finishes the cleanup.
+            noteUnfinishedSessionCleanup(credentialError: credentialError, cacheError: cacheError)
             return true
         }
+
+        await sessionInvalidationStore.clearPending(marker)
+        guard ownsSessionIdentity(cleanupIdentity) else { return false }
+        needsProtectedDataRetry = false
+        return true
+    }
+
+    private func noteUnfinishedSessionCleanup(credentialError: (any Error)?, cacheError: (any Error)?) {
+        let keychainError = credentialError as? KeychainError
+        needsProtectedDataRetry = keychainError?.isProtectedDataUnavailable == true
+        #if DEBUG
+            let failures = [credentialError, cacheError].compactMap { $0.map { String(describing: $0) } }
+            NSLog("Session invalidation cleanup is unfinished: \(failures.joined(separator: "; "))")
+        #endif
     }
 
     func persistAndInstallSession(_ id: String) async throws {
         let replacementIdentity = reserveSessionReplacement()
+        // A pending marker means the previous account's cleanup is unfinished. Clear its cache
+        // before the new credential becomes durable: relaunch treats a non-matching credential
+        // as newer and keeps the cache.
+        let markerBeforePersist = await sessionInvalidationStore.pendingMarker()
+        guard ownsSessionIdentity(replacementIdentity) else { return }
+        if markerBeforePersist != nil {
+            try await client.clearCache()
+            guard ownsSessionIdentity(replacementIdentity) else { return }
+        }
         guard try await persistSession(id, expectedIdentity: replacementIdentity) else { return }
         let markerToClear = await sessionInvalidationStore.pendingMarker()
         guard ownsSessionIdentity(replacementIdentity) else {
@@ -404,6 +451,20 @@ class AuthManager {
             return
         }
         if let markerToClear {
+            if markerToClear != markerBeforePersist {
+                // The marker appeared after the pre-persist check; its cache must be cleared
+                // before the replacement may consume it.
+                do {
+                    try await client.clearCache()
+                } catch {
+                    try await discardPersistedSession(matching: id)
+                    throw error
+                }
+                guard ownsSessionIdentity(replacementIdentity) else {
+                    try await discardPersistedSession(matching: id)
+                    return
+                }
+            }
             await sessionInvalidationStore.clearPending(markerToClear)
         }
         guard ownsSessionIdentity(replacementIdentity) else {
@@ -455,8 +516,68 @@ class AuthManager {
         AuthSessionIdentity(token: sessionToken, generation: sessionGeneration)
     }
 
-    private func ownsSessionIdentity(_ identity: AuthSessionIdentity) -> Bool {
+    func ownsSessionIdentity(_ identity: AuthSessionIdentity) -> Bool {
         sessionIdentity == identity
+    }
+
+    func performPasskeySignInCommit(
+        expectedIdentity: AuthSessionIdentity,
+        _ operation: @escaping @MainActor (AuthSessionIdentity) async throws -> Void
+    ) async throws {
+        // Explicit sign-out or invalidation after the attempt began wins over its late commit.
+        guard ownsSessionIdentity(expectedIdentity) else { throw CancellationError() }
+        // An authorized commit is never cancelled by another caller (for example a second scene's
+        // SignInView). A competing commit is refused: joining would report the first account's
+        // login as success for a credential that was never submitted.
+        guard activePasskeySignInCommitTask == nil else {
+            throw AuthError.passkeySignInInProgress
+        }
+
+        let commitID = UUID()
+        activePasskeySignInCommitID = commitID
+        let task = Task { @MainActor in
+            defer {
+                if self.activePasskeySignInCommitID == commitID {
+                    self.activePasskeySignInCommitID = nil
+                    self.activePasskeySignInCommitTask = nil
+                }
+            }
+            try Task.checkCancellation()
+            guard self.ownsSessionIdentity(expectedIdentity) else {
+                throw CancellationError()
+            }
+            try await PasskeySignInCommitContext.$activeID.withValue(commitID) {
+                try await operation(expectedIdentity)
+            }
+        }
+        activePasskeySignInCommitTask = task
+        try await task.value
+    }
+
+    private func cancelActivePasskeySignInCommit() {
+        guard let activeID = activePasskeySignInCommitID,
+              PasskeySignInCommitContext.activeID != activeID
+        else {
+            return
+        }
+        activePasskeySignInCommitTask?.cancel()
+        activePasskeySignInCommitTask = nil
+        activePasskeySignInCommitID = nil
+    }
+
+    /// Admits one passkey sign-in attempt per manager, before any prompt is shown.
+    func beginPasskeySignInAttempt() throws -> UUID {
+        guard activePasskeySignInAttemptID == nil else {
+            throw AuthError.passkeySignInInProgress
+        }
+        let attemptID = UUID()
+        activePasskeySignInAttemptID = attemptID
+        return attemptID
+    }
+
+    func endPasskeySignInAttempt(_ attemptID: UUID) {
+        guard activePasskeySignInAttemptID == attemptID else { return }
+        activePasskeySignInAttemptID = nil
     }
 
     private func ownsSessionGeneration(_ identity: AuthSessionIdentity) -> Bool {

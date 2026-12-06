@@ -200,6 +200,7 @@ struct SignInView: View {
         do {
             try await authManager.signInWithPasskey()
         } catch let error as AuthError {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         } catch {
             guard !Task.isCancelled,

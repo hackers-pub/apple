@@ -324,6 +324,12 @@ class NavigationCoordinator {
         return postRouteGeneration
     }
 
+    func cancelPostRoute() {
+        activePostRouteTask?.cancel()
+        activePostRouteTask = nil
+        postRouteGeneration &+= 1
+    }
+
     func ownsPostRoute(_ generation: UInt64) -> Bool {
         generation == postRouteGeneration
     }

@@ -75,6 +75,12 @@ extension AuthManager {
     }
 
     func signInWithPasskey() async throws {
+        // A second scene's attempt is refused before prompting rather than joining this one.
+        let attemptID = try beginPasskeySignInAttempt()
+        defer { endPasskeySignInAttempt(attemptID) }
+        // Captured before any network or UI await so an explicit sign-out during the prompt
+        // rejects this attempt's commit.
+        let attemptIdentity = sessionIdentity
         let sessionId = UUID().uuidString
         let optionsResponse = try await client.perform(
             mutation: HackersPub.GetPasskeyAuthenticationOptionsMutation(sessionId: sessionId)
@@ -85,16 +91,22 @@ extension AuthManager {
 
         let options = try PasskeyAuthenticationOptions(json: optionsJSON)
         let authenticationResponse = try await passkeyAuthorizer.authenticate(options: options)
-        let loginResponse = try await client.perform(
-            mutation: HackersPub.LoginByPasskeyMutation(
-                sessionId: sessionId,
-                authenticationResponse: authenticationResponse
+        try await performPasskeySignInCommit(expectedIdentity: attemptIdentity) { expectedIdentity in
+            let loginResponse = try await self.client.perform(
+                mutation: HackersPub.LoginByPasskeyMutation(
+                    sessionId: sessionId,
+                    authenticationResponse: authenticationResponse
+                )
             )
-        )
-        guard let session = loginResponse.data?.loginByPasskey?.asSession else {
-            throw AuthError.passkeyFailed
+            try Task.checkCancellation()
+            guard self.ownsSessionIdentity(expectedIdentity) else {
+                throw CancellationError()
+            }
+            guard let session = loginResponse.data?.loginByPasskey?.asSession else {
+                throw AuthError.passkeyFailed
+            }
+            try await self.persistAndInstallSession(session.id)
         }
-        try await persistAndInstallSession(session.id)
     }
 
     func registerPasskey(name: String) async throws {
@@ -201,6 +213,7 @@ enum AuthError: LocalizedError {
     case verificationFailed
     case accountBanned
     case passkeyFailed
+    case passkeySignInInProgress
     case sessionChanged
 
     var localizationKey: String {
@@ -215,6 +228,8 @@ enum AuthError: LocalizedError {
             "signIn.error.accountBanned"
         case .passkeyFailed:
             "passkey.error.failed"
+        case .passkeySignInInProgress:
+            "passkey.error.requestInProgress"
         case .sessionChanged:
             "signIn.verificationSessionChanged.message"
         }
