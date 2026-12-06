@@ -227,7 +227,7 @@ enum HackersPubURLRouter {
         normalizedHandleValue(String(segment.dropFirst()))
     }
 
-    private static func normalizedHandleValue(_ value: String) -> String? {
+    static func normalizedHandleValue(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let handle = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
         guard !handle.isEmpty else { return nil }
