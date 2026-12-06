@@ -662,3 +662,24 @@
 "report.discard.title" = "신고를 취소할까요?";
 "report.discard.action" = "작성 취소";
 "report.discard.keepEditing" = "계속 작성";
+
+"push.explanation.title" = "이 기기에서 알림 받기";
+"push.explanation.message" = "푸시 알림을 켜면 Hackers' Pub을 닫아 두어도 답글, 언급, 팔로우, 반응 소식을 받을 수 있습니다.";
+"push.explanation.turnOn" = "켜기";
+"push.explanation.notNow" = "나중에";
+"settings.push" = "푸시 알림";
+"settings.push.status" = "상태";
+"settings.push.status.on" = "켜짐";
+"settings.push.status.off" = "꺼짐";
+"settings.push.status.provisional" = "조용히 전달";
+"settings.push.status.notDetermined" = "설정되지 않음";
+"settings.push.turnOn" = "알림 켜기";
+"settings.push.openSettings" = "설정 열기";
+"settings.push.deniedHint" = "Hackers' Pub 알림이 꺼져 있습니다. 설정 앱에서 허용할 수 있습니다.";
+"settings.push.preview" = "미리 보기 표시";
+"settings.push.preview.all" = "항상";
+"settings.push.preview.publicOnly" = "공개 게시물만";
+"settings.push.preview.none" = "표시 안 함";
+"settings.push.preview.footer" = "알림에 게시물 내용 일부를 포함할지 정합니다. 알림은 잠금 화면에 표시될 수 있습니다.";
+"settings.push.preview.loadFailed" = "미리 보기 설정을 불러오지 못했습니다.";
+"settings.push.preview.saveFailed" = "미리 보기 설정을 저장하지 못했습니다. 다시 시도해 주세요.";

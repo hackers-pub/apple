@@ -123,6 +123,10 @@ class AuthManager {
     private let sessionInvalidationStore: any SessionInvalidationStore
     private let setMonitoringIdentity: (AuthMonitoringIdentity?) -> Void
     private let credentialOperationLane = SessionCredentialOperationLane()
+    /// Push target cleanup around sign-out; `nil` in tests that do not exercise push.
+    private let pushLifecycle: (any PushSessionLifecycleHandling)?
+    /// Upper bound on the pre-revoke push unregistration so sign-out never blocks on it.
+    private let pushUnregisterTimeout: Duration
 
     private(set) var sessionToken: String?
     private(set) var currentAccount: HackersPub.ViewerQuery.Data.Viewer?
@@ -155,7 +159,8 @@ class AuthManager {
                     user.email = $0.email
                     return user
                 })
-            }
+            },
+            pushLifecycle: PushNotificationCoordinator.shared
         )
         observeProtectedDataAvailability()
         Task {
@@ -168,13 +173,17 @@ class AuthManager {
         sessionCredentialStore: any SessionCredentialStore,
         sessionInvalidationStore: any SessionInvalidationStore,
         passkeyAuthorizer: any PasskeyAuthorizing = PasskeyService.shared,
-        setMonitoringIdentity: @escaping (AuthMonitoringIdentity?) -> Void = { _ in }
+        setMonitoringIdentity: @escaping (AuthMonitoringIdentity?) -> Void = { _ in },
+        pushLifecycle: (any PushSessionLifecycleHandling)? = nil,
+        pushUnregisterTimeout: Duration = .seconds(3)
     ) {
         self.client = client
         self.passkeyAuthorizer = passkeyAuthorizer
         self.sessionCredentialStore = sessionCredentialStore
         self.sessionInvalidationStore = sessionInvalidationStore
         self.setMonitoringIdentity = setMonitoringIdentity
+        self.pushLifecycle = pushLifecycle
+        self.pushUnregisterTimeout = pushUnregisterTimeout
     }
 
     init(
@@ -187,6 +196,8 @@ class AuthManager {
         sessionCredentialStore = KeychainHelper.shared
         sessionInvalidationStore = UserDefaultsSessionInvalidationStore.shared
         setMonitoringIdentity = { _ in }
+        pushLifecycle = nil
+        pushUnregisterTimeout = .seconds(3)
         sessionToken = authenticatedSessionToken
         passkeys = initialPasskeys
         self.passkeyPageLoader = passkeyPageLoader
@@ -228,7 +239,7 @@ class AuthManager {
                 }
 
                 if pendingMarker.matches(token: token) {
-                    _ = await finishPendingSessionInvalidation(
+                    let loggedOut = await finishPendingSessionInvalidation(
                         marker: pendingMarker,
                         expectedIdentity: AuthSessionIdentity(
                             token: token,
@@ -236,6 +247,9 @@ class AuthManager {
                         ),
                         isCleanupReplay: true
                     )
+                    if loggedOut {
+                        await notifyPushSessionEnded()
+                    }
                     return
                 }
 
@@ -255,6 +269,11 @@ class AuthManager {
 
                 await sessionInvalidationStore.clearPending(pendingMarker)
                 guard ownsSessionIdentity(identityAtStart) else { return }
+                if token == nil {
+                    // Replayed cleanup of a sign-out whose credential is already gone.
+                    await notifyPushSessionEnded()
+                    guard ownsSessionIdentity(identityAtStart) else { return }
+                }
             }
 
             needsProtectedDataRetry = false
@@ -352,6 +371,9 @@ class AuthManager {
         let identityAtStart = reserveSessionReplacement()
         // Try to revoke the session on the server
         if let token = identityAtStart.token {
+            // The push target is session-bound on the server, but unregister it while this token is
+            // still the live credential so a failed revoke does not leave the device subscribed.
+            await unregisterPushTargetBeforeSignOut(sessionToken: token)
             do {
                 _ = try await client.perform(
                     mutation: HackersPub.RevokeSessionMutation(sessionId: token)
@@ -379,10 +401,33 @@ class AuthManager {
             return
         }
 
-        _ = await finishPendingSessionInvalidation(
+        let loggedOut = await finishPendingSessionInvalidation(
             marker: marker,
             expectedIdentity: expectedIdentity
         )
+        if loggedOut {
+            await notifyPushSessionEnded()
+        }
+    }
+
+    private func unregisterPushTargetBeforeSignOut(sessionToken: String) async {
+        guard let pushLifecycle else { return }
+        let timeout = pushUnregisterTimeout
+        let work = Task { @MainActor in
+            await pushLifecycle.unregisterBeforeSignOut(sessionToken: sessionToken, timeout: timeout)
+        }
+        // The handler enforces its own timeout; this bound guarantees sign-out proceeds even if a
+        // handler does not.
+        if await !BoundedTaskWait().wait(for: work, timeout: timeout) {
+            work.cancel()
+        }
+    }
+
+    /// Idempotent push cleanup after the local session ended. Skipped when a replacement session
+    /// was installed meanwhile.
+    private func notifyPushSessionEnded() async {
+        guard let pushLifecycle, sessionToken == nil else { return }
+        await pushLifecycle.sessionEnded()
     }
 
     /// - Parameter invalidatesInFlightAttempts: Advances the session generation so in-flight work
@@ -687,6 +732,35 @@ class AuthManager {
         activePasskeyListRequestID == context.id &&
             isAuthenticated &&
             sessionToken == context.sessionToken
+    }
+}
+
+/// Waits for `work` up to `timeout`. Returns `false` on timeout without waiting for `work`.
+@MainActor
+private final class BoundedTaskWait {
+    private var continuation: CheckedContinuation<Bool, Never>?
+    private var timer: Task<Void, Never>?
+
+    func wait(for work: Task<Void, Never>, timeout: Duration) async -> Bool {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            timer = Task { @MainActor in
+                try? await Task.sleep(for: timeout)
+                self.finish(false)
+            }
+            Task { @MainActor in
+                await work.value
+                self.finish(true)
+            }
+        }
+    }
+
+    private func finish(_ completed: Bool) {
+        guard let continuation else { return }
+        self.continuation = nil
+        timer?.cancel()
+        timer = nil
+        continuation.resume(returning: completed)
     }
 }
 
