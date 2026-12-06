@@ -23,9 +23,11 @@ final class PushNotificationCoordinator: NSObject {
 
     /// The backend registrar. The app installs the GraphQL-backed implementation at launch.
     @ObservationIgnored var registrar: any PushTargetRegistering
+    /// Returns the signed-in account's Relay ID, or `nil` until the account is known.
+    @ObservationIgnored var currentAccountNodeID: @MainActor () -> String? = { nil }
     /// Returns `true` while the notifications list is on screen, so foreground banners are suppressed.
     @ObservationIgnored var isNotificationsVisible: @MainActor () -> Bool = { false }
-    /// Invoked for every notification delivered while the app is in the foreground.
+    /// Invoked for foreground notifications addressed to the signed-in account.
     @ObservationIgnored var onForegroundNotification: @MainActor () -> Void = {}
 
     @ObservationIgnored private let center: any PushNotificationCenterClient
@@ -343,7 +345,8 @@ extension PushNotificationCoordinator {
         }
     }
 
-    func foregroundPresentationOptions() -> UNNotificationPresentationOptions {
+    func foregroundPresentationOptions(for payload: PushNotificationPayload) -> UNNotificationPresentationOptions {
+        guard let accountNodeID = payload.accountNodeID, accountNodeID == currentAccountNodeID() else { return [] }
         onForegroundNotification()
         return isNotificationsVisible() ? [.list] : [.banner, .list, .sound]
     }
@@ -361,9 +364,10 @@ extension PushNotificationCoordinator: UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(
         _: UNUserNotificationCenter,
-        willPresent _: UNNotification
+        willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        await foregroundPresentationOptions()
+        let payload = PushNotificationPayload(userInfo: notification.request.content.userInfo)
+        return await foregroundPresentationOptions(for: payload)
     }
 }
 

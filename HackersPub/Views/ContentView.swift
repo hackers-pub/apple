@@ -574,6 +574,9 @@ struct ContentView: View {
     private func installPushNotificationHooks() {
         let readState = notificationReadState
         let authManager = authManager
+        pushCoordinator.currentAccountNodeID = {
+            authManager.isAuthenticated ? authManager.currentAccount?.id : nil
+        }
         pushCoordinator.onForegroundNotification = {
             Task { @MainActor in
                 await readState.refreshUnreadCount(for: currentNotificationReadSession(for: authManager))
