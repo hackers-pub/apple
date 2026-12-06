@@ -14,6 +14,15 @@ private typealias NewsSharingPostNode = HackersPub.NewsStoryDetailQuery.Data.New
 private typealias PostDetailNode = HackersPub.PostDetailQuery.Data.Node.AsPost
 private typealias PostReplyNode = HackersPub.PostDetailQuery.Data.Node.AsPost.Replies.Edge.Node
 private typealias PostQuoteNode = HackersPub.PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node
+private typealias PublicSharedPostNode = PublicTimelineNode.SharedPost
+private typealias LocalSharedPostNode = LocalTimelineNode.SharedPost
+private typealias PersonalSharedPostNode = PersonalTimelineNode.SharedPost
+private typealias SearchSharedPostNode = SearchPostNode.SharedPost
+private typealias ActorPostsSharedPostNode = ActorPostsNode.SharedPost
+private typealias ProfileSharedPostNode = HackersPub.ProfilePostFields.SharedPost
+private typealias PostDetailSharedPostNode = PostDetailNode.SharedPost
+private typealias PostReplySharedPostNode = PostReplyNode.SharedPost
+private typealias PostQuoteSharedPostNode = PostQuoteNode.SharedPost
 private typealias PublicGroup = PublicTimelineNode.ReactionGroup
 private typealias LocalGroup = LocalTimelineNode.ReactionGroup
 private typealias PersonalGroup = PersonalTimelineNode.ReactionGroup
@@ -26,6 +35,15 @@ private typealias NewsSharingGroup = NewsSharingPostNode.ReactionGroup
 private typealias PostDetailGroup = PostDetailNode.ReactionGroup
 private typealias PostReplyGroup = PostReplyNode.ReactionGroup
 private typealias PostQuoteGroup = PostQuoteNode.ReactionGroup
+private typealias PublicSharedPostGroup = PublicSharedPostNode.ReactionGroup
+private typealias LocalSharedPostGroup = LocalSharedPostNode.ReactionGroup
+private typealias PersonalSharedPostGroup = PersonalSharedPostNode.ReactionGroup
+private typealias SearchSharedPostGroup = SearchSharedPostNode.ReactionGroup
+private typealias ActorPostsSharedPostGroup = ActorPostsSharedPostNode.ReactionGroup
+private typealias ProfileSharedPostGroup = ProfileSharedPostNode.ReactionGroup
+private typealias PostDetailSharedPostGroup = PostDetailSharedPostNode.ReactionGroup
+private typealias PostReplySharedPostGroup = PostReplySharedPostNode.ReactionGroup
+private typealias PostQuoteSharedPostGroup = PostQuoteSharedPostNode.ReactionGroup
 
 struct ReactionGroupSnapshotConformanceTests {
     @Test func timelineAndProfileReactionConformancesPreserveSnapshotSemantics() {
@@ -103,6 +121,63 @@ struct ReactionGroupSnapshotConformanceTests {
             group: PostQuoteGroup.self,
             emoji: PostQuoteGroup.AsEmojiReactionGroup.self,
             custom: PostQuoteGroup.AsCustomEmojiReactionGroup.self
+        )
+    }
+
+    @Test func sharedPostReactionConformancesPreserveSnapshotSemantics() {
+        assertSnapshots(
+            PublicSharedPostNode.self,
+            group: PublicSharedPostGroup.self,
+            emoji: PublicSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: PublicSharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            LocalSharedPostNode.self,
+            group: LocalSharedPostGroup.self,
+            emoji: LocalSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: LocalSharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            PersonalSharedPostNode.self,
+            group: PersonalSharedPostGroup.self,
+            emoji: PersonalSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: PersonalSharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            SearchSharedPostNode.self,
+            group: SearchSharedPostGroup.self,
+            emoji: SearchSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: SearchSharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            ActorPostsSharedPostNode.self,
+            group: ActorPostsSharedPostGroup.self,
+            emoji: ActorPostsSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: ActorPostsSharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            ProfileSharedPostNode.self,
+            group: ProfileSharedPostGroup.self,
+            emoji: ProfileSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: ProfileSharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            PostDetailSharedPostNode.self,
+            group: PostDetailSharedPostGroup.self,
+            emoji: PostDetailSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: PostDetailSharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            PostReplySharedPostNode.self,
+            group: PostReplySharedPostGroup.self,
+            emoji: PostReplySharedPostGroup.AsEmojiReactionGroup.self,
+            custom: PostReplySharedPostGroup.AsCustomEmojiReactionGroup.self
+        )
+        assertSnapshots(
+            PostQuoteSharedPostNode.self,
+            group: PostQuoteSharedPostGroup.self,
+            emoji: PostQuoteSharedPostGroup.AsEmojiReactionGroup.self,
+            custom: PostQuoteSharedPostGroup.AsCustomEmojiReactionGroup.self
         )
     }
 

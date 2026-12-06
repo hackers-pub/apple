@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "NotificationsQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"query NotificationsQuery($after: String, $before: String, $first: Int, $last: Int) { viewer { __typename id unreadNotificationsCount notifications(first: $first, after: $after, before: $before, last: $last) { __typename edges { __typename cursor node { __typename id uuid created actors(first: 5) { __typename edges { __typename node { __typename id name handle avatarUrl } } } ... on FollowNotification { id } ... on MentionNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on ReplyNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on QuoteNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on ReactNotification { emoji customEmoji { __typename id name imageUrl } post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on ShareNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on PollEndedNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on SharedPostUpdatedNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on QuotedPostUpdatedNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on OrganizationInvitationNotification { id } ... on OrganizationConversionRequestNotification { id } } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } } } }"#
+        #"query NotificationsQuery($after: String, $before: String, $first: Int, $last: Int) { viewer { __typename id unreadNotificationsCount notifications(first: $first, after: $after, before: $before, last: $last) { __typename edges { __typename cursor node { __typename id uuid created actors(first: 5) { __typename edges { __typename node { __typename id name handle avatarUrl } } pageInfo { __typename hasNextPage } } ... on FollowNotification { id } ... on MentionNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on ReplyNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on QuoteNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on ReactNotification { emoji customEmoji { __typename id name imageUrl } post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on ShareNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on PollEndedNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on SharedPostUpdatedNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on QuotedPostUpdatedNotification { post { __typename id name published summary content excerpt url iri media { __typename url thumbnailUrl alt height width } actor { __typename id name handle avatarUrl } engagementStats { __typename replies reactions shares quotes } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } } } ... on OrganizationInvitationNotification { id } ... on OrganizationConversionRequestNotification { id } } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } } } }"#
       ))
 
     public var after: GraphQLNullable<String>
@@ -178,12 +178,14 @@ public extension HackersPub {
                 @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
                   .field("__typename", String.self),
                   .field("edges", [Edge].self),
+                  .field("pageInfo", PageInfo.self),
                 ] }
                 @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
                   NotificationsQuery.Data.Viewer.Notifications.Edge.Node.Actors.self
                 ] }
 
                 public var edges: [Edge] { __data["edges"] }
+                public var pageInfo: PageInfo { __data["pageInfo"] }
 
                 /// Viewer.Notifications.Edge.Node.Actors.Edge
                 ///
@@ -230,6 +232,25 @@ public extension HackersPub {
                     /// URL of the actor's avatar image. Falls back to a Gravatar URL derived from the account's email for local actors without an uploaded avatar.  Replaced with the anonymous placeholder avatar when the actor is permanently suspended (banned) and the viewer is neither the actor nor a moderator.
                     public var avatarUrl: HackersPub.URL { __data["avatarUrl"] }
                   }
+                }
+
+                /// Viewer.Notifications.Edge.Node.Actors.PageInfo
+                ///
+                /// Parent Type: `PageInfo`
+                public struct PageInfo: HackersPub.SelectionSet {
+                  @_spi(Unsafe) public let __data: DataDict
+                  @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+                  @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.PageInfo }
+                  @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+                    .field("__typename", String.self),
+                    .field("hasNextPage", Bool.self),
+                  ] }
+                  @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+                    NotificationsQuery.Data.Viewer.Notifications.Edge.Node.Actors.PageInfo.self
+                  ] }
+
+                  public var hasNextPage: Bool { __data["hasNextPage"] }
                 }
               }
 

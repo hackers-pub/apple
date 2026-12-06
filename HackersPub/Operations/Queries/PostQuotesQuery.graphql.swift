@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "PostQuotesQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"query PostQuotesQuery($id: ID!, $after: String) { node(id: $id) { __typename ... on Post { quotes(first: 20, after: $after) { __typename edges { __typename cursor node { __typename id name published summary content excerpt url iri viewerHasShared viewerHasBookmarked actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } sharedPost { __typename id name published summary content excerpt url iri viewerHasShared viewerHasBookmarked actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } quotedPost { __typename id name published content actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } engagementStats { __typename replies reactions shares quotes } } quotedPost { __typename id name published summary content excerpt url iri actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } engagementStats { __typename replies reactions shares quotes } reactionGroups { __typename ... on EmojiReactionGroup { emoji reactors(first: 20) { __typename totalCount viewerHasReacted } } ... on CustomEmojiReactionGroup { customEmoji { __typename id name imageUrl } reactors(first: 20) { __typename totalCount viewerHasReacted } } } } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } } } } }"#
+        #"query PostQuotesQuery($id: ID!, $after: String) { node(id: $id) { __typename ... on Post { quotes(first: 20, after: $after) { __typename edges { __typename cursor node { __typename id name published summary content excerpt url iri viewerHasShared viewerHasBookmarked actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } sharedPost { __typename id name published summary content excerpt url iri viewerHasShared viewerHasBookmarked actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } quotedPost { __typename id name published content actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } engagementStats { __typename replies reactions shares quotes } reactionGroups { __typename ... on EmojiReactionGroup { emoji reactors { __typename totalCount viewerHasReacted } } ... on CustomEmojiReactionGroup { customEmoji { __typename id name imageUrl } reactors { __typename totalCount viewerHasReacted } } } } quotedPost { __typename id name published summary content excerpt url iri actor { __typename id name handle avatarUrl } media { __typename url thumbnailUrl alt height width } } mentions(first: 20) { __typename edges { __typename node { __typename handle } } } engagementStats { __typename replies reactions shares quotes } reactionGroups { __typename ... on EmojiReactionGroup { emoji reactors(first: 20) { __typename totalCount viewerHasReacted } } ... on CustomEmojiReactionGroup { customEmoji { __typename id name imageUrl } reactors(first: 20) { __typename totalCount viewerHasReacted } } } } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } } } } }"#
       ))
 
     public var id: ID
@@ -266,6 +266,7 @@ public extension HackersPub {
                     .field("quotedPost", QuotedPost?.self),
                     .field("mentions", Mentions.self, arguments: ["first": 20]),
                     .field("engagementStats", EngagementStats.self),
+                    .field("reactionGroups", [ReactionGroup].self),
                   ] }
                   @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
                     PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.self
@@ -298,6 +299,7 @@ public extension HackersPub {
                   /// Actors explicitly @-mentioned in this post. Does not include implicit mentions (e.g., the author of the post being replied to). Empty when the post is censored or its author is hidden by a moderation sanction, and the viewer is neither the author nor a moderator, since the mention targets are part of the censored content.
                   public var mentions: Mentions { __data["mentions"] }
                   public var engagementStats: EngagementStats { __data["engagementStats"] }
+                  public var reactionGroups: [ReactionGroup] { __data["reactionGroups"] }
 
                   /// Node.AsPost.Quotes.Edge.Node.SharedPost.Actor
                   ///
@@ -523,6 +525,138 @@ public extension HackersPub {
                     public var reactions: Int { __data["reactions"] }
                     public var shares: Int { __data["shares"] }
                     public var quotes: Int { __data["quotes"] }
+                  }
+
+                  /// Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup
+                  ///
+                  /// Parent Type: `ReactionGroup`
+                  public struct ReactionGroup: HackersPub.SelectionSet {
+                    @_spi(Unsafe) public let __data: DataDict
+                    @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+                    @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Interfaces.ReactionGroup }
+                    @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+                      .field("__typename", String.self),
+                      .inlineFragment(AsEmojiReactionGroup.self),
+                      .inlineFragment(AsCustomEmojiReactionGroup.self),
+                    ] }
+                    @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+                      PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.self
+                    ] }
+
+                    public var asEmojiReactionGroup: AsEmojiReactionGroup? { _asInlineFragment() }
+                    public var asCustomEmojiReactionGroup: AsCustomEmojiReactionGroup? { _asInlineFragment() }
+
+                    /// Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsEmojiReactionGroup
+                    ///
+                    /// Parent Type: `EmojiReactionGroup`
+                    public struct AsEmojiReactionGroup: HackersPub.InlineFragment {
+                      @_spi(Unsafe) public let __data: DataDict
+                      @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+                      public typealias RootEntityType = PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup
+                      @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.EmojiReactionGroup }
+                      @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+                        .field("emoji", String.self),
+                        .field("reactors", Reactors.self),
+                      ] }
+                      @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+                        PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.self,
+                        PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsEmojiReactionGroup.self
+                      ] }
+
+                      public var emoji: String { __data["emoji"] }
+                      public var reactors: Reactors { __data["reactors"] }
+
+                      /// Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsEmojiReactionGroup.Reactors
+                      ///
+                      /// Parent Type: `ReactionGroupReactorsConnection`
+                      public struct Reactors: HackersPub.SelectionSet {
+                        @_spi(Unsafe) public let __data: DataDict
+                        @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+                        @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ReactionGroupReactorsConnection }
+                        @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+                          .field("__typename", String.self),
+                          .field("totalCount", Int.self),
+                          .field("viewerHasReacted", Bool.self),
+                        ] }
+                        @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+                          PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsEmojiReactionGroup.Reactors.self
+                        ] }
+
+                        public var totalCount: Int { __data["totalCount"] }
+                        /// Whether the selected viewer account reacted with this reaction group's emoji. Always `false` for unauthenticated requests. Pass `actingAccountId` for an organization perspective.
+                        public var viewerHasReacted: Bool { __data["viewerHasReacted"] }
+                      }
+                    }
+
+                    /// Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup
+                    ///
+                    /// Parent Type: `CustomEmojiReactionGroup`
+                    public struct AsCustomEmojiReactionGroup: HackersPub.InlineFragment {
+                      @_spi(Unsafe) public let __data: DataDict
+                      @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+                      public typealias RootEntityType = PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup
+                      @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.CustomEmojiReactionGroup }
+                      @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+                        .field("customEmoji", CustomEmoji.self),
+                        .field("reactors", Reactors.self),
+                      ] }
+                      @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+                        PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.self,
+                        PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup.self
+                      ] }
+
+                      public var customEmoji: CustomEmoji { __data["customEmoji"] }
+                      public var reactors: Reactors { __data["reactors"] }
+
+                      /// Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup.CustomEmoji
+                      ///
+                      /// Parent Type: `CustomEmoji`
+                      public struct CustomEmoji: HackersPub.SelectionSet {
+                        @_spi(Unsafe) public let __data: DataDict
+                        @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+                        @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.CustomEmoji }
+                        @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+                          .field("__typename", String.self),
+                          .field("id", HackersPub.ID.self),
+                          .field("name", String.self),
+                          .field("imageUrl", String.self),
+                        ] }
+                        @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+                          PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup.CustomEmoji.self
+                        ] }
+
+                        public var id: HackersPub.ID { __data["id"] }
+                        public var name: String { __data["name"] }
+                        public var imageUrl: String { __data["imageUrl"] }
+                      }
+
+                      /// Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup.Reactors
+                      ///
+                      /// Parent Type: `ReactionGroupReactorsConnection`
+                      public struct Reactors: HackersPub.SelectionSet {
+                        @_spi(Unsafe) public let __data: DataDict
+                        @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+                        @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ReactionGroupReactorsConnection }
+                        @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+                          .field("__typename", String.self),
+                          .field("totalCount", Int.self),
+                          .field("viewerHasReacted", Bool.self),
+                        ] }
+                        @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+                          PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup.Reactors.self
+                        ] }
+
+                        public var totalCount: Int { __data["totalCount"] }
+                        /// Whether the selected viewer account reacted with this reaction group's emoji. Always `false` for unauthenticated requests. Pass `actingAccountId` for an organization perspective.
+                        public var viewerHasReacted: Bool { __data["viewerHasReacted"] }
+                      }
+                    }
                   }
                 }
 

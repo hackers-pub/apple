@@ -941,3 +941,237 @@ extension HackersPub.PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node: Reaction
         )
     }
 }
+
+extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.ActorByHandleQuery.Data.ActorByHandle.Posts.Edge.Node.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.ProfilePostFields.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.PostDetailQuery.Data.Node.AsPost.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.PostDetailQuery.Data.Node.AsPost.Replies.Edge.Node.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
+
+extension HackersPub.PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost: ReactionCapablePostProtocol {
+    var reactionGroupsSnapshot: [ReactionGroupSnapshot] {
+        reactionGroupSnapshots(reactionGroups, emoji: emojiReactionSnapshot, customEmoji: customEmojiReactionSnapshot)
+    }
+
+    private func emojiReactionSnapshot(_ group: ReactionGroup) -> EmojiReactionSnapshotInput? {
+        guard let group = group.asEmojiReactionGroup else { return nil }
+        return EmojiReactionSnapshotInput(
+            emoji: group.emoji,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+
+    private func customEmojiReactionSnapshot(_ group: ReactionGroup) -> CustomEmojiReactionSnapshotInput? {
+        guard let group = group.asCustomEmojiReactionGroup else { return nil }
+        return CustomEmojiReactionSnapshotInput(
+            id: group.customEmoji.id,
+            name: group.customEmoji.name,
+            imageURL: group.customEmoji.imageUrl,
+            totalCount: group.reactors.totalCount,
+            viewerHasReacted: group.reactors.viewerHasReacted
+        )
+    }
+}
