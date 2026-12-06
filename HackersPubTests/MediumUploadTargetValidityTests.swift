@@ -144,19 +144,14 @@ struct MediumUploadTargetValidityTests {
 
         clock.advance(by: 60)
 
-        do {
-            _ = try await fixture.makeService(scopeProvider: provider).uploadImageData(data)
-            Issue.record("Expected the target to expire exactly at its boundary")
-        } catch let error as MediumUploadError {
-            guard case .checkpointExpired = error else {
-                Issue.record("Expected checkpointExpired, received \(error)")
-                return
-            }
-        }
+        let medium = try await fixture.makeService(scopeProvider: provider).uploadImageData(data)
 
-        #expect(fixture.transport.snapshot().startRequests == 1)
-        #expect(await fixture.controller.snapshotRequestCount() == 1)
-        #expect(fixture.transport.snapshot().finishUploadIDs.isEmpty)
+        let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
+        #expect(medium.id == "medium-upload-2")
+        #expect(fixture.transport.snapshot().startRequests == 2)
+        #expect(await fixture.controller.snapshotRequestCount() == 2)
+        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-2"])
+        #expect(try await fixture.makeStore().loadCheckpoint(for: key) == nil)
     }
 
     @Test
@@ -288,6 +283,65 @@ struct MediumUploadTargetValidityTests {
 
         #expect(fixture.transport.snapshot().startRequests == 0)
         #expect(await fixture.controller.snapshotRequestCount() == 0)
+    }
+
+    @Test
+    func expiredCheckpointRemovalFailureFailsClosedBeforeStartingFreshUpload() async throws {
+        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
+        let data = try checkpointTestImageData()
+        let provider = FixedMediumUploadScopeProvider("session-a")
+        let key = try fixture.checkpointKey(data: data, scopeIdentifier: "session-a")
+        let fileStore = fixture.makeStore()
+        try await fileStore.saveCheckpoint(try expiredCheckpoint(key: key))
+
+        do {
+            _ = try await fixture.makeService(
+                scopeProvider: provider,
+                checkpointStore: RemoveFailingCheckpointStore(underlying: fileStore)
+            ).uploadImageData(data)
+            Issue.record("Expected failed expired-checkpoint cleanup to fail closed")
+        } catch MediumUploadError.checkpointPersistenceFailed {
+            // Expected fail-closed behavior.
+        }
+
+        #expect(fixture.transport.snapshot().startRequests == 0)
+        #expect(await fixture.controller.snapshotRequestCount() == 0)
+        #expect(fixture.transport.snapshot().finishUploadIDs.isEmpty)
+    }
+
+    @Test
+    func expiredPersistedCheckpointDoesNotSwallowFreshExpiredServerTarget() async throws {
+        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success], startUploadTTL: -1)
+        let data = try checkpointTestImageData()
+        let key = try fixture.checkpointKey(data: data, scopeIdentifier: "session-a")
+        let store = fixture.makeStore()
+        try await store.saveCheckpoint(try expiredCheckpoint(key: key))
+
+        do {
+            _ = try await fixture.makeService(
+                scopeProvider: FixedMediumUploadScopeProvider("session-a")
+            ).uploadImageData(data)
+            Issue.record("Expected fresh expired server target to fail explicitly")
+        } catch MediumUploadError.checkpointExpired {
+            // Fresh expired server targets must still fail before PUT.
+        }
+
+        #expect(fixture.transport.snapshot().startRequests == 1)
+        #expect(await fixture.controller.snapshotRequestCount() == 0)
+        #expect(fixture.transport.snapshot().finishUploadIDs.isEmpty)
+        #expect(try await store.loadCheckpoint(for: key) == nil)
+    }
+
+    private func expiredCheckpoint(key: MediumUploadCheckpointKey) throws -> MediumUploadCheckpoint {
+        try MediumUploadCheckpoint(
+            key: key,
+            uploadID: "expired-upload",
+            uploadURL: #require(URL(string: "https://checkpoint.example/upload")),
+            method: "PUT",
+            headers: [],
+            expiresAt: .distantPast,
+            state: .finishPending
+        )
     }
 
     private func corruptCheckpoint(

@@ -135,4 +135,36 @@ struct MediumUploadCompletionReplayTests {
         #expect(await fixture.controller.snapshotRequestCount() == 1)
         #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1"])
     }
+
+    @Test
+    func completedPersistenceFailureAllowsFinishOnlyRetryAfterStoreRecovers() async throws {
+        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success, .success])
+        let data = try checkpointTestImageData()
+        let scopeIdentifier = "session-a"
+        let provider = FixedMediumUploadScopeProvider(scopeIdentifier)
+        let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
+        let failingStore = CompletedSaveFailingCheckpointStore(underlying: fixture.makeStore())
+
+        do {
+            _ = try await fixture.makeService(
+                scopeProvider: provider,
+                checkpointStore: failingStore
+            ).uploadImageData(data)
+            Issue.record("Expected completed checkpoint persistence to fail closed")
+        } catch let error as MediumUploadError {
+            guard case .checkpointPersistenceFailed = error else {
+                Issue.record("Expected checkpointPersistenceFailed, received \(error)")
+                return
+            }
+        }
+
+        #expect(try await fixture.makeStore().loadCheckpoint(for: key)?.state == .finishPending)
+
+        let medium = try await fixture.makeService(scopeProvider: provider).uploadImageData(data)
+        #expect(medium.id == "medium-upload-1")
+        #expect(fixture.transport.snapshot().startRequests == 1)
+        #expect(await fixture.controller.snapshotRequestCount() == 1)
+        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1", "upload-1"])
+        #expect(try await fixture.makeStore().loadCheckpoint(for: key) == nil)
+    }
 }

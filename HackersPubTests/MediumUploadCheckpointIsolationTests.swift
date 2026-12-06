@@ -93,7 +93,7 @@ struct MediumUploadCheckpointIsolationTests {
     }
 
     @Test
-    func expiredCheckpointFailsExplicitlyBeforeStartingAnotherUpload() async throws {
+    func expiredCheckpointIsRemovedAndRestartsFreshUpload() async throws {
         let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
         let data = try checkpointTestImageData()
         let scopeIdentifier = "session-a"
@@ -110,20 +110,14 @@ struct MediumUploadCheckpointIsolationTests {
         let store = fixture.makeStore()
         try await store.saveCheckpoint(checkpoint)
 
-        do {
-            _ = try await fixture.makeService(
-                scopeProvider: FixedMediumUploadScopeProvider(scopeIdentifier)
-            ).uploadImageData(data)
-            Issue.record("Expected an explicit expired-checkpoint error")
-        } catch let error as MediumUploadError {
-            guard case .checkpointExpired = error else {
-                Issue.record("Expected checkpointExpired, received \(error)")
-                return
-            }
-        }
+        let medium = try await fixture.makeService(
+            scopeProvider: FixedMediumUploadScopeProvider(scopeIdentifier)
+        ).uploadImageData(data)
 
-        #expect(fixture.transport.snapshot().startRequests == 0)
-        #expect(await fixture.controller.snapshotRequestCount() == 0)
+        #expect(medium.id == "medium-upload-1")
+        #expect(fixture.transport.snapshot().startRequests == 1)
+        #expect(await fixture.controller.snapshotRequestCount() == 1)
+        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1"])
         #expect(try await store.loadCheckpoint(for: key) == nil)
     }
 

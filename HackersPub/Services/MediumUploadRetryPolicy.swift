@@ -25,7 +25,27 @@ enum MediumUploadRetryPolicy {
     }
 
     static func shouldRetainPendingFinish(after error: Error) -> Bool {
-        error is CancellationError || isTransient(error)
+        error is CancellationError
+            || (error as? URLError)?.code == .cancelled
+            || isTransient(error)
+            || isRecoverableConnectivityRestriction(error)
+    }
+
+    /// Device or network restrictions that make an immediate retry pointless but leave the
+    /// uploaded body valid on the server. A durable `.finishPending` checkpoint must survive them
+    /// so a later retry (for example after switching from cellular to Wi-Fi) only re-runs finish.
+    private static func isRecoverableConnectivityRestriction(_ error: Error) -> Bool {
+        guard let urlError = error as? URLError else {
+            return false
+        }
+
+        switch urlError.code {
+        case .dataNotAllowed, .notConnectedToInternet, .networkConnectionLost,
+             .internationalRoamingOff, .callIsActive:
+            return true
+        default:
+            return false
+        }
     }
 
     static func nonReusableUploadTargetStatus(for error: Error) -> Int? {

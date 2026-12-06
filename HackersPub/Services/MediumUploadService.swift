@@ -21,6 +21,7 @@ enum MediumUploadError: LocalizedError {
     case checkpointExpired
     case checkpointCorrupt
     case checkpointPersistenceFailed
+    case sessionChanged
     case server(String)
 
     var errorDescription: String? {
@@ -70,6 +71,12 @@ enum MediumUploadError: LocalizedError {
                 "mediaUpload.error.checkpointPersistenceFailed",
                 comment: "Resumable upload checkpoint persistence error"
             )
+        case .sessionChanged:
+            return NSLocalizedString(
+                "mediaUpload.error.sessionChanged",
+                value: "The signed-in account changed during the upload. Retry to upload again.",
+                comment: "Media upload aborted because the session changed while restarting"
+            )
         case let .server(message):
             return message
         }
@@ -94,7 +101,7 @@ actor MediumUploadService {
     let client: ApolloClient
     private let session: URLSession
     let checkpointStore: any MediumUploadCheckpointStore
-    private let scopeProvider: any MediumUploadScopeProviding
+    let scopeProvider: any MediumUploadScopeProviding
     let clock: any MediumUploadClock
     var inFlightUploads: [MediumUploadCheckpointKey: InFlightUpload] = [:]
 
@@ -135,6 +142,7 @@ actor MediumUploadService {
             let medium = try await performUpload(
                 prepared: prepared,
                 contentLength: contentLength,
+                scope: scope,
                 checkpointKey: checkpointKey
             )
             completeFlight(key: checkpointKey, completion: .success(medium))
@@ -158,6 +166,29 @@ actor MediumUploadService {
             throw MediumUploadError.fileTooLarge
         }
         return contentLength
+    }
+
+    /// `LiveMediumUploadScopeProvider` derives the scope from the session token, so the live token
+    /// belongs to `scope` exactly when it maps to the same scope.
+    static func credentialBinding(
+        for scope: MediumUploadCheckpointScope
+    ) -> AuthRequestCredentialBinding {
+        AuthRequestCredentialBinding { liveToken in
+            guard let liveToken else {
+                throw MediumUploadError.notAuthenticated
+            }
+            guard MediumUploadCheckpointScope(accountOrSessionIdentifier: liveToken) == scope else {
+                throw MediumUploadError.sessionChanged
+            }
+        }
+    }
+
+    /// A finish refused by the request binding was never sent; the owning account can resume it.
+    static func isUnsentAfterSessionChange(_ error: any Error) -> Bool {
+        if case MediumUploadError.sessionChanged = error {
+            return true
+        }
+        return false
     }
 
     func finishUpload(id: String) async throws -> UploadedMedium {

@@ -5,25 +5,61 @@ extension MediumUploadService {
     func performUpload(
         prepared: ImagePayload,
         contentLength: Int32,
+        scope: MediumUploadCheckpointScope,
         checkpointKey: MediumUploadCheckpointKey
     ) async throws -> UploadedMedium {
-        let checkpoint: MediumUploadCheckpoint = if let persisted = try await loadCheckpoint(for: checkpointKey) {
-            try await validatedCheckpoint(persisted)
-        } else {
-            try await startUpload(
+        // Every GraphQL request of this upload (start, restart, finish) must carry the credential
+        // that owns `scope`; a request issued after an account switch fails before it is sent.
+        try await AuthRequestCredentialBinding.$current.withValue(Self.credentialBinding(for: scope)) {
+            let checkpoint = try await loadValidOrFreshCheckpoint(
                 prepared: prepared,
                 contentLength: contentLength,
+                scope: scope,
                 checkpointKey: checkpointKey
             )
+
+            return try await resumeUpload(checkpoint, prepared: prepared)
+        }
+    }
+
+    private func loadValidOrFreshCheckpoint(
+        prepared: ImagePayload,
+        contentLength: Int32,
+        scope: MediumUploadCheckpointScope,
+        checkpointKey: MediumUploadCheckpointKey
+    ) async throws -> MediumUploadCheckpoint {
+        if let persisted = try await loadCheckpoint(for: checkpointKey) {
+            do {
+                return try await validatedCheckpoint(persisted)
+            } catch MediumUploadError.checkpointExpired {
+                // Expired checkpoint was removed by validatedCheckpoint; restart once, bound to the
+                // session that owns `checkpointKey`. The request binding keeps the start mutation off
+                // another account's credential; these checks also skip a doomed request and refuse to
+                // save a target when the session switched while the start response was in flight.
+                try await ensureScopeUnchanged(scope)
+                return try await startUpload(
+                    prepared: prepared,
+                    contentLength: contentLength,
+                    checkpointKey: checkpointKey,
+                    beforeSave: { [self] in
+                        try await ensureScopeUnchanged(scope)
+                    }
+                )
+            }
         }
 
-        return try await resumeUpload(checkpoint, prepared: prepared)
+        return try await startUpload(
+            prepared: prepared,
+            contentLength: contentLength,
+            checkpointKey: checkpointKey
+        )
     }
 
     private func startUpload(
         prepared: ImagePayload,
         contentLength: Int32,
-        checkpointKey: MediumUploadCheckpointKey
+        checkpointKey: MediumUploadCheckpointKey,
+        beforeSave: (() async throws -> Void)? = nil
     ) async throws -> MediumUploadCheckpoint {
         try Task.checkCancellation()
         let startResponse = try await client.perform(
@@ -62,8 +98,19 @@ extension MediumUploadService {
             state: .started
         )
         try validateActiveCheckpoint(checkpoint)
+        if let beforeSave {
+            try await beforeSave()
+        }
         try await saveCheckpoint(checkpoint)
         return checkpoint
+    }
+
+    private func ensureScopeUnchanged(_ expected: MediumUploadCheckpointScope) async throws {
+        try Task.checkCancellation()
+        let current = try await scopeProvider.currentScope()
+        guard current.isValid, current == expected else {
+            throw MediumUploadError.sessionChanged
+        }
     }
 
     private func resumeUpload(
@@ -110,21 +157,33 @@ extension MediumUploadService {
             throw MediumUploadError.checkpointCorrupt
         }
 
+        return try await finishPendingCheckpoint(&checkpoint)
+    }
+
+    private func finishPendingCheckpoint(
+        _ checkpoint: inout MediumUploadCheckpoint
+    ) async throws -> UploadedMedium {
+        let medium: UploadedMedium
         do {
-            let medium = try await finishUpload(id: checkpoint.uploadID)
-            checkpoint.state = .completed
-            checkpoint.completedMedium = medium
-            // If this atomic write fails, retain finishPending on disk and surface the typed
-            // persistence error. Cleanup is never attempted without a durable replay result.
-            try await saveCheckpoint(checkpoint)
-            await cleanupCompletedCheckpoint(for: checkpoint.key)
-            return medium
-        } catch let error as MediumUploadError {
-            if case .invalidInput = error {
+            medium = try await finishUpload(id: checkpoint.uploadID)
+        } catch {
+            let shouldRetain = Task.isCancelled
+                || (error as? URLError)?.code == .cancelled
+                || MediumUploadRetryPolicy.shouldRetainPendingFinish(after: error)
+                || Self.isUnsentAfterSessionChange(error)
+            if !shouldRetain {
                 try await removeCheckpoint(for: checkpoint.key)
             }
             throw error
         }
+
+        checkpoint.state = .completed
+        checkpoint.completedMedium = medium
+        // If this atomic write fails, retain finishPending on disk and surface the typed
+        // persistence error. Cleanup is never attempted without a durable replay result.
+        try await saveCheckpoint(checkpoint)
+        await cleanupCompletedCheckpoint(for: checkpoint.key)
+        return medium
     }
 
     private func validatedCheckpoint(
