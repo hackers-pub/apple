@@ -856,7 +856,7 @@ struct ComposeView: View {
         for item in selection.items {
             do {
                 guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data)
+                      let image = ImagePayloadPolicy.decodedThumbnail(from: data)
                 else {
                     feedback.recordFailure()
                     continue
@@ -918,37 +918,24 @@ struct ComposeView: View {
         language: String,
         context: String
     ) async throws -> String {
-        guard let initialIndex = pendingPhotoAttachments.firstIndex(where: { $0.id == attachmentID }) else {
-            throw CancellationError()
-        }
-
-        var attachment = pendingPhotoAttachments[initialIndex]
-        let mediumNodeID: String
-        if let cachedNodeID = attachment.uploadedMediumNodeID {
-            mediumNodeID = cachedNodeID
-        } else {
-            let uploaded = try await MediumUploadService.shared.uploadImageData(attachment.data)
-            guard let nodeID = uploaded.nodeID else {
-                throw MediumUploadError.missingPayload("medium.id")
+        let generator = ComposePhotoAltTextGenerator(attachments: $pendingPhotoAttachments)
+        return try await generator.generate(
+            for: attachmentID,
+            upload: { data in
+                let uploaded = try await MediumUploadService.shared.uploadImageData(data)
+                guard let nodeID = uploaded.nodeID else {
+                    throw MediumUploadError.missingPayload("medium.id")
+                }
+                return ComposePhotoAltTextGenerator.UploadedMedium(id: uploaded.id, nodeID: nodeID)
+            },
+            generateAltText: { mediumNodeID in
+                try await MediumUploadService.shared.generateAltText(
+                    mediumNodeID: mediumNodeID,
+                    language: language,
+                    context: context
+                )
             }
-            attachment.recordUploadedMedium(id: uploaded.id, nodeID: nodeID)
-            guard let currentIndex = pendingPhotoAttachments.firstIndex(where: { $0.id == attachmentID }) else {
-                throw CancellationError()
-            }
-            pendingPhotoAttachments[currentIndex] = attachment
-            mediumNodeID = nodeID
-        }
-
-        let generated = try await MediumUploadService.shared.generateAltText(
-            mediumNodeID: mediumNodeID,
-            language: language,
-            context: context
         )
-        guard let currentIndex = pendingPhotoAttachments.firstIndex(where: { $0.id == attachmentID }) else {
-            throw CancellationError()
-        }
-        pendingPhotoAttachments[currentIndex].alt = generated
-        return generated
     }
 
     private enum NoteSubmissionResult {

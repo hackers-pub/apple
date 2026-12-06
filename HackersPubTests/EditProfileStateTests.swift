@@ -268,3 +268,78 @@ struct ProfileAvatarIntentTests {
         #expect(intent == .unchanged)
     }
 }
+
+@MainActor
+struct ProfileAvatarMediumCacheTests {
+    @Test func cachedAvatarMediumIDIsReusedOnRetryAndInvalidatedOnChangeOrRemoval() async throws {
+        let firstAvatar = Data([0x01, 0x02])
+        let secondAvatar = Data([0x03, 0x04])
+        var selectedAvatarData: Data? = firstAvatar
+        var uploadedAvatarMediumID: String?
+        var uploadCount = 0
+
+        let firstUploadID = try await ProfileAvatarMediumCache.resolveMediumID(
+            for: firstAvatar,
+            selectedAvatarData: { selectedAvatarData },
+            cachedMediumID: { uploadedAvatarMediumID },
+            cacheMediumID: { uploadedAvatarMediumID = $0 },
+            upload: { _ in
+                uploadCount += 1
+                return "medium-first"
+            }
+        )
+        #expect(firstUploadID == "medium-first")
+        #expect(uploadedAvatarMediumID == "medium-first")
+        #expect(uploadCount == 1)
+
+        // Retrying save after UpdateAccountMutation failure reuses cached medium ID.
+        let retriedUploadID = try await ProfileAvatarMediumCache.resolveMediumID(
+            for: firstAvatar,
+            selectedAvatarData: { selectedAvatarData },
+            cachedMediumID: { uploadedAvatarMediumID },
+            cacheMediumID: { uploadedAvatarMediumID = $0 },
+            upload: { _ in
+                uploadCount += 1
+                return "unexpected-reupload"
+            }
+        )
+        #expect(retriedUploadID == "medium-first")
+        #expect(uploadCount == 1)
+
+        // Replacing the avatar invalidates the cached medium ID and triggers a fresh upload.
+        selectedAvatarData = secondAvatar
+        uploadedAvatarMediumID = nil
+
+        let secondUploadID = try await ProfileAvatarMediumCache.resolveMediumID(
+            for: secondAvatar,
+            selectedAvatarData: { selectedAvatarData },
+            cachedMediumID: { uploadedAvatarMediumID },
+            cacheMediumID: { uploadedAvatarMediumID = $0 },
+            upload: { _ in
+                uploadCount += 1
+                return "medium-second"
+            }
+        )
+        #expect(secondUploadID == "medium-second")
+        #expect(uploadedAvatarMediumID == "medium-second")
+        #expect(uploadCount == 2)
+
+        // Removing or discarding the avatar clears the cached medium ID.
+        selectedAvatarData = nil
+        uploadedAvatarMediumID = nil
+
+        let removedAttemptID = try await ProfileAvatarMediumCache.resolveMediumID(
+            for: secondAvatar,
+            selectedAvatarData: { selectedAvatarData },
+            cachedMediumID: { uploadedAvatarMediumID },
+            cacheMediumID: { uploadedAvatarMediumID = $0 },
+            upload: { _ in
+                uploadCount += 1
+                return "medium-stale"
+            }
+        )
+        #expect(removedAttemptID == "medium-stale")
+        #expect(uploadedAvatarMediumID == nil)
+        #expect(uploadCount == 3)
+    }
+}

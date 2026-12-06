@@ -48,4 +48,80 @@ struct ComposeMentionSupportTests {
 
         #expect(range == NSRange(location: 3, length: 9))
     }
+
+    @Test func replacementRangePreservesNewlineImmediatelyAfterMention() throws {
+        let content = "Hello @ali\nNext"
+        let mention = try #require(
+            ComposeMentionSupport.activeMention(
+                in: content,
+                selectedRange: NSRange(location: 10, length: 0)
+            )
+        )
+
+        let range = ComposeMentionSupport.replacementRange(
+            in: content,
+            mention: mention
+        )
+
+        #expect(range == NSRange(location: 6, length: 4))
+        let updated = (content as NSString).replacingCharacters(in: range, with: "@alice ")
+        #expect(updated == "Hello @alice \nNext")
+    }
+
+    @Test func replacementRangeConsumesSpacesWhilePreservingTrailingNewlines() throws {
+        let content = "Hello @ali   \n\nNext"
+        let mention = try #require(
+            ComposeMentionSupport.activeMention(
+                in: content,
+                selectedRange: NSRange(location: 10, length: 0)
+            )
+        )
+
+        let range = ComposeMentionSupport.replacementRange(
+            in: content,
+            mention: mention
+        )
+
+        #expect(range == NSRange(location: 6, length: 7))
+        let updated = (content as NSString).replacingCharacters(in: range, with: "@alice ")
+        #expect(updated == "Hello @alice \n\nNext")
+    }
+
+    @Test func replacementRangeWithMidHandleCaretPreservesFollowingNewline() throws {
+        let content = "@alice\nNext"
+        let mention = try #require(
+            ComposeMentionSupport.activeMention(
+                in: content,
+                selectedRange: NSRange(location: 3, length: 0)
+            )
+        )
+
+        let range = ComposeMentionSupport.replacementRange(
+            in: content,
+            mention: mention
+        )
+
+        #expect(range == NSRange(location: 0, length: 6))
+        let updated = (content as NSString).replacingCharacters(in: range, with: "@alice@example.com ")
+        #expect(updated == "@alice@example.com \nNext")
+    }
+
+    @Test func replacementRangePreservesCarriageReturnLineBreaks() throws {
+        let content = "Hello @ali \r\nNext"
+        let mention = try #require(
+            ComposeMentionSupport.activeMention(
+                in: content,
+                selectedRange: NSRange(location: 10, length: 0)
+            )
+        )
+
+        let range = ComposeMentionSupport.replacementRange(
+            in: content,
+            mention: mention
+        )
+
+        #expect(range == NSRange(location: 6, length: 5))
+        let updated = (content as NSString).replacingCharacters(in: range, with: "@alice ")
+        #expect(updated == "Hello @alice \r\nNext")
+    }
 }

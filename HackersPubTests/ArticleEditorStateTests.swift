@@ -1,6 +1,7 @@
 import Foundation
 @testable import HackersPub
 import Testing
+import UIKit
 
 private func articleSnapshot(
     title: String = "Loaded title",
@@ -252,6 +253,141 @@ struct ArticleEditorOperationGateTests {
         #expect(idle.canStartPublish)
         #expect(!busy.canStartSaveDraft)
         #expect(!busy.canStartPublish)
+    }
+
+    @Test func photoUploadAllowsMediaDraftCreationWhileBlockingManualDraftSaveAndPublish() {
+        let uploading = ArticleEditorOperationGate(
+            hasValidTitle: true,
+            isUploadingPhotoAttachments: true
+        )
+        #expect(!uploading.canStartSaveDraft)
+        #expect(!uploading.canStartPublish)
+        #expect(uploading.canStartSaveDraftForMedia)
+
+        let savingDuringUpload = ArticleEditorOperationGate(
+            hasValidTitle: true,
+            isSaving: true,
+            isUploadingPhotoAttachments: true
+        )
+        #expect(!savingDuringUpload.canStartSaveDraftForMedia)
+
+        let loadingDuringUpload = ArticleEditorOperationGate(
+            hasValidTitle: true,
+            isLoading: true,
+            isUploadingPhotoAttachments: true
+        )
+        #expect(!loadingDuringUpload.canStartSaveDraftForMedia)
+
+        let publishingDuringUpload = ArticleEditorOperationGate(
+            hasValidTitle: true,
+            isPublishing: true,
+            isUploadingPhotoAttachments: true
+        )
+        #expect(!publishingDuringUpload.canStartSaveDraftForMedia)
+
+        let loadingPhotosDuringUpload = ArticleEditorOperationGate(
+            hasValidTitle: true,
+            isLoadingPhotoAttachments: true,
+            isUploadingPhotoAttachments: true
+        )
+        #expect(!loadingPhotosDuringUpload.canStartSaveDraftForMedia)
+
+        let invalidTitleDuringUpload = ArticleEditorOperationGate(
+            hasValidTitle: false,
+            isUploadingPhotoAttachments: true
+        )
+        #expect(!invalidTitleDuringUpload.canStartSaveDraftForMedia)
+    }
+}
+
+@MainActor
+struct ArticlePhotoAttachmentCacheTests {
+    @Test func uploadedMediumIDDefaultsToNilAndIsRetainedOnAttachment() {
+        var attachment = ArticlePhotoAttachment(data: Data([0x01]), image: UIImage())
+
+        #expect(attachment.uploadedMediumID == nil)
+
+        attachment.uploadedMediumID = "medium-1"
+
+        #expect(attachment.uploadedMediumID == "medium-1")
+    }
+
+    @Test func cachedMediumIDIsPersistedByAttachmentIDAfterIndexShiftAndReusedOnRetry() async throws {
+        let first = ArticlePhotoAttachment(data: Data([0x01]), image: UIImage())
+        let second = ArticlePhotoAttachment(data: Data([0x02]), image: UIImage())
+        var attachments = [first, second]
+        var uploadCalls: [UUID: Int] = [:]
+
+        let firstMediumID = try await ArticlePhotoAttachmentUploadCache.resolveMediumID(
+            for: first,
+            currentAttachments: { attachments },
+            cacheMediumID: { id, mediumID in
+                if let index = attachments.firstIndex(where: { $0.id == id }) {
+                    attachments[index].uploadedMediumID = mediumID
+                }
+            },
+            upload: { _ in
+                uploadCalls[first.id, default: 0] += 1
+                return "medium-first"
+            }
+        )
+        #expect(firstMediumID == "medium-first")
+        attachments.removeAll { $0.id == first.id }
+
+        // `second` shifted from index 1 to index 0; lookup by ID still caches its medium ID.
+        let secondMediumID = try await ArticlePhotoAttachmentUploadCache.resolveMediumID(
+            for: second,
+            currentAttachments: { attachments },
+            cacheMediumID: { id, mediumID in
+                if let index = attachments.firstIndex(where: { $0.id == id }) {
+                    attachments[index].uploadedMediumID = mediumID
+                }
+            },
+            upload: { _ in
+                uploadCalls[second.id, default: 0] += 1
+                return "medium-second"
+            }
+        )
+        #expect(secondMediumID == "medium-second")
+        #expect(attachments.count == 1)
+        #expect(attachments[0].uploadedMediumID == "medium-second")
+
+        // Retrying `second` after attach failure reuses the cached medium ID without re-uploading.
+        let retriedSecondMediumID = try await ArticlePhotoAttachmentUploadCache.resolveMediumID(
+            for: second,
+            currentAttachments: { attachments },
+            cacheMediumID: { id, mediumID in
+                if let index = attachments.firstIndex(where: { $0.id == id }) {
+                    attachments[index].uploadedMediumID = mediumID
+                }
+            },
+            upload: { _ in
+                uploadCalls[second.id, default: 0] += 1
+                return "unexpected-reupload"
+            }
+        )
+        #expect(retriedSecondMediumID == "medium-second")
+        #expect(uploadCalls[first.id] == 1)
+        #expect(uploadCalls[second.id] == 1)
+    }
+}
+
+struct ArticlePhotoCapacityPolicyTests {
+    @Test func cumulativePhotoCapLimitsRemainingCapacityAndPickerSelection() {
+        #expect(ArticleEditorView.maximumPhotoAttachmentCount == 10)
+        #expect(ArticlePhotoCapacityPolicy.remainingCapacity(currentCount: 0) == 10)
+        #expect(ArticlePhotoCapacityPolicy.remainingCapacity(currentCount: 7) == 3)
+        #expect(ArticlePhotoCapacityPolicy.remainingCapacity(currentCount: 10) == 0)
+        #expect(ArticlePhotoCapacityPolicy.remainingCapacity(currentCount: 12) == 0)
+
+        let pickedItems = [1, 2, 3, 4, 5]
+        let partialCapacity = ArticlePhotoCapacityPolicy.remainingCapacity(currentCount: 7)
+        #expect(max(1, partialCapacity) == 3)
+        #expect(Array(pickedItems.prefix(partialCapacity)) == [1, 2, 3])
+
+        let fullCapacity = ArticlePhotoCapacityPolicy.remainingCapacity(currentCount: 10)
+        #expect(max(1, fullCapacity) == 1)
+        #expect(Array(pickedItems.prefix(fullCapacity)).isEmpty)
     }
 }
 

@@ -78,11 +78,11 @@ enum ComposeMentionSupport {
 
         while end < nsContent.length {
             let character = nsContent.character(at: end)
-            guard !CharacterSet.whitespacesAndNewlines.containsUnicodeScalar(character) else {
+            guard !CharacterSet.whitespaces.containsUnicodeScalar(character) else {
                 end += 1
                 while end < nsContent.length {
                     let nextCharacter = nsContent.character(at: end)
-                    guard CharacterSet.whitespacesAndNewlines
+                    guard CharacterSet.whitespaces
                         .containsUnicodeScalar(nextCharacter)
                     else {
                         break

@@ -74,6 +74,79 @@ struct ComposePhotoAttachmentUploadAdapter {
     }
 }
 
+/// Generates alt text for one pending attachment, uploading it first when needed.
+/// The generated text lands only if the user left the alt text untouched while generation ran.
+@MainActor
+struct ComposePhotoAltTextGenerator {
+    struct UploadedMedium: Equatable {
+        let id: String
+        let nodeID: String
+    }
+
+    private let attachments: Binding<[PendingPhotoAttachment]>
+
+    init(attachments: Binding<[PendingPhotoAttachment]>) {
+        self.attachments = attachments
+    }
+
+    /// Returns the attachment's alt text after generation: the generated text, or the user's
+    /// concurrent edit when one happened while the generator was suspended.
+    func generate(
+        for attachmentID: PendingPhotoAttachment.ID,
+        upload: (Data) async throws -> UploadedMedium,
+        generateAltText: (_ mediumNodeID: String) async throws -> String
+    ) async throws -> String {
+        guard let initial = attachments.wrappedValue.first(where: { $0.id == attachmentID }) else {
+            throw CancellationError()
+        }
+
+        var nodeID = initial.uploadedMediumNodeID
+        let altBeforeGenerate = initial.alt
+
+        if nodeID == nil {
+            let uploaded = try await upload(initial.data)
+            guard let currentIndex = currentIndex(of: attachmentID) else {
+                throw CancellationError()
+            }
+            attachments.wrappedValue[currentIndex].recordUploadedMedium(
+                id: uploaded.id,
+                nodeID: uploaded.nodeID
+            )
+            nodeID = uploaded.nodeID
+        }
+
+        guard let mediumNodeID = nodeID else {
+            throw MediumUploadError.missingPayload("medium.id")
+        }
+
+        let generated = try await generateAltText(mediumNodeID)
+        guard let currentIndex = currentIndex(of: attachmentID) else {
+            throw CancellationError()
+        }
+        return Self.applyGenerated(
+            generated,
+            to: &attachments.wrappedValue[currentIndex],
+            altBeforeGenerate: altBeforeGenerate
+        )
+    }
+
+    /// Applies generated text unless the alt text changed since generation started.
+    static func applyGenerated(
+        _ generated: String,
+        to attachment: inout PendingPhotoAttachment,
+        altBeforeGenerate: String
+    ) -> String {
+        if attachment.alt == altBeforeGenerate {
+            attachment.alt = generated
+        }
+        return attachment.alt
+    }
+
+    private func currentIndex(of attachmentID: PendingPhotoAttachment.ID) -> Int? {
+        attachments.wrappedValue.firstIndex(where: { $0.id == attachmentID })
+    }
+}
+
 struct ComposePhotoAttachmentsSection: View {
     @Binding var attachments: [PendingPhotoAttachment]
     let isLoading: Bool
@@ -230,6 +303,7 @@ struct ComposePhotoAttachmentDetailsSheet: View {
                         axis: .vertical
                     )
                     .lineLimit(3 ... 6)
+                    .disabled(isGeneratingAltText)
 
                     Button {
                         Task { @MainActor in

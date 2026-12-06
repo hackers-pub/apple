@@ -263,14 +263,86 @@ enum ArticleMediaDraftPreparation: Equatable {
 
 struct ArticleEditorOperationGate {
     let hasValidTitle: Bool
-    let isBusy: Bool
+    let isLoading: Bool
+    let isSaving: Bool
+    let isPublishing: Bool
+    let isLoadingPhotoAttachments: Bool
+    let isUploadingPhotoAttachments: Bool
+
+    init(
+        hasValidTitle: Bool,
+        isLoading: Bool = false,
+        isSaving: Bool = false,
+        isPublishing: Bool = false,
+        isLoadingPhotoAttachments: Bool = false,
+        isUploadingPhotoAttachments: Bool = false
+    ) {
+        self.hasValidTitle = hasValidTitle
+        self.isLoading = isLoading
+        self.isSaving = isSaving
+        self.isPublishing = isPublishing
+        self.isLoadingPhotoAttachments = isLoadingPhotoAttachments
+        self.isUploadingPhotoAttachments = isUploadingPhotoAttachments
+    }
+
+    init(hasValidTitle: Bool, isBusy: Bool) {
+        self.init(
+            hasValidTitle: hasValidTitle,
+            isLoading: isBusy,
+            isSaving: isBusy,
+            isPublishing: isBusy,
+            isLoadingPhotoAttachments: isBusy,
+            isUploadingPhotoAttachments: isBusy
+        )
+    }
+
+    private var isBusyExcludingPhotoUpload: Bool {
+        isLoading || isSaving || isPublishing || isLoadingPhotoAttachments
+    }
+
+    private var isBusy: Bool {
+        isBusyExcludingPhotoUpload || isUploadingPhotoAttachments
+    }
 
     var canStartSaveDraft: Bool {
         hasValidTitle && !isBusy
     }
 
+    var canStartSaveDraftForMedia: Bool {
+        hasValidTitle && !isBusyExcludingPhotoUpload
+    }
+
     var canStartPublish: Bool {
         hasValidTitle && !isBusy
+    }
+}
+
+enum ArticlePhotoCapacityPolicy {
+    static let maximumAttachmentCount = 10
+
+    static func remainingCapacity(
+        currentCount: Int,
+        maximumCount: Int = maximumAttachmentCount
+    ) -> Int {
+        max(0, maximumCount - currentCount)
+    }
+}
+
+@MainActor
+enum ArticlePhotoAttachmentUploadCache {
+    static func resolveMediumID(
+        for attachment: ArticlePhotoAttachment,
+        currentAttachments: @MainActor () -> [ArticlePhotoAttachment],
+        cacheMediumID: @MainActor (ArticlePhotoAttachment.ID, String) -> Void,
+        upload: @MainActor (Data) async throws -> String
+    ) async throws -> String {
+        let current = currentAttachments().first(where: { $0.id == attachment.id }) ?? attachment
+        if let cachedMediumID = current.uploadedMediumID {
+            return cachedMediumID
+        }
+        let uploadedMediumID = try await upload(current.data)
+        cacheMediumID(attachment.id, uploadedMediumID)
+        return uploadedMediumID
     }
 }
 
@@ -316,6 +388,8 @@ private enum ArticleDraftLoadFailure {
 }
 
 struct ArticleEditorView: View {
+    static let maximumPhotoAttachmentCount = ArticlePhotoCapacityPolicy.maximumAttachmentCount
+
     @Environment(\.dismiss) private var dismiss
     let draftId: String?
     let seed: ArticleEditSeed?
@@ -377,7 +451,21 @@ struct ArticleEditorView: View {
     }
 
     private var operationGate: ArticleEditorOperationGate {
-        ArticleEditorOperationGate(hasValidTitle: hasValidTitle, isBusy: isBusy)
+        ArticleEditorOperationGate(
+            hasValidTitle: hasValidTitle,
+            isLoading: isLoading,
+            isSaving: isSaving,
+            isPublishing: isPublishing,
+            isLoadingPhotoAttachments: isLoadingPhotoAttachments,
+            isUploadingPhotoAttachments: isUploadingPhotoAttachments
+        )
+    }
+
+    private var remainingPhotoCapacity: Int {
+        ArticlePhotoCapacityPolicy.remainingCapacity(
+            currentCount: photoAttachments.count,
+            maximumCount: Self.maximumPhotoAttachmentCount
+        )
     }
 
     private var currentSnapshot: ArticleEditorSnapshot {
@@ -531,6 +619,7 @@ struct ArticleEditorView: View {
                                         isUploading: isUploadingPhotoAttachments,
                                         canAttachMedia: canAttachMedia,
                                         requiresTitle: !hasValidTitle,
+                                        remainingPhotoCapacity: remainingPhotoCapacity,
                                         selectedItems: $selectedPhotoItems,
                                         onRemove: { id in
                                             guard photoUploadCoordinator.requestAttachmentMutation() else { return }
@@ -657,9 +746,9 @@ struct ArticleEditorView: View {
                     )
                     return
                 }
+                selectedPhotoItems = []
                 Task {
                     await loadPhotoAttachments(from: newItems)
-                    selectedPhotoItems = []
                 }
             }
             .sheet(item: $editingPhotoAttachment) { target in
@@ -827,8 +916,11 @@ struct ArticleEditorView: View {
     }
 
     @discardableResult
-    private func saveDraft() async -> ArticleDraftSaveResult {
-        guard operationGate.canStartSaveDraft else { return .blocked }
+    private func saveDraft(allowDuringPhotoUpload: Bool = false) async -> ArticleDraftSaveResult {
+        let canStart = allowDuringPhotoUpload
+            ? operationGate.canStartSaveDraftForMedia
+            : operationGate.canStartSaveDraft
+        guard canStart else { return .blocked }
         let submittedSnapshot = currentSnapshot
         let submittedDraftID = savedDraftId
         let outcome = await mutationCoordinator.save(
@@ -858,10 +950,18 @@ struct ArticleEditorView: View {
         if let savedDraftUUID {
             return savedDraftUUID
         }
-        guard case .saved = await saveDraft() else {
+        switch await saveDraft(allowDuringPhotoUpload: true) {
+        case .saved:
+            if savedDraftUUID == nil {
+                errorMessage = NSLocalizedString("article.saveFailed", comment: "Article save failed")
+            }
+            return savedDraftUUID
+        case .blocked:
+            errorMessage = NSLocalizedString("article.saveFailed", comment: "Article save failed")
+            return nil
+        case .stale, .failed:
             return nil
         }
-        return savedDraftUUID
     }
 
     private func publish() async {
@@ -1136,6 +1236,7 @@ struct ArticleEditorView: View {
     }
 
     private func loadPhotoAttachments(from items: [PhotosPickerItem]) async {
+        defer { selectedPhotoItems = [] }
         guard photoUploadCoordinator.requestAttachmentMutation() else { return }
         guard hasValidTitle else {
             errorMessage = NSLocalizedString(
@@ -1144,13 +1245,16 @@ struct ArticleEditorView: View {
             )
             return
         }
+        let capacity = remainingPhotoCapacity
+        guard capacity > 0 else { return }
+
         isLoadingPhotoAttachments = true
         defer { isLoadingPhotoAttachments = false }
 
-        for item in items {
+        for item in items.prefix(capacity) {
             do {
                 guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data)
+                      let image = ImagePayloadPolicy.decodedThumbnail(from: data)
                 else {
                     throw MediumUploadError.invalidImage
                 }
@@ -1187,14 +1291,25 @@ struct ArticleEditorView: View {
                 attachmentIDs: attachmentsToUpload.map(\.id)
             )
             for attachment in attachmentsToUpload {
-                let uploaded = try await MediumUploadService.shared.uploadImageData(attachment.data)
-                let key = uploaded.id
+                let mediumID = try await ArticlePhotoAttachmentUploadCache.resolveMediumID(
+                    for: attachment,
+                    currentAttachments: { photoAttachments },
+                    cacheMediumID: { id, uploadedMediumID in
+                        if let currentIndex = photoAttachments.firstIndex(where: { $0.id == id }) {
+                            photoAttachments[currentIndex].uploadedMediumID = uploadedMediumID
+                        }
+                    },
+                    upload: { data in
+                        try await MediumUploadService.shared.uploadImageData(data).id
+                    }
+                )
+                let key = mediumID
                 if let draftId {
                     let attachedKey: String
                     let response = try await apolloClient.perform(
                         mutation: HackersPub.AttachArticleDraftMediumMutation(
                             draftId: draftId,
-                            mediumId: uploaded.id,
+                            mediumId: mediumID,
                             key: .some(key)
                         )
                     )
@@ -1217,7 +1332,7 @@ struct ArticleEditorView: View {
                     }
                     try await attachPublishedArticleMedium(
                         target: target,
-                        mediumId: uploaded.id,
+                        mediumId: mediumID,
                         key: key,
                         attach: articleSourceMediumDispatcher.attach,
                         insertMarkdown: { attachedKey in
@@ -1285,11 +1400,12 @@ private struct ArticleMetadataEditor: View {
     }
 }
 
-private struct ArticlePhotoAttachment: Identifiable, Equatable {
+struct ArticlePhotoAttachment: Identifiable, Equatable {
     let id = UUID()
     let data: Data
     let image: UIImage
     var alt = ""
+    var uploadedMediumID: String?
 }
 
 private struct ArticlePhotoAttachmentEditorTarget: Identifiable {
@@ -1302,6 +1418,7 @@ private struct ArticlePhotoAttachmentEditor: View {
     let isUploading: Bool
     let canAttachMedia: Bool
     let requiresTitle: Bool
+    let remainingPhotoCapacity: Int
     @Binding var selectedItems: [PhotosPickerItem]
     let onRemove: (ArticlePhotoAttachment.ID) -> Void
     let onEdit: (ArticlePhotoAttachment.ID) -> Void
@@ -1319,13 +1436,13 @@ private struct ArticlePhotoAttachmentEditor: View {
                 }
                 PhotosPicker(
                     selection: $selectedItems,
-                    maxSelectionCount: 10,
+                    maxSelectionCount: max(1, remainingPhotoCapacity),
                     matching: .images
                 ) {
                     Image(systemName: "photo.badge.plus")
                 }
                 .accessibilityLabel(NSLocalizedString("article.photos.add", comment: "Add article photos button"))
-                .disabled(!canAttachMedia || isLoading || isUploading)
+                .disabled(!canAttachMedia || isLoading || isUploading || remainingPhotoCapacity == 0)
             }
 
             if requiresTitle {

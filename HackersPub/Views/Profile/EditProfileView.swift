@@ -163,6 +163,26 @@ enum ProfileEditCloseRoute: Equatable {
     }
 }
 
+@MainActor
+enum ProfileAvatarMediumCache {
+    static func resolveMediumID(
+        for data: Data,
+        selectedAvatarData: @MainActor () -> Data?,
+        cachedMediumID: @MainActor () -> String?,
+        cacheMediumID: @MainActor (String) -> Void,
+        upload: @MainActor (Data) async throws -> String
+    ) async throws -> String {
+        if let cached = cachedMediumID(), selectedAvatarData() == data {
+            return cached
+        }
+        let uploadedID = try await upload(data)
+        if selectedAvatarData() == data {
+            cacheMediumID(uploadedID)
+        }
+        return uploadedID
+    }
+}
+
 // swiftlint:disable:next type_body_length
 struct EditProfileView: View {
     @Environment(\.dismiss) private var dismiss
@@ -177,6 +197,7 @@ struct EditProfileView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var selectedAvatarData: Data?
     @State private var selectedAvatarImage: UIImage?
+    @State private var uploadedAvatarMediumID: String?
     @State private var avatarIntent: ProfileAvatarIntent = .unchanged
     @State private var initialSnapshot: ProfileEditSnapshot
     @State private var isSaving = false
@@ -238,6 +259,7 @@ struct EditProfileView: View {
 
                     if avatarIntent == .remove {
                         Button {
+                            uploadedAvatarMediumID = nil
                             avatarIntent.restore()
                         } label: {
                             Label(
@@ -375,6 +397,11 @@ struct EditProfileView: View {
                 await loadPhoto(item)
             }
         }
+        .onChange(of: selectedAvatarData) { oldValue, newValue in
+            if oldValue != newValue {
+                uploadedAvatarMediumID = nil
+            }
+        }
         .alert(NSLocalizedString("profile.edit.error.title", comment: "Edit profile error title"), isPresented: errorBinding) {
             Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
                 errorMessage = nil
@@ -485,6 +512,7 @@ struct EditProfileView: View {
         selectedPhoto = nil
         selectedAvatarData = nil
         selectedAvatarImage = nil
+        uploadedAvatarMediumID = nil
         avatarIntent.restore()
     }
 
@@ -494,6 +522,7 @@ struct EditProfileView: View {
         selectedPhoto = nil
         selectedAvatarData = nil
         selectedAvatarImage = nil
+        uploadedAvatarMediumID = nil
         avatarIntent = .remove
     }
 
@@ -525,11 +554,13 @@ struct EditProfileView: View {
             case let .loaded(data):
                 selectedAvatarData = data
                 selectedAvatarImage = UIImage(data: data)
+                uploadedAvatarMediumID = nil
                 avatarIntent = .replacement(data)
             case let .failed(message):
                 selectedPhoto = nil
                 selectedAvatarData = nil
                 selectedAvatarImage = nil
+                uploadedAvatarMediumID = nil
                 avatarIntent = .unchanged
                 errorMessage = message
             }
@@ -594,8 +625,16 @@ struct EditProfileView: View {
             case .omit:
                 avatarMediumId = .none
             case let .upload(data):
-                let uploaded = try await MediumUploadService.shared.uploadImageData(data)
-                avatarMediumId = .some(uploaded.id)
+                let mediumID = try await ProfileAvatarMediumCache.resolveMediumID(
+                    for: data,
+                    selectedAvatarData: { selectedAvatarData },
+                    cachedMediumID: { uploadedAvatarMediumID },
+                    cacheMediumID: { uploadedAvatarMediumID = $0 },
+                    upload: { imageData in
+                        try await MediumUploadService.shared.uploadImageData(imageData).id
+                    }
+                )
+                avatarMediumId = .some(mediumID)
             case .clear:
                 avatarMediumId = .null
             }

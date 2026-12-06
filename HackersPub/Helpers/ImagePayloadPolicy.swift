@@ -1,5 +1,8 @@
 import Foundation
 import ImageIO
+#if canImport(UIKit)
+import UIKit
+#endif
 import UniformTypeIdentifiers
 
 struct ImagePayload: Equatable {
@@ -31,4 +34,27 @@ enum ImagePayloadPolicy {
             uniformTypeIdentifier: type.identifier
         )
     }
+
+#if canImport(UIKit)
+    static func decodedThumbnail(from data: Data, maxPixelSize: CGFloat = 640) -> UIImage? {
+        guard !data.isEmpty,
+              maxPixelSize > 0,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0
+        else {
+            return nil
+        }
+
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage)
+    }
+#endif
 }
