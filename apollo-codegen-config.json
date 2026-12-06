@@ -26,5 +26,18 @@
       "inSchemaModule" : {
       }
     }
+  },
+  "schemaDownload" : {
+    "downloadMethod" : {
+      "introspection" : {
+        "endpointURL" : "https://hackers.pub/graphql",
+        "httpMethod" : {
+          "POST" : {}
+        },
+        "includeDeprecatedInputValues" : true,
+        "outputFormat" : "SDL"
+      }
+    },
+    "outputPath" : "./schema.graphqls"
   }
 }
