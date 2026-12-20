@@ -681,5 +681,6 @@
 "settings.push.preview.publicOnly" = "공개 게시물만";
 "settings.push.preview.none" = "표시 안 함";
 "settings.push.preview.footer" = "알림에 게시물 내용 일부를 포함할지 정합니다. 알림은 잠금 화면에 표시될 수 있습니다.";
+"settings.push.preview.unavailable" = "사용할 수 없음";
 "settings.push.preview.loadFailed" = "미리 보기 설정을 불러오지 못했습니다.";
 "settings.push.preview.saveFailed" = "미리 보기 설정을 저장하지 못했습니다. 다시 시도해 주세요.";

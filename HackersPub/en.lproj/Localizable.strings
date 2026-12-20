@@ -681,5 +681,6 @@
 "settings.push.preview.publicOnly" = "Public Posts Only";
 "settings.push.preview.none" = "Never";
 "settings.push.preview.footer" = "Choose whether notifications include a short excerpt of the post. Notifications can appear on your lock screen.";
+"settings.push.preview.unavailable" = "Unavailable";
 "settings.push.preview.loadFailed" = "Unable to load preview settings.";
 "settings.push.preview.saveFailed" = "Unable to save preview settings. Please try again.";

@@ -156,6 +156,21 @@ struct ContentViewSearchRequestConsumer {
     }
 }
 
+enum NotificationsListVisibilityPolicy {
+    static func isListVisible(
+        isAuthenticated: Bool,
+        selectedTab: AppTab,
+        hasNotificationsPath: Bool,
+        isCompanionPresented: Bool
+    ) -> Bool {
+        guard isAuthenticated else { return false }
+        if selectedTab == .notifications {
+            return !hasNotificationsPath
+        }
+        return isCompanionPresented
+    }
+}
+
 // swiftlint:disable:next type_body_length
 struct ContentView: View {
     @State private var searchText = ""
@@ -567,8 +582,12 @@ struct ContentView: View {
 
     /// The notifications list is on screen as the selected tab or the iPad companion column.
     private var isNotificationsOnScreen: Bool {
-        authManager.isAuthenticated
-            && (selectedAppTab == .notifications || isNotificationsCompanionPresented)
+        NotificationsListVisibilityPolicy.isListVisible(
+            isAuthenticated: authManager.isAuthenticated,
+            selectedTab: selectedAppTab,
+            hasNotificationsPath: navigationCoordinator.hasPath(for: .notifications),
+            isCompanionPresented: isNotificationsCompanionPresented
+        )
     }
 
     private func installPushNotificationHooks() {
@@ -583,10 +602,14 @@ struct ContentView: View {
             }
         }
         let pushCoordinator = pushCoordinator
-        readState.onMarkedRead = { unreadCount in
-            // Only an all-read result clears Notification Center; newer unread pushes stay.
-            guard unreadCount == 0 else { return }
-            pushCoordinator.clearDeliveredNotifications()
+        readState.beginMarkedRead = {
+            let deliveredIDs = await pushCoordinator.snapshotDeliveredNotificationIdentifiers()
+            return { unreadCount in
+                // Only an all-read result clears notifications already present before the check;
+                // pushes delivered afterwards stay in Notification Center.
+                guard unreadCount == 0 else { return }
+                pushCoordinator.clearDeliveredNotifications(identifiers: deliveredIDs)
+            }
         }
     }
 

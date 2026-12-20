@@ -32,13 +32,14 @@ final class PushNotificationCoordinator: NSObject {
 
     @ObservationIgnored private let center: any PushNotificationCenterClient
     @ObservationIgnored private let remoteRegistration: any RemoteNotificationRegistrationTriggering
-    @ObservationIgnored private let recordStore: any PushRegistrationRecordStoring
+    @ObservationIgnored let recordStore: any PushRegistrationRecordStoring
     @ObservationIgnored private let environment: @MainActor () -> APNsEnvironment
     @ObservationIgnored private let now: @MainActor () -> Date
 
     @ObservationIgnored private var session: NotificationReadSession?
     @ObservationIgnored private(set) var deviceToken: String?
-    @ObservationIgnored private var inFlightRegistrations: [RegistrationKey: Task<Void, Never>] = [:]
+    @ObservationIgnored var inFlightRegistrations: [PushRegistrationKey: Task<Void, Never>] = [:]
+    @ObservationIgnored var endingSessionFingerprints: Set<String> = []
     @ObservationIgnored private var localStateGeneration: UInt64 = 0
     @ObservationIgnored private var badgeTask: Task<Void, Never>?
 
@@ -109,28 +110,6 @@ final class PushNotificationCoordinator: NSObject {
         return granted
     }
 
-    /// Best-effort removal of this device's push target for the session that is about to end.
-    /// Errors and timeouts are swallowed so sign-out never blocks on the network.
-    func unregisterCurrentDevice(sessionToken: String, timeout: Duration) async {
-        guard let token = deviceToken ?? recordStore.load()?.token else { return }
-        let registrar = registrar
-        let binding = Self.credentialBinding(sessionToken: sessionToken)
-        let work = Task<Void, any Error> {
-            try await AuthRequestCredentialBinding.$current.withValue(binding) {
-                try await registrar.unregister(token: token)
-            }
-        }
-        let completed = await Self.waitForCompletion(of: work, timeout: timeout)
-        if !completed {
-            work.cancel()
-            pushNotificationLogger.info("APNs unregistration timed out")
-        } else if case let .failure(error) = await work.result {
-            pushNotificationLogger.error(
-                "APNs unregistration failed: \(String(describing: error), privacy: .public)"
-            )
-        }
-    }
-
     /// Removes delivered notifications, resets the app badge, and forgets the registration record
     /// and any pending tap. Safe to call repeatedly.
     func clearLocalState() async {
@@ -145,17 +124,27 @@ final class PushNotificationCoordinator: NSObject {
         enqueueBadgeUpdate(max(0, count))
     }
 
-    /// Removes notifications from Notification Center without forgetting the registration record.
-    /// Call only after the server confirmed that the notifications were marked as read.
-    func clearDeliveredNotifications() {
-        center.removeAllDeliveredNotifications()
+    /// Captures delivered notification identifiers currently in Notification Center so a later
+    /// `clearDeliveredNotifications(identifiers:)` removes only notifications already present.
+    func snapshotDeliveredNotificationIdentifiers() async -> [String] {
+        await center.deliveredNotificationIdentifiers()
+    }
+
+    /// Removes previously captured notifications from Notification Center without forgetting the
+    /// registration record. Call only after the server confirmed zero unread notifications.
+    func clearDeliveredNotifications(identifiers: [String]) {
+        guard !identifiers.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     private func refreshAuthorizationAndRegister() async {
         let status = await center.authorizationStatus()
         authorizationStatus = status
         hasLoadedAuthorizationStatus = true
-        guard session != nil, Self.permitsRegistration(status) else { return }
+        guard let session,
+              !endingSessionFingerprints.contains(Self.sessionFingerprint(session.sessionToken)),
+              Self.permitsRegistration(status)
+        else { return }
         remoteRegistration.registerForRemoteNotifications()
         await registerIfNeeded()
     }
@@ -167,11 +156,13 @@ final class PushNotificationCoordinator: NSObject {
         else {
             return
         }
-        let key = RegistrationKey(
+        let fingerprint = Self.sessionFingerprint(session.sessionToken)
+        guard !endingSessionFingerprints.contains(fingerprint) else { return }
+        let key = PushRegistrationKey(
             token: token,
             environment: environment(),
             accountID: session.accountID,
-            sessionFingerprint: Self.sessionFingerprint(session.sessionToken)
+            sessionFingerprint: fingerprint
         )
         if let record = recordStore.load(), !needsRegistration(record: record, key: key) {
             return
@@ -188,7 +179,7 @@ final class PushNotificationCoordinator: NSObject {
         }
     }
 
-    private func needsRegistration(record: PushRegistrationRecord, key: RegistrationKey) -> Bool {
+    private func needsRegistration(record: PushRegistrationRecord, key: PushRegistrationKey) -> Bool {
         guard record.token == key.token,
               record.environment == key.environment,
               record.accountID == key.accountID,
@@ -200,9 +191,9 @@ final class PushNotificationCoordinator: NSObject {
         return age < 0 || age >= Self.registrationRefreshInterval
     }
 
-    private func performRegistration(key: RegistrationKey, session: NotificationReadSession) async {
+    private func performRegistration(key: PushRegistrationKey, session: NotificationReadSession) async {
         let generation = localStateGeneration
-        guard self.session == session else { return }
+        guard self.session == session, !endingSessionFingerprints.contains(key.sessionFingerprint) else { return }
         let registrar = registrar
         let binding = Self.credentialBinding(sessionToken: session.sessionToken)
         do {
@@ -215,7 +206,10 @@ final class PushNotificationCoordinator: NSObject {
             )
             return
         }
-        guard self.session == session, localStateGeneration == generation else { return }
+        guard self.session == session,
+              localStateGeneration == generation,
+              !endingSessionFingerprints.contains(key.sessionFingerprint)
+        else { return }
         recordStore.save(
             PushRegistrationRecord(
                 token: key.token,
@@ -266,24 +260,6 @@ final class PushNotificationCoordinator: NSObject {
         AuthRequestCredentialBinding { liveToken in
             guard liveToken == sessionToken else {
                 throw PushRegistrationError.sessionChanged
-            }
-        }
-    }
-
-    private static func waitForCompletion(
-        of work: Task<Void, any Error>,
-        timeout: Duration
-    ) async -> Bool {
-        let gate = CompletionGate()
-        return await withCheckedContinuation { continuation in
-            gate.continuation = continuation
-            gate.timer = Task {
-                try? await Task.sleep(for: timeout)
-                gate.finish(false)
-            }
-            Task {
-                _ = await work.result
-                gate.finish(true)
             }
         }
     }
@@ -371,28 +347,14 @@ extension PushNotificationCoordinator: UNUserNotificationCenterDelegate {
     }
 }
 
-private struct RegistrationKey: Hashable {
+struct PushRegistrationKey: Hashable {
     let token: String
     let environment: APNsEnvironment
     let accountID: String
     let sessionFingerprint: String
 }
 
-@MainActor
-private final class CompletionGate {
-    var continuation: CheckedContinuation<Bool, Never>?
-    var timer: Task<Void, Never>?
-
-    func finish(_ completed: Bool) {
-        guard let continuation else { return }
-        self.continuation = nil
-        timer?.cancel()
-        timer = nil
-        continuation.resume(returning: completed)
-    }
-}
-
-private let pushNotificationLogger = Logger(
+let pushNotificationLogger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "pub.hackers.HackersPub",
     category: "push-notifications"
 )

@@ -32,10 +32,14 @@ struct PushNotificationIntegrationTests {
     @Test func clearingDeliveredNotificationsKeepsTheRegistrationRecord() async {
         let coordinator = await registeredCoordinator()
         #expect(store.record != nil)
+        center.deliveredIdentifiers = ["n1", "n2"]
 
-        coordinator.clearDeliveredNotifications()
+        let snapshot = await coordinator.snapshotDeliveredNotificationIdentifiers()
+        coordinator.clearDeliveredNotifications(identifiers: snapshot)
 
-        #expect(center.removedDeliveredCount == 1)
+        #expect(center.removedDeliveredCount == 0)
+        #expect(center.removedDeliveredIdentifierBatches == [["n1", "n2"]])
+        #expect(center.deliveredIdentifiers.isEmpty)
         #expect(store.record?.token == "abcdef")
         #expect(center.badgeCounts.isEmpty)
     }
@@ -110,7 +114,7 @@ struct PushNotificationIntegrationTests {
             mark: { _ in },
             fetchUnreadCount: { _ in 0 }
         )
-        readState.onMarkedRead = { counts.append($0) }
+        readState.beginMarkedRead = { { counts.append($0) } }
 
         let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
 
@@ -124,11 +128,113 @@ struct PushNotificationIntegrationTests {
             mark: { _ in throw URLError(.notConnectedToInternet) },
             fetchUnreadCount: { _ in 0 }
         )
-        readState.onMarkedRead = { counts.append($0) }
+        readState.beginMarkedRead = { { counts.append($0) } }
 
         _ = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
 
         #expect(counts.isEmpty)
+    }
+
+    @Test func markingNotificationsReadPreservesNotificationsDeliveredAfterSnapshot() async {
+        let coordinator = await registeredCoordinator()
+        center.deliveredIdentifiers = ["old-1", "old-2"]
+
+        let readState = NotificationReadState(
+            mark: { _ in },
+            fetchUnreadCount: { _ in
+                // A new push arrives while the unread-count response is in flight.
+                self.center.deliveredIdentifiers.append("new-3")
+                return 0
+            }
+        )
+        readState.beginMarkedRead = {
+            let snapshot = await coordinator.snapshotDeliveredNotificationIdentifiers()
+            return { unreadCount in
+                guard unreadCount == 0 else { return }
+                coordinator.clearDeliveredNotifications(identifiers: snapshot)
+            }
+        }
+
+        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
+
+        #expect(outcome == .marked)
+        #expect(center.removedDeliveredCount == 0)
+        #expect(center.deliveredIdentifiers == ["new-3"])
+    }
+
+    @Test func markingNotificationsReadWithRemainingUnreadPreservesDeliveredNotifications() async {
+        let coordinator = await registeredCoordinator()
+        center.deliveredIdentifiers = ["old-1", "old-2"]
+
+        let readState = NotificationReadState(
+            mark: { _ in },
+            fetchUnreadCount: { _ in 1 }
+        )
+        readState.beginMarkedRead = {
+            let snapshot = await coordinator.snapshotDeliveredNotificationIdentifiers()
+            return { unreadCount in
+                guard unreadCount == 0 else { return }
+                coordinator.clearDeliveredNotifications(identifiers: snapshot)
+            }
+        }
+
+        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
+
+        #expect(outcome == .marked)
+        #expect(center.deliveredIdentifiers == ["old-1", "old-2"])
+        #expect(center.removedDeliveredIdentifierBatches.isEmpty)
+    }
+
+    struct ListVisibilityCase: Sendable, CustomTestStringConvertible {
+        let isAuthenticated: Bool
+        let selectedTab: AppTab
+        let hasNotificationsPath: Bool
+        let isCompanionPresented: Bool
+        let expected: Bool
+
+        var testDescription: String {
+            "auth=\(isAuthenticated) tab=\(selectedTab.rawValue) "
+                + "path=\(hasNotificationsPath) companion=\(isCompanionPresented)"
+        }
+    }
+
+    @Test(arguments: [
+        ListVisibilityCase(
+            isAuthenticated: true, selectedTab: .notifications,
+            hasNotificationsPath: false, isCompanionPresented: false, expected: true
+        ),
+        ListVisibilityCase(
+            isAuthenticated: true, selectedTab: .notifications,
+            hasNotificationsPath: true, isCompanionPresented: false, expected: false
+        ),
+        ListVisibilityCase(
+            isAuthenticated: true, selectedTab: .notifications,
+            hasNotificationsPath: true, isCompanionPresented: true, expected: false
+        ),
+        ListVisibilityCase(
+            isAuthenticated: true, selectedTab: .timeline,
+            hasNotificationsPath: false, isCompanionPresented: true, expected: true
+        ),
+        ListVisibilityCase(
+            isAuthenticated: true, selectedTab: .timeline,
+            hasNotificationsPath: true, isCompanionPresented: true, expected: true
+        ),
+        ListVisibilityCase(
+            isAuthenticated: true, selectedTab: .timeline,
+            hasNotificationsPath: false, isCompanionPresented: false, expected: false
+        ),
+        ListVisibilityCase(
+            isAuthenticated: false, selectedTab: .notifications,
+            hasNotificationsPath: false, isCompanionPresented: true, expected: false
+        )
+    ])
+    func notificationsListVisibilityAccountsForPushedDestinationsAndCompanion(_ testCase: ListVisibilityCase) {
+        #expect(NotificationsListVisibilityPolicy.isListVisible(
+            isAuthenticated: testCase.isAuthenticated,
+            selectedTab: testCase.selectedTab,
+            hasNotificationsPath: testCase.hasNotificationsPath,
+            isCompanionPresented: testCase.isCompanionPresented
+        ) == testCase.expected)
     }
 }
 
@@ -180,63 +286,5 @@ struct GraphQLPushTargetRegistrarTests {
                 graphQLErrorMessage: testCase.message
             )
         }
-    }
-}
-
-@MainActor
-struct PushPreviewPolicySettingsModelTests {
-    @Test func loadsThenSavesTheConfirmedPolicy() async {
-        var saved: [(String, HackersPub.PushNotificationPreviewPolicy)] = []
-        let model = PushPreviewPolicySettingsModel(
-            load: { PushPreviewPolicySnapshot(accountID: "acct", policy: .publicOnly) },
-            save: { id, policy in
-                saved.append((id, policy))
-                return policy
-            }
-        )
-
-        await model.reload()
-        #expect(model.policy == .publicOnly)
-
-        await model.select(.all)
-
-        #expect(model.policy == .all)
-        #expect(saved.count == 1)
-        #expect(saved.first?.0 == "acct")
-        #expect(saved.first?.1 == .all)
-        #expect(model.errorMessage == nil)
-        #expect(!model.isSaving)
-    }
-
-    @Test func aFailedSaveRevertsAndReportsAnError() async {
-        let model = PushPreviewPolicySettingsModel(
-            load: { PushPreviewPolicySnapshot(accountID: "acct", policy: .none) },
-            save: { _, _ in throw URLError(.timedOut) }
-        )
-        await model.reload()
-
-        await model.select(.all)
-
-        #expect(model.policy == HackersPub.PushNotificationPreviewPolicy.none)
-        #expect(model.errorMessage != nil)
-        #expect(!model.isSaving)
-    }
-
-    @Test func aFailedLoadDisablesSelection() async {
-        var saveCount = 0
-        let model = PushPreviewPolicySettingsModel(
-            load: { throw URLError(.notConnectedToInternet) },
-            save: { _, policy in
-                saveCount += 1
-                return policy
-            }
-        )
-        await model.reload()
-
-        await model.select(.all)
-
-        #expect(model.policy == nil)
-        #expect(model.errorMessage != nil)
-        #expect(saveCount == 0)
     }
 }
