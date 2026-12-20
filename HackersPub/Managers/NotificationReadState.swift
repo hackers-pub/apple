@@ -72,8 +72,10 @@ final class NotificationReadState {
 
     private(set) var unreadCount: Int?
     private(set) var markReadErrorMessage: String?
-    /// Invoked with the server-confirmed unread count after each successful mark-as-read.
-    @ObservationIgnored var onMarkedRead: (@MainActor (Int) -> Void)?
+    /// Invoked right before fetching the post-mark unread count so listeners can snapshot state
+    /// (such as delivered notification IDs). The returned closure runs with the server-confirmed
+    /// unread count only when that mark-as-read succeeds.
+    @ObservationIgnored var beginMarkedRead: (@MainActor () async -> (@MainActor (Int) -> Void))?
     private let markOperation: NotificationReadMarker
     private let fetchUnreadCountOperation: NotificationUnreadCountFetcher
     private var activeSession: NotificationReadSession?
@@ -219,6 +221,15 @@ final class NotificationReadState {
                     return .ignored
                 }
 
+                let completeMarkedRead = await beginMarkedRead?()
+                guard isCurrentProcessing(
+                    processingID: processingID,
+                    boundary: boundary
+                ) else {
+                    abandonProcessingIfOwned(processingID: processingID, boundary: boundary)
+                    return .ignored
+                }
+
                 unreadEpoch += 1
                 let count = try await fetchUnreadCountOperation(boundary.session)
                 guard isCurrentProcessing(
@@ -235,7 +246,7 @@ final class NotificationReadState {
                 inFlightBoundary = nil
                 unreadEpoch += 1
                 latestOutcome = .marked
-                onMarkedRead?(max(0, count))
+                completeMarkedRead?(max(0, count))
             } catch is CancellationError {
                 abandonProcessingIfOwned(processingID: processingID, boundary: boundary)
                 return .ignored

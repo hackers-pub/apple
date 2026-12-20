@@ -28,7 +28,9 @@ struct NoopPushTargetRegistrar: PushTargetRegistering {
 protocol PushNotificationCenterClient {
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestAuthorization() async throws -> Bool
+    func deliveredNotificationIdentifiers() async -> [String]
     func removeAllDeliveredNotifications()
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String])
     func setBadgeCount(_ count: Int) async throws
 }
 
@@ -42,8 +44,17 @@ struct LivePushNotificationCenterClient: PushNotificationCenterClient {
         try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
     }
 
+    func deliveredNotificationIdentifiers() async -> [String] {
+        await UNUserNotificationCenter.current().deliveredNotifications().map(\.request.identifier)
+    }
+
     func removeAllDeliveredNotifications() {
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
+
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+        guard !identifiers.isEmpty else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     func setBadgeCount(_ count: Int) async throws {

@@ -7,8 +7,10 @@ import UserNotifications
 final class FakePushNotificationCenter: PushNotificationCenterClient {
     var status: UNAuthorizationStatus = .authorized
     var grantsAuthorization = true
+    var deliveredIdentifiers: [String] = []
     private(set) var authorizationRequests = 0
     private(set) var removedDeliveredCount = 0
+    private(set) var removedDeliveredIdentifierBatches: [[String]] = []
     private(set) var badgeCounts: [Int] = []
 
     func authorizationStatus() async -> UNAuthorizationStatus { status }
@@ -19,7 +21,18 @@ final class FakePushNotificationCenter: PushNotificationCenterClient {
         return grantsAuthorization
     }
 
-    func removeAllDeliveredNotifications() { removedDeliveredCount += 1 }
+    func deliveredNotificationIdentifiers() async -> [String] { deliveredIdentifiers }
+
+    func removeAllDeliveredNotifications() {
+        removedDeliveredCount += 1
+        deliveredIdentifiers.removeAll()
+    }
+
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+        removedDeliveredIdentifierBatches.append(identifiers)
+        let removed = Set(identifiers)
+        deliveredIdentifiers.removeAll { removed.contains($0) }
+    }
 
     func setBadgeCount(_ count: Int) async throws { badgeCounts.append(count) }
 }
@@ -62,6 +75,7 @@ actor FakePushRegistrar: PushTargetRegistering {
     var hangsUnregister = false
     private(set) var sent: [Sent] = []
     private(set) var unregistered: [String] = []
+    private(set) var events: [String] = []
     private(set) var unboundRequests = 0
     private(set) var refusedRequests = 0
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -82,6 +96,7 @@ actor FakePushRegistrar: PushTargetRegistering {
         try validateBinding()
         if failsRequests { throw URLError(.notConnectedToInternet) }
         sent.append(Sent(token: token, environment: environment))
+        events.append("register:\(token)")
     }
 
     func unregister(token: String) async throws {
@@ -91,6 +106,7 @@ actor FakePushRegistrar: PushTargetRegistering {
         try validateBinding()
         if failsRequests { throw URLError(.timedOut) }
         unregistered.append(token)
+        events.append("unregister:\(token)")
     }
 
     func waitForHeldRequests(_ count: Int) async {

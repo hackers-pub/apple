@@ -7,6 +7,12 @@ struct PushPreviewPolicySnapshot: Equatable {
     let policy: HackersPub.PushNotificationPreviewPolicy
 }
 
+enum PushPreviewPolicyDisplayState: Equatable {
+    case loading
+    case unavailable
+    case loaded(HackersPub.PushNotificationPreviewPolicy)
+}
+
 enum PushPreviewPolicyError: LocalizedError, Equatable {
     case graphQLError(String)
     case missingViewer
@@ -42,19 +48,26 @@ final class PushPreviewPolicySettingsModel {
         self.save = save
     }
 
+    var displayState: PushPreviewPolicyDisplayState {
+        if let policy {
+            return .loaded(policy)
+        }
+        return errorMessage == nil ? .loading : .unavailable
+    }
+
     func reload() async {
+        guard !isSaving else { return }
         generation &+= 1
         let requestGeneration = generation
         isLoading = true
-        isSaving = false
         errorMessage = nil
         do {
             let snapshot = try await load()
-            guard generation == requestGeneration else { return }
+            guard generation == requestGeneration, !isSaving else { return }
             accountID = snapshot.accountID
             policy = snapshot.policy
         } catch {
-            guard generation == requestGeneration else { return }
+            guard generation == requestGeneration, !isSaving else { return }
             if !(error is CancellationError) {
                 errorMessage = NSLocalizedString(
                     "settings.push.preview.loadFailed",
@@ -209,21 +222,36 @@ struct PushNotificationSettingsSection: View {
         }
     }
 
+    @ViewBuilder
     private var previewPicker: some View {
-        Picker(
-            NSLocalizedString("settings.push.preview", comment: "Push preview policy picker"),
-            selection: Binding(
-                get: { model.policy ?? .publicOnly },
-                set: { newValue in
-                    Task { await model.select(newValue) }
+        switch model.displayState {
+        case let .loaded(policy):
+            Picker(
+                NSLocalizedString("settings.push.preview", comment: "Push preview policy picker"),
+                selection: Binding(
+                    get: { model.policy ?? policy },
+                    set: { newValue in
+                        Task { await model.select(newValue) }
+                    }
+                )
+            ) {
+                ForEach(Self.policyOptions, id: \.self) { option in
+                    Text(Self.title(for: option)).tag(option)
                 }
-            )
-        ) {
-            ForEach(Self.policyOptions, id: \.self) { policy in
-                Text(Self.title(for: policy)).tag(policy)
             }
+            .disabled(model.isLoading || model.isSaving)
+        case .loading:
+            LabeledContent(
+                NSLocalizedString("settings.push.preview", comment: "Push preview policy picker")
+            ) {
+                ProgressView()
+            }
+        case .unavailable:
+            LabeledContent(
+                NSLocalizedString("settings.push.preview", comment: "Push preview policy picker"),
+                value: NSLocalizedString("settings.push.preview.unavailable", comment: "Preview policy unavailable")
+            )
         }
-        .disabled(model.policy == nil || model.isLoading || model.isSaving)
     }
 
     private static let policyOptions: [HackersPub.PushNotificationPreviewPolicy] = [.all, .publicOnly, .none]
