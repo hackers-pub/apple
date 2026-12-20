@@ -167,4 +167,106 @@ struct PushNotificationTapRoutingTests {
         #expect(coordinator.foregroundPresentationOptions(for: payload).isEmpty, sourceLocation: sourceLocation)
         #expect(foregroundCount == 0, sourceLocation: sourceLocation)
     }
+
+    @Test func delegateUsesCompletionHandlerEntryPointsRatherThanAsyncBridge() {
+        let _: (PushNotificationCoordinator) -> (
+            UNUserNotificationCenter,
+            UNNotificationResponse,
+            @escaping () -> Void
+        ) -> Void = PushNotificationCoordinator.userNotificationCenter(_:didReceive:withCompletionHandler:)
+        let _: (PushNotificationCoordinator) -> (
+            UNUserNotificationCenter,
+            UNNotification,
+            @escaping (UNNotificationPresentationOptions) -> Void
+        ) -> Void = PushNotificationCoordinator.userNotificationCenter(_:willPresent:withCompletionHandler:)
+    }
+
+    @Test func notificationResponseCompletionRunsOnMainThreadFromMainAndBackgroundCallers() async {
+        let coordinator = makeCoordinator()
+        let accountID = sessionA.accountID
+        let userInfo: [AnyHashable: Any] = [
+            "v": 1,
+            "type": "reply",
+            "accountNodeId": accountID,
+            "postNodeId": "Tm90ZTp4"
+        ]
+
+        var completedOnMainFromMain = false
+        var payloadWasStoredBeforeCompletion = false
+        coordinator.handleNotificationResponse(
+            actionIdentifier: UNNotificationDefaultActionIdentifier,
+            userInfo: userInfo
+        ) {
+            completedOnMainFromMain = Thread.isMainThread
+            payloadWasStoredBeforeCompletion = MainActor.assumeIsolated {
+                coordinator.pendingPayload == replyPayload(account: sessionA.accountID)
+            }
+        }
+        #expect(completedOnMainFromMain)
+        #expect(payloadWasStoredBeforeCompletion)
+
+        _ = coordinator.consumePendingRoute(currentAccountNodeID: sessionA.accountID)
+        let completedOnMainFromBackground = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let backgroundUserInfo: [AnyHashable: Any] = [
+                    "v": 1,
+                    "type": "reply",
+                    "accountNodeId": accountID,
+                    "postNodeId": "Tm90ZTp4"
+                ]
+                coordinator.handleNotificationResponse(
+                    actionIdentifier: UNNotificationDefaultActionIdentifier,
+                    userInfo: backgroundUserInfo
+                ) {
+                    continuation.resume(returning: Thread.isMainThread)
+                }
+            }
+        }
+        #expect(completedOnMainFromBackground)
+        #expect(coordinator.pendingPayload == replyPayload(account: sessionA.accountID))
+    }
+
+    @Test func dismissNotificationActionCompletesOnMainThreadWithoutStoringPayload() async {
+        let coordinator = makeCoordinator()
+        let accountID = sessionA.accountID
+        let dismissCompletedOnMain = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let backgroundUserInfo: [AnyHashable: Any] = [
+                    "v": 1,
+                    "type": "reply",
+                    "accountNodeId": accountID,
+                    "postNodeId": "Tm90ZTp4"
+                ]
+                coordinator.handleNotificationResponse(
+                    actionIdentifier: UNNotificationDismissActionIdentifier,
+                    userInfo: backgroundUserInfo
+                ) {
+                    continuation.resume(returning: Thread.isMainThread)
+                }
+            }
+        }
+        #expect(dismissCompletedOnMain)
+        #expect(coordinator.pendingPayload == nil)
+    }
+
+    @Test func foregroundNotificationCompletionRunsOnMainThreadFromBackgroundCaller() async {
+        let coordinator = makeCoordinator()
+        var foregroundCount = 0
+        coordinator.currentAccountNodeID = { sessionA.accountID }
+        coordinator.onForegroundNotification = { foregroundCount += 1 }
+        coordinator.isNotificationsVisible = { false }
+
+        let result = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                coordinator.handleForegroundNotification(
+                    userInfo: ["v": 1, "accountNodeId": sessionA.accountID]
+                ) { options in
+                    continuation.resume(returning: (Thread.isMainThread, options))
+                }
+            }
+        }
+        #expect(result.0)
+        #expect(result.1 == [.banner, .list, .sound])
+        #expect(foregroundCount == 1)
+    }
 }

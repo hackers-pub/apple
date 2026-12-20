@@ -329,21 +329,60 @@ extension PushNotificationCoordinator {
 }
 
 extension PushNotificationCoordinator: UNUserNotificationCenterDelegate {
+    // Completion-handler methods avoid the async ObjC bridge calling UIKit's completion
+    // handler off the main thread (which crashes UIApplication on notification taps).
     nonisolated func userNotificationCenter(
         _: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        let payload = PushNotificationPayload(userInfo: response.notification.request.content.userInfo)
-        await receiveNotificationResponse(payload)
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        handleNotificationResponse(
+            actionIdentifier: response.actionIdentifier,
+            userInfo: response.notification.request.content.userInfo,
+            completionHandler: completionHandler
+        )
     }
 
     nonisolated func userNotificationCenter(
         _: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        let payload = PushNotificationPayload(userInfo: notification.request.content.userInfo)
-        return await foregroundPresentationOptions(for: payload)
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let userInfo = notification.request.content.userInfo
+        handleForegroundNotification(userInfo: userInfo, completionHandler: completionHandler)
+    }
+
+    nonisolated func handleNotificationResponse(
+        actionIdentifier: String,
+        userInfo: [AnyHashable: Any],
+        completionHandler: @escaping () -> Void
+    ) {
+        let isDefault = actionIdentifier == UNNotificationDefaultActionIdentifier
+        let payload = isDefault ? PushNotificationPayload(userInfo: userInfo) : nil
+        nonisolated(unsafe) let completion = completionHandler
+        Self.runOnMainActor {
+            if let payload { self.receiveNotificationResponse(payload) }
+            completion()
+        }
+    }
+
+    nonisolated func handleForegroundNotification(
+        userInfo: [AnyHashable: Any],
+        completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let payload = PushNotificationPayload(userInfo: userInfo)
+        nonisolated(unsafe) let completion = completionHandler
+        Self.runOnMainActor {
+            completion(self.foregroundPresentationOptions(for: payload))
+        }
+    }
+
+    private nonisolated static func runOnMainActor(_ work: @escaping @MainActor () -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated(work)
+        } else {
+            DispatchQueue.main.async { MainActor.assumeIsolated(work) }
+        }
     }
 }
 
