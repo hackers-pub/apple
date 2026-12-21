@@ -180,6 +180,7 @@ struct ContentView: View {
     @Environment(AuthManager.self) private var authManager
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(NotificationReadState.self) private var notificationReadState
+    @Environment(ExternalURLRouter.self) private var externalURLRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var tabCustomizationPersistence = TabCustomizationPersistenceAdapter(
@@ -216,12 +217,23 @@ struct ContentView: View {
             rootNoticePresentation.title,
             isPresented: rootNoticePresentation.isPresented
         ) {
-            Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
-                rootNoticePresentation.dismiss()
-            }
+            rootNoticeAlertActions
         } message: {
             Text(rootNoticePresentation.message)
         }
+        .overlay(alignment: .bottom) {
+            if navigationCoordinator.isResolvingActivityPubRoute {
+                ActivityPubResolutionBanner(
+                    onCancel: {
+                        navigationCoordinator.cancelActivityPubResolution()
+                    }
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 76)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: navigationCoordinator.isResolvingActivityPubRoute)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
@@ -564,6 +576,52 @@ struct ContentView: View {
         NavigationRootNoticePresentationAdapter(coordinator: navigationCoordinator)
     }
 
+    @ViewBuilder
+    private var rootNoticeAlertActions: some View {
+        switch rootNoticePresentation.notice {
+        case .activityPubRequiresSignIn:
+            Button(NSLocalizedString("tab.signIn", comment: "Sign in button")) {
+                rootNoticePresentation.dismiss()
+                navigationCoordinator.setCurrentTab(.signIn, requested: true)
+            }
+            Button(NSLocalizedString("common.cancel", comment: "Cancel button"), role: .cancel) {
+                rootNoticePresentation.dismiss()
+            }
+        case let .activityPubResolutionFailed(urlString):
+            if let url = URL(string: urlString) {
+                Button(
+                    NSLocalizedString(
+                        "activityPub.open.openInAppBrowser",
+                        comment: "Open in in-app browser button"
+                    )
+                ) {
+                    rootNoticePresentation.dismiss()
+                    externalURLRouter.openInApp(url)
+                }
+            }
+            Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
+                rootNoticePresentation.dismiss()
+            }
+        case let .activityPubNetworkError(pageURL, activityPubURL):
+            Button(NSLocalizedString("common.retry", comment: "Retry button")) {
+                rootNoticePresentation.dismiss()
+                DeepLinkNavigator.open(
+                    .activityPubObject(pageURL: pageURL, activityPubURL: activityPubURL),
+                    authManager: authManager,
+                    navigationCoordinator: navigationCoordinator,
+                    externalURLRouter: externalURLRouter
+                )
+            }
+            Button(NSLocalizedString("common.cancel", comment: "Cancel button"), role: .cancel) {
+                rootNoticePresentation.dismiss()
+            }
+        case .signInVerificationFailed, .signInVerificationAlreadySignedIn, .signInVerificationSessionChanged, nil:
+            Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
+                rootNoticePresentation.dismiss()
+            }
+        }
+    }
+
     private var notificationReadSession: NotificationReadSession? {
         currentNotificationReadSession(for: authManager)
     }
@@ -688,6 +746,37 @@ struct ContentView: View {
         }
 
         return false
+    }
+}
+
+private struct ActivityPubResolutionBanner: View {
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+                .controlSize(.small)
+
+            Text(
+                NSLocalizedString(
+                    "activityPub.open.loading",
+                    comment: "Opening ActivityPub page loading message"
+                )
+            )
+            .font(.subheadline)
+            .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            Button(NSLocalizedString("common.cancel", comment: "Cancel button"), action: onCancel)
+                .font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("activityPub.resolution.banner")
     }
 }
 

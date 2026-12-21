@@ -1,0 +1,120 @@
+{
+    "extension_name": {
+        "message": "Hackers' Pub",
+        "description": "Extension display name"
+    },
+    "extension_description": {
+        "message": "Detect ActivityPub pages in Safari and open them in Hackers' Pub.",
+        "description": "Extension description"
+    },
+    "banner_open_button": {
+        "message": "Open in Hackers' Pub",
+        "description": "In-page banner button label"
+    },
+    "banner_dismiss_aria": {
+        "message": "Dismiss banner",
+        "description": "Accessible label for dismissing the in-page banner"
+    },
+    "popup_status_checking": {
+        "message": "Checking ActivityPub support…",
+        "description": "Status text while probing the page"
+    },
+    "popup_status_supported": {
+        "message": "ActivityPub supported",
+        "description": "Status title when page supports ActivityPub"
+    },
+    "popup_status_supported_actor": {
+        "message": "ActivityPub profile detected",
+        "description": "Status title when an ActivityPub actor is detected"
+    },
+    "popup_status_supported_post": {
+        "message": "ActivityPub post detected",
+        "description": "Status title when an ActivityPub post is detected"
+    },
+    "popup_status_not_supported": {
+        "message": "ActivityPub not detected",
+        "description": "Status title when page does not advertise ActivityPub"
+    },
+    "popup_status_not_supported_detail": {
+        "message": "This page does not advertise an ActivityPub profile or post.",
+        "description": "Explanation when page does not support ActivityPub"
+    },
+    "popup_status_unsupported_type": {
+        "message": "Unsupported ActivityPub object",
+        "description": "Status title when page returns an unsupported ActivityPub type"
+    },
+    "popup_status_unsupported_type_detail": {
+        "message": "Detected \"$TYPE$\", which Hackers' Pub cannot open directly.",
+        "description": "Explanation for unsupported ActivityPub object type",
+        "placeholders": {
+            "TYPE": {
+                "content": "$1",
+                "example": "OrderedCollection"
+            }
+        }
+    },
+    "popup_status_unavailable": {
+        "message": "Cannot inspect this page",
+        "description": "Status title for non-web pages"
+    },
+    "popup_status_unavailable_detail": {
+        "message": "Open an HTTP or HTTPS web page to check ActivityPub support.",
+        "description": "Detail text for non-web pages"
+    },
+    "popup_open_button": {
+        "message": "Open in Hackers' Pub",
+        "description": "Primary action button in popup"
+    },
+    "popup_creator_label": {
+        "message": "Fediverse author found",
+        "description": "Label for fediverse:creator meta tag match"
+    },
+    "popup_creator_open_button": {
+        "message": "Open $HANDLE$",
+        "description": "Button to open fediverse:creator profile",
+        "placeholders": {
+            "HANDLE": {
+                "content": "$1",
+                "example": "@alice@mastodon.social"
+            }
+        }
+    },
+    "popup_settings_mode_label": {
+        "message": "When ActivityPub is detected",
+        "description": "Heading for extension behavior mode selector"
+    },
+    "popup_mode_banner": {
+        "message": "Banner",
+        "description": "Banner mode option"
+    },
+    "popup_mode_auto": {
+        "message": "Auto-Open",
+        "description": "Auto-open mode option"
+    },
+    "popup_mode_manual": {
+        "message": "Manual",
+        "description": "Manual mode option"
+    },
+    "popup_mode_banner_hint": {
+        "message": "Shows a dismissible floating pill. Opens Hackers' Pub only when you tap it.",
+        "description": "Hint text for banner mode"
+    },
+    "popup_mode_auto_hint": {
+        "message": "Automatically prompts to open supported pages in Hackers' Pub once per page visit.",
+        "description": "Hint text for auto-open mode"
+    },
+    "popup_mode_manual_hint": {
+        "message": "Never shows an in-page banner. Tap this extension button whenever you want to open a page.",
+        "description": "Hint text for manual mode"
+    },
+    "popup_site_pause_label": {
+        "message": "Pause on $HOST$",
+        "description": "Toggle label to disable banner/auto-open on current host",
+        "placeholders": {
+            "HOST": {
+                "content": "$1",
+                "example": "mastodon.social"
+            }
+        }
+    }
+}

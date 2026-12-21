@@ -98,6 +98,8 @@ enum HackersPubURLRouter {
             return customProfileRoute(from: segments, url: url)
         case "post":
             return customPostRoute(from: url)
+        case "activitypub":
+            return customActivityPubRoute(from: url)
         case "tags":
             return customTagRoute(from: segments)
         case "news":
@@ -140,16 +142,64 @@ enum HackersPubURLRouter {
     }
 
     private static func customPostRoute(from url: URL) -> HackersPubDeepLinkRoute? {
+        guard let parsed = validatedWebURL(fromQueryValue: queryValue("url", in: url)) else {
+            return nil
+        }
+        return .postURL(parsed.absoluteString)
+    }
+
+    private static func customActivityPubRoute(from url: URL) -> HackersPubDeepLinkRoute? {
+        let rawPageURL = queryValue("url", in: url)
+        let rawActivityPubURL = queryValue("ap_url", in: url)
+
+        let parsedPageURL: URL?
+        if let rawPageURL {
+            guard let valid = validatedWebURL(fromQueryValue: rawPageURL) else { return nil }
+            parsedPageURL = valid
+        } else {
+            parsedPageURL = nil
+        }
+
+        let parsedActivityPubURL: URL?
+        if let rawActivityPubURL {
+            guard let valid = validatedWebURL(fromQueryValue: rawActivityPubURL) else { return nil }
+            parsedActivityPubURL = valid
+        } else {
+            parsedActivityPubURL = nil
+        }
+
+        guard let primaryPageURL = parsedPageURL ?? parsedActivityPubURL else { return nil }
+
+        if isHackersPubWebURL(primaryPageURL), let nativeRoute = resolveWebURL(primaryPageURL) {
+            return nativeRoute
+        }
+
+        let distinctActivityPubURL: String?
+        if let parsedActivityPubURL,
+           parsedActivityPubURL.absoluteString != primaryPageURL.absoluteString
+        {
+            distinctActivityPubURL = parsedActivityPubURL.absoluteString
+        } else {
+            distinctActivityPubURL = nil
+        }
+
+        return .activityPubObject(
+            pageURL: primaryPageURL.absoluteString,
+            activityPubURL: distinctActivityPubURL
+        )
+    }
+
+    private static func validatedWebURL(fromQueryValue rawValue: String?) -> URL? {
         guard
-            let postURL = queryValue("url", in: url),
-            let parsed = URL(string: postURL),
+            let rawValue,
+            let parsed = URL(string: rawValue),
             ExternalURLOpeningPolicy.isWebURL(parsed),
-            let host = parsed.host,
+            let host = parsed.host(percentEncoded: false),
             !host.isEmpty
         else {
             return nil
         }
-        return .postURL(parsed.absoluteString)
+        return parsed
     }
 
     private static func customTagRoute(from segments: [String]) -> HackersPubDeepLinkRoute? {

@@ -684,3 +684,23 @@
 "settings.push.preview.unavailable" = "Unavailable";
 "settings.push.preview.loadFailed" = "Unable to load preview settings.";
 "settings.push.preview.saveFailed" = "Unable to save preview settings. Please try again.";
+
+/* ActivityPub deep link & Safari extension */
+"activityPub.open.loading" = "Opening ActivityPub page…";
+"activityPub.open.signInRequired.title" = "Sign In Required";
+"activityPub.open.signInRequired.message" = "Sign in to Hackers' Pub to load remote ActivityPub pages that aren't cached yet.";
+"activityPub.open.failed.title" = "Unable to Open Page";
+"activityPub.open.failed.message" = "Hackers' Pub couldn't find a supported profile or post at this address.";
+"activityPub.open.networkError.title" = "Connection Error";
+"activityPub.open.networkError.message" = "Couldn't reach Hackers' Pub to open this ActivityPub page. Please try again.";
+"activityPub.open.openInAppBrowser" = "Open in In-App Browser";
+"settings.safariExtension.title" = "Safari Extension";
+"settings.safariExtension.footer" = "Detect ActivityPub pages in Safari and open profiles or posts directly in Hackers' Pub.";
+"settings.safariExtension.description" = "When you visit a Fediverse profile or post in Safari, the Hackers' Pub extension detects ActivityPub support and shows a subtle banner so you can open it right here.";
+"settings.safariExtension.stepsHeader" = "How to Enable";
+"settings.safariExtension.step1" = "Open the Settings app on your device.";
+"settings.safariExtension.step2" = "Go to Apps → Safari → Extensions → Hackers' Pub.";
+"settings.safariExtension.step3" = "Turn on Allow Extension and set Permissions to Allow for automatic detection, or Ask to check pages on demand.";
+"settings.safariExtension.behaviorHeader" = "Banner & Auto-Open";
+"settings.safariExtension.behaviorDescription" = "By default, a dismissible banner appears on supported pages and opens Hackers' Pub only when you tap it. You can switch to Auto-Open or Manual mode anytime from the extension popup in Safari.";
+"settings.safariExtension.openSettings" = "Open Settings";

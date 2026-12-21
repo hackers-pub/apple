@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Hackers' Pub</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <main class="container">
+        <header class="header">
+            <img class="brand-icon" src="images/icon-96.png" alt="" width="28" height="28">
+            <div class="header-text">
+                <h1 id="extension-title" class="title">Hackers' Pub</h1>
+                <p id="page-host" class="host"></p>
+            </div>
+        </header>
+
+        <section id="status-card" class="card" aria-live="polite">
+            <div class="status-row">
+                <span id="status-indicator" class="indicator indicator-loading" aria-hidden="true"></span>
+                <div class="status-copy">
+                    <p id="status-title" class="status-title"></p>
+                    <p id="status-detail" class="status-detail"></p>
+                </div>
+            </div>
+            <button id="open-button" type="button" class="primary-button" hidden></button>
+        </section>
+
+        <section id="creator-card" class="card creator-card" hidden>
+            <p id="creator-label" class="creator-label"></p>
+            <button id="creator-open-button" type="button" class="secondary-button"></button>
+        </section>
+
+        <section class="settings-section">
+            <p id="mode-label" class="section-label"></p>
+            <div class="segmented-control" role="radiogroup" aria-labelledby="mode-label">
+                <button type="button" class="segment" data-mode="banner" role="radio" aria-checked="true" id="mode-banner"></button>
+                <button type="button" class="segment" data-mode="auto" role="radio" aria-checked="false" id="mode-auto"></button>
+                <button type="button" class="segment" data-mode="manual" role="radio" aria-checked="false" id="mode-manual"></button>
+            </div>
+            <p id="mode-hint" class="mode-hint"></p>
+
+            <label id="site-pause-row" class="toggle-row" hidden>
+                <span id="site-pause-label" class="toggle-label"></span>
+                <input id="site-pause-toggle" type="checkbox" class="toggle-input">
+            </label>
+        </section>
+    </main>
+    <script type="module" src="popup.js"></script>
+</body>
+</html>

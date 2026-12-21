@@ -684,3 +684,23 @@
 "settings.push.preview.unavailable" = "사용할 수 없음";
 "settings.push.preview.loadFailed" = "미리 보기 설정을 불러오지 못했습니다.";
 "settings.push.preview.saveFailed" = "미리 보기 설정을 저장하지 못했습니다. 다시 시도해 주세요.";
+
+/* ActivityPub deep link & Safari extension */
+"activityPub.open.loading" = "ActivityPub 페이지를 여는 중…";
+"activityPub.open.signInRequired.title" = "로그인이 필요합니다";
+"activityPub.open.signInRequired.message" = "아직 불러오지 않은 외부 ActivityPub 페이지를 열려면 해커스펍에 로그인해야 합니다.";
+"activityPub.open.failed.title" = "페이지를 열 수 없음";
+"activityPub.open.failed.message" = "이 주소에서 해커스펍이 지원하는 프로필이나 게시물을 찾지 못했습니다.";
+"activityPub.open.networkError.title" = "연결 오류";
+"activityPub.open.networkError.message" = "해커스펍 서버에 연결해 ActivityPub 페이지를 열지 못했습니다. 다시 시도해 주세요.";
+"activityPub.open.openInAppBrowser" = "인앱 브라우저에서 열기";
+"settings.safariExtension.title" = "Safari 확장 프로그램";
+"settings.safariExtension.footer" = "Safari에서 ActivityPub 지원 페이지를 감지해 해커스펍 앱에서 바로 엽니다.";
+"settings.safariExtension.description" = "Safari에서 페디버스 프로필이나 게시물에 접속하면 해커스펍 확장 프로그램이 ActivityPub 지원을 감지하고, 화면을 방해하지 않는 배너로 앱에서 바로 열 수 있게 안내합니다.";
+"settings.safariExtension.stepsHeader" = "활성화 방법";
+"settings.safariExtension.step1" = "기기의 설정 앱을 엽니다.";
+"settings.safariExtension.step2" = "앱 → Safari → 확장 프로그램 → 해커스펍으로 이동합니다.";
+"settings.safariExtension.step3" = "확장 프로그램 허용을 켜고, 자동 감지를 원하면 모든 웹사이트 권한을 '허용'으로 설정하세요.";
+"settings.safariExtension.behaviorHeader" = "배너 및 자동 열기";
+"settings.safariExtension.behaviorDescription" = "기본적으로는 지원 페이지에 닫을 수 있는 배너가 표시되며, 버튼을 탭할 때만 앱이 열립니다. Safari 확장 팝업에서 언제든 자동 열기 또는 수동 모드로 바꿀 수 있습니다.";
+"settings.safariExtension.openSettings" = "설정 열기";

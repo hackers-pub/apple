@@ -36,13 +36,34 @@ enum DeepLinkNavigator {
         }
     }
 
+    @MainActor
+    struct ActivityPubDependencies {
+        let resolveObject: (String, String?) async throws -> ActivityPubResolvedDestination?
+        let waitForSessionReady: () async -> Void
+
+        static func live(authManager: any DeepLinkAuthenticating) -> Self {
+            Self(
+                resolveObject: { pageURL, activityPubURL in
+                    try await DeepLinkActivityPubResolver.resolve(
+                        pageURL: pageURL,
+                        activityPubURL: activityPubURL
+                    )
+                },
+                waitForSessionReady: {
+                    await DeepLinkNavigator.waitForSessionLoad(authManager: authManager)
+                }
+            )
+        }
+    }
+
     @discardableResult
     static func open(
         _ url: URL,
         authManager: any DeepLinkAuthenticating,
         navigationCoordinator: NavigationCoordinator,
         externalURLRouter: ExternalURLRouter,
-        urlDependencies: URLDependencies? = nil
+        urlDependencies: URLDependencies? = nil,
+        activityPubDependencies: ActivityPubDependencies? = nil
     ) -> Task<Void, Never>? {
         guard let route = HackersPubURLRouter.resolve(url) else {
             guard isWebFallbackURL(url) else { return nil }
@@ -58,7 +79,8 @@ enum DeepLinkNavigator {
             route,
             authManager: authManager,
             navigationCoordinator: navigationCoordinator,
-            externalURLRouter: externalURLRouter
+            externalURLRouter: externalURLRouter,
+            activityPubDependencies: activityPubDependencies
         )
     }
 
@@ -68,7 +90,8 @@ enum DeepLinkNavigator {
         authManager: any DeepLinkAuthenticating,
         navigationCoordinator: NavigationCoordinator,
         externalURLRouter: ExternalURLRouter,
-        postDependencies: PostDependencies? = nil
+        postDependencies: PostDependencies? = nil,
+        activityPubDependencies: ActivityPubDependencies? = nil
     ) -> Task<Void, Never>? {
         switch route {
         case let .profile(handle):
@@ -86,6 +109,14 @@ enum DeepLinkNavigator {
                 navigationCoordinator: navigationCoordinator,
                 externalURLRouter: externalURLRouter,
                 dependencies: postDependencies
+            )
+        case let .activityPubObject(pageURL, activityPubURL):
+            return openActivityPubObject(
+                pageURL: pageURL,
+                activityPubURL: activityPubURL,
+                authManager: authManager,
+                navigationCoordinator: navigationCoordinator,
+                dependencies: activityPubDependencies
             )
         case let .newsStory(id):
             navigationCoordinator.cancelPostRoute()
@@ -169,6 +200,78 @@ enum DeepLinkNavigator {
         }
         navigationCoordinator.retainPostRouteTask(task, for: routeGeneration)
         return task
+    }
+
+    private static func openActivityPubObject(
+        pageURL: String,
+        activityPubURL: String?,
+        authManager: any DeepLinkAuthenticating,
+        navigationCoordinator: NavigationCoordinator,
+        dependencies: ActivityPubDependencies?
+    ) -> Task<Void, Never> {
+        let dependencies = dependencies ?? .live(authManager: authManager)
+        let routeGeneration = navigationCoordinator.beginPostRoute()
+        navigationCoordinator.setResolvingActivityPubRoute(true, for: routeGeneration)
+
+        let task = Task {
+            await Task.yield()
+            guard !Task.isCancelled, navigationCoordinator.ownsPostRoute(routeGeneration) else { return }
+            defer { navigationCoordinator.finishPostRoute(routeGeneration) }
+
+            await dependencies.waitForSessionReady()
+            guard !Task.isCancelled, navigationCoordinator.ownsPostRoute(routeGeneration) else { return }
+
+            do {
+                let resolved = try await dependencies.resolveObject(pageURL, activityPubURL)
+                guard !Task.isCancelled, navigationCoordinator.ownsPostRoute(routeGeneration) else { return }
+
+                switch resolved {
+                case let .profile(handle):
+                    let destination = AppTabSelectionPolicy.normalized(
+                        navigationCoordinator.currentTab,
+                        isAuthenticated: authManager.isAuthenticated
+                    )
+                    navigationCoordinator.navigateToProfile(handle: handle, on: destination)
+                case let .post(postID):
+                    let destination = AppTabSelectionPolicy.normalized(
+                        navigationCoordinator.currentTab,
+                        isAuthenticated: authManager.isAuthenticated
+                    )
+                    navigationCoordinator.navigateToPost(id: postID, on: destination)
+                case nil:
+                    if authManager.isAuthenticated {
+                        navigationCoordinator.presentRootError(
+                            .activityPubResolutionFailed(url: pageURL)
+                        )
+                    } else {
+                        navigationCoordinator.presentRootError(
+                            .activityPubRequiresSignIn(url: pageURL)
+                        )
+                    }
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, navigationCoordinator.ownsPostRoute(routeGeneration) else { return }
+                navigationCoordinator.presentRootError(
+                    .activityPubNetworkError(pageURL: pageURL, activityPubURL: activityPubURL)
+                )
+            }
+        }
+        navigationCoordinator.retainPostRouteTask(task, for: routeGeneration)
+        return task
+    }
+
+    static func waitForSessionLoad(
+        authManager: any DeepLinkAuthenticating,
+        pollInterval: Duration = .milliseconds(50),
+        maxWait: Duration = .seconds(5)
+    ) async {
+        guard authManager.isLoading else { return }
+        let deadline = ContinuousClock.now + maxWait
+        while authManager.isLoading && !Task.isCancelled && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: pollInterval)
+        }
     }
 
     private static func openSignInVerification(

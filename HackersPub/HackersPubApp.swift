@@ -172,6 +172,9 @@ enum NavigationRootError: Identifiable, Equatable {
     case signInVerificationFailed
     case signInVerificationAlreadySignedIn
     case signInVerificationSessionChanged
+    case activityPubRequiresSignIn(url: String)
+    case activityPubResolutionFailed(url: String)
+    case activityPubNetworkError(pageURL: String, activityPubURL: String?)
 
     var id: String {
         switch self {
@@ -181,6 +184,12 @@ enum NavigationRootError: Identifiable, Equatable {
             return "signInVerificationAlreadySignedIn"
         case .signInVerificationSessionChanged:
             return "signInVerificationSessionChanged"
+        case let .activityPubRequiresSignIn(url):
+            return "activityPubRequiresSignIn:\(url)"
+        case let .activityPubResolutionFailed(url):
+            return "activityPubResolutionFailed:\(url)"
+        case let .activityPubNetworkError(pageURL, activityPubURL):
+            return "activityPubNetworkError:\(pageURL):\(activityPubURL ?? "")"
         }
     }
 
@@ -197,6 +206,21 @@ enum NavigationRootError: Identifiable, Equatable {
             return NSLocalizedString(
                 "signIn.verificationSessionChanged.title",
                 comment: "Changed-session verification link title"
+            )
+        case .activityPubRequiresSignIn:
+            return NSLocalizedString(
+                "activityPub.open.signInRequired.title",
+                comment: "ActivityPub sign-in required title"
+            )
+        case .activityPubResolutionFailed:
+            return NSLocalizedString(
+                "activityPub.open.failed.title",
+                comment: "ActivityPub resolution failed title"
+            )
+        case .activityPubNetworkError:
+            return NSLocalizedString(
+                "activityPub.open.networkError.title",
+                comment: "ActivityPub network error title"
             )
         }
     }
@@ -217,6 +241,21 @@ enum NavigationRootError: Identifiable, Equatable {
             return NSLocalizedString(
                 "signIn.verificationSessionChanged.message",
                 comment: "Changed-session verification link message"
+            )
+        case .activityPubRequiresSignIn:
+            return NSLocalizedString(
+                "activityPub.open.signInRequired.message",
+                comment: "ActivityPub sign-in required message"
+            )
+        case .activityPubResolutionFailed:
+            return NSLocalizedString(
+                "activityPub.open.failed.message",
+                comment: "ActivityPub resolution failed message"
+            )
+        case .activityPubNetworkError:
+            return NSLocalizedString(
+                "activityPub.open.networkError.message",
+                comment: "ActivityPub network error message"
             )
         }
     }
@@ -261,6 +300,7 @@ class NavigationCoordinator {
     var currentTab: AppTab = .timeline
     private(set) var requestedSearch: SearchRequest?
     var rootError: NavigationRootError?
+    private(set) var isResolvingActivityPubRoute = false
     private(set) var hasRequestedTab = false
     @ObservationIgnored private var postRouteGeneration: UInt64 = 0
     @ObservationIgnored private var activePostRouteTask: Task<Void, Never>?
@@ -358,6 +398,7 @@ class NavigationCoordinator {
         precondition(postRouteGeneration < UInt64.max, "Post route generation exhausted")
         activePostRouteTask?.cancel()
         activePostRouteTask = nil
+        isResolvingActivityPubRoute = false
         postRouteGeneration += 1
         return postRouteGeneration
     }
@@ -365,7 +406,17 @@ class NavigationCoordinator {
     func cancelPostRoute() {
         activePostRouteTask?.cancel()
         activePostRouteTask = nil
+        isResolvingActivityPubRoute = false
         postRouteGeneration &+= 1
+    }
+
+    func setResolvingActivityPubRoute(_ resolving: Bool, for generation: UInt64) {
+        guard ownsPostRoute(generation) else { return }
+        isResolvingActivityPubRoute = resolving
+    }
+
+    func cancelActivityPubResolution() {
+        cancelPostRoute()
     }
 
     func ownsPostRoute(_ generation: UInt64) -> Bool {
@@ -383,6 +434,7 @@ class NavigationCoordinator {
     func finishPostRoute(_ generation: UInt64) {
         guard ownsPostRoute(generation) else { return }
         activePostRouteTask = nil
+        isResolvingActivityPubRoute = false
     }
 
     private func append(_ destination: NavigationDestination, to tab: AppTab, requested: Bool = false) {

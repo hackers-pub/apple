@@ -1,0 +1,120 @@
+{
+    "extension_name": {
+        "message": "해커스펍",
+        "description": "Extension display name"
+    },
+    "extension_description": {
+        "message": "Safari에서 ActivityPub 지원 페이지를 감지하고 해커스펍에서 엽니다.",
+        "description": "Extension description"
+    },
+    "banner_open_button": {
+        "message": "해커스펍에서 열기",
+        "description": "In-page banner button label"
+    },
+    "banner_dismiss_aria": {
+        "message": "배너 닫기",
+        "description": "Accessible label for dismissing the in-page banner"
+    },
+    "popup_status_checking": {
+        "message": "ActivityPub 지원 확인 중…",
+        "description": "Status text while probing the page"
+    },
+    "popup_status_supported": {
+        "message": "ActivityPub 지원 페이지",
+        "description": "Status title when page supports ActivityPub"
+    },
+    "popup_status_supported_actor": {
+        "message": "ActivityPub 프로필 감지됨",
+        "description": "Status title when an ActivityPub actor is detected"
+    },
+    "popup_status_supported_post": {
+        "message": "ActivityPub 게시물 감지됨",
+        "description": "Status title when an ActivityPub post is detected"
+    },
+    "popup_status_not_supported": {
+        "message": "ActivityPub 미감지",
+        "description": "Status title when page does not advertise ActivityPub"
+    },
+    "popup_status_not_supported_detail": {
+        "message": "이 페이지는 ActivityPub 프로필이나 게시물을 제공하지 않습니다.",
+        "description": "Explanation when page does not support ActivityPub"
+    },
+    "popup_status_unsupported_type": {
+        "message": "지원하지 않는 ActivityPub 객체",
+        "description": "Status title when page returns an unsupported ActivityPub type"
+    },
+    "popup_status_unsupported_type_detail": {
+        "message": "감지된 \"$TYPE$\" 타입은 해커스펍에서 직접 열 수 없습니다.",
+        "description": "Explanation for unsupported ActivityPub object type",
+        "placeholders": {
+            "TYPE": {
+                "content": "$1",
+                "example": "OrderedCollection"
+            }
+        }
+    },
+    "popup_status_unavailable": {
+        "message": "이 페이지를 확인할 수 없음",
+        "description": "Status title for non-web pages"
+    },
+    "popup_status_unavailable_detail": {
+        "message": "HTTP 또는 HTTPS 웹 페이지에서 ActivityPub 지원 여부를 확인할 수 있습니다.",
+        "description": "Detail text for non-web pages"
+    },
+    "popup_open_button": {
+        "message": "해커스펍에서 열기",
+        "description": "Primary action button in popup"
+    },
+    "popup_creator_label": {
+        "message": "Fediverse 작성자 발견",
+        "description": "Label for fediverse:creator meta tag match"
+    },
+    "popup_creator_open_button": {
+        "message": "$HANDLE$ 열기",
+        "description": "Button to open fediverse:creator profile",
+        "placeholders": {
+            "HANDLE": {
+                "content": "$1",
+                "example": "@alice@mastodon.social"
+            }
+        }
+    },
+    "popup_settings_mode_label": {
+        "message": "ActivityPub 감지 시 동작",
+        "description": "Heading for extension behavior mode selector"
+    },
+    "popup_mode_banner": {
+        "message": "배너",
+        "description": "Banner mode option"
+    },
+    "popup_mode_auto": {
+        "message": "자동 열기",
+        "description": "Auto-open mode option"
+    },
+    "popup_mode_manual": {
+        "message": "수동",
+        "description": "Manual mode option"
+    },
+    "popup_mode_banner_hint": {
+        "message": "닫을 수 있는 작은 배너를 표시하고, 버튼을 탭할 때만 해커스펍을 엽니다.",
+        "description": "Hint text for banner mode"
+    },
+    "popup_mode_auto_hint": {
+        "message": "지원 페이지 접속 시 페이지당 1회 자동으로 해커스펍 열기를 시도합니다.",
+        "description": "Hint text for auto-open mode"
+    },
+    "popup_mode_manual_hint": {
+        "message": "페이지에 배너를 표시하지 않습니다. 필요할 때 확장 버튼을 눌러 열어 주세요.",
+        "description": "Hint text for manual mode"
+    },
+    "popup_site_pause_label": {
+        "message": "$HOST$에서 일시 중지",
+        "description": "Toggle label to disable banner/auto-open on current host",
+        "placeholders": {
+            "HOST": {
+                "content": "$1",
+                "example": "mastodon.social"
+            }
+        }
+    }
+}

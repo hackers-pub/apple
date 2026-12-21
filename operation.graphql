@@ -744,6 +744,20 @@ query PostByUrlQuery($url: String!) {
   }
 }
 
+query ActorPostByUuidQuery($handle: String!, $uuid: UUID!) {
+  actorByHandle(handle: $handle, allowLocalHandle: true) {
+    postByUuid(uuid: $uuid) {
+      id
+    }
+  }
+}
+
+query ArticleByYearAndSlugQuery($handle: String!, $idOrYear: String!, $slug: String!) {
+  articleByYearAndSlug(handle: $handle, idOrYear: $idOrYear, slug: $slug) {
+    id
+  }
+}
+
 fragment ProfilePostFields on Post {
   __typename
   id

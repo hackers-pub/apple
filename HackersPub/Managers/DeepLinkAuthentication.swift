@@ -13,6 +13,7 @@ struct AuthSessionIdentity: Equatable, Sendable {
 @MainActor
 protocol DeepLinkAuthenticating: AnyObject {
     var isAuthenticated: Bool { get }
+    var isLoading: Bool { get }
     var sessionIdentity: AuthSessionIdentity { get }
 
     func completeLoginChallenge(
@@ -20,4 +21,10 @@ protocol DeepLinkAuthenticating: AnyObject {
         code: String,
         expectedSession: AuthSessionIdentity
     ) async throws
+}
+
+extension DeepLinkAuthenticating {
+    var isLoading: Bool {
+        false
+    }
 }

@@ -26,11 +26,83 @@ enum DeepLinkPostResolver {
             return postID
         }
 
+        if let postID = try await resolveHackersPubPostID(for: url) {
+            return postID
+        }
+
         if let postID = try await validatedNoteID(from: url) {
             return postID
         }
 
         return try await articleID(from: url)
+    }
+
+    static func parsedHandleAndUUID(from url: URL) -> (handle: String, uuid: String)? {
+        guard HackersPubURLRouter.isHackersPubWebURL(url) else { return nil }
+        let segments = DeepLinkURLPath.decodedSegments(from: url)
+        guard segments.count >= 2, segments[0].hasPrefix("@") else { return nil }
+        let rawHandle = String(segments[0].dropFirst())
+        guard !rawHandle.isEmpty else { return nil }
+
+        if isUUID(segments[1]) {
+            return (handle: rawHandle, uuid: segments[1])
+        }
+        if segments.count >= 3, segments[1].lowercased() == "polls", isUUID(segments[2]) {
+            return (handle: rawHandle, uuid: segments[2])
+        }
+        return nil
+    }
+
+    static func parsedArticlePath(from url: URL) -> (handle: String, year: String, slug: String)? {
+        guard HackersPubURLRouter.isHackersPubWebURL(url) else { return nil }
+        let segments = DeepLinkURLPath.decodedSegments(from: url)
+        guard segments.count >= 3, segments[0].hasPrefix("@"), isYear(segments[1]) else {
+            return nil
+        }
+        let rawHandle = String(segments[0].dropFirst())
+        guard !rawHandle.isEmpty, !segments[2].isEmpty else { return nil }
+        return (handle: rawHandle, year: segments[1], slug: segments[2])
+    }
+
+    static func fetchPostID(handle: String, uuid: String) async throws -> String? {
+        let response = try await apolloClient.fetch(
+            query: HackersPub.ActorPostByUuidQuery(handle: handle, uuid: uuid),
+            cachePolicy: .networkOnly
+        )
+        return response.data?.actorByHandle?.postByUuid?.id
+    }
+
+    static func fetchArticleID(handle: String, year: String, slug: String) async throws -> String? {
+        let response = try await apolloClient.fetch(
+            query: HackersPub.ArticleByYearAndSlugQuery(
+                handle: handle,
+                idOrYear: year,
+                slug: slug
+            ),
+            cachePolicy: .networkOnly
+        )
+        return response.data?.articleByYearAndSlug?.id
+    }
+
+    private static func resolveHackersPubPostID(for urlString: String) async throws -> String? {
+        guard let url = URL(string: urlString), HackersPubURLRouter.isHackersPubWebURL(url) else {
+            return nil
+        }
+        if let parsed = parsedHandleAndUUID(from: url),
+           let postID = try await fetchPostID(handle: parsed.handle, uuid: parsed.uuid)
+        {
+            return postID
+        }
+        if let parsed = parsedArticlePath(from: url),
+           let articleID = try await fetchArticleID(
+               handle: parsed.handle,
+               year: parsed.year,
+               slug: parsed.slug
+           )
+        {
+            return articleID
+        }
+        return nil
     }
 
     private static func fetchPostID(for url: String) async throws -> String? {

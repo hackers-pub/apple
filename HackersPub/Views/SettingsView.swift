@@ -751,6 +751,15 @@ private struct LinksSettingsSection: View {
                 NSLocalizedString("settings.links.useInAppBrowser", comment: "Use in-app browser toggle"),
                 isOn: $useInAppBrowser
             )
+
+            NavigationLink {
+                SafariExtensionGuideView()
+            } label: {
+                Label(
+                    NSLocalizedString("settings.safariExtension.title", comment: "Safari extension settings row"),
+                    systemImage: "safari"
+                )
+            }
         } header: {
             Text(NSLocalizedString("settings.links", comment: "Links section header"))
         } footer: {
