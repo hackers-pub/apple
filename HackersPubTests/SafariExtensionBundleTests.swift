@@ -51,6 +51,7 @@ struct SafariExtensionBundleTests {
         #expect(FileManager.default.fileExists(atPath: resourcesURL.appendingPathComponent(toolbarIconPath).path))
 
         let background = try #require(manifest["background"] as? [String: Any])
+        #expect(background["persistent"] as? Bool == false)
         let backgroundScripts = try #require(background["scripts"] as? [String])
         for script in backgroundScripts {
             #expect(FileManager.default.fileExists(atPath: resourcesURL.appendingPathComponent(script).path))
