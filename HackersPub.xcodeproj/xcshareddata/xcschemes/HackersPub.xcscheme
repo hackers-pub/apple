@@ -15,6 +15,20 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A1B2C3D42F00000100000001"
+               BuildableName = "HackersPubSafariExtension.appex"
+               BlueprintName = "HackersPubSafariExtension"
+               ReferencedContainer = "container:HackersPub.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "C758C0F12E86A71600F672CE"
                BuildableName = "HackersPub.app"
                BlueprintName = "HackersPub"
