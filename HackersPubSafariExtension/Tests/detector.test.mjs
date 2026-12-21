@@ -8,10 +8,12 @@ import {
     extractFediverseCreator,
     findActivityPubAlternateInLinkHeader,
     isActivityPubMediaType,
+    isRelevantHeadMutation,
     isStaleSpaLink,
     normalizePageKey,
     normalizeSettings,
     shouldAutoOpen,
+    shouldAutoProbeInPopup,
     shouldShowBanner,
 } from "../Resources/detector.js";
 
@@ -344,4 +346,47 @@ test("shouldShowBanner and shouldAutoOpen enforce default banner mode, dismissal
         }),
         false
     );
+});
+
+test("isRelevantHeadMutation only matches link and meta changes", () => {
+    assert.equal(
+        isRelevantHeadMutation({ type: "attributes", targetTagName: "LINK" }),
+        true
+    );
+    assert.equal(
+        isRelevantHeadMutation({ type: "attributes", targetTagName: "meta" }),
+        true
+    );
+    assert.equal(
+        isRelevantHeadMutation({ type: "childList", addedTagNames: ["LINK"], removedTagNames: [] }),
+        true
+    );
+    assert.equal(
+        isRelevantHeadMutation({ type: "childList", addedTagNames: [], removedTagNames: ["META"] }),
+        true
+    );
+
+    // Must ignore title unread counters, style sheets, scripts, and text mutations
+    assert.equal(
+        isRelevantHeadMutation({ type: "childList", addedTagNames: [], removedTagNames: [] }),
+        false
+    );
+    assert.equal(
+        isRelevantHeadMutation({ type: "childList", addedTagNames: ["TITLE", "STYLE", "SCRIPT"], removedTagNames: [] }),
+        false
+    );
+    assert.equal(
+        isRelevantHeadMutation({ type: "attributes", targetTagName: "STYLE" }),
+        false
+    );
+});
+
+test("shouldAutoProbeInPopup auto-probes clean URLs and skips query-bearing URLs", () => {
+    assert.equal(shouldAutoProbeInPopup("https://misskey.io/notes/9abcdef"), true);
+    assert.equal(shouldAutoProbeInPopup("https://www.threads.net/@zuck"), true);
+    assert.equal(shouldAutoProbeInPopup("https://hollo.social/@hongminhee/01a294bc#section"), true);
+
+    assert.equal(shouldAutoProbeInPopup("https://oauth.example/callback?code=secret&state=1"), false);
+    assert.equal(shouldAutoProbeInPopup("https://example.org/unsubscribe?token=abc"), false);
+    assert.equal(shouldAutoProbeInPopup("javascript:alert(1)"), false);
 });

@@ -25,6 +25,8 @@ export const {
     isHostDisabled,
     shouldShowBanner,
     shouldAutoOpen,
+    shouldAutoProbeInPopup,
+    isRelevantHeadMutation,
 } = detector;
 
 export default detector;

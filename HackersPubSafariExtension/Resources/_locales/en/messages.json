@@ -65,6 +65,14 @@
         "message": "Open in Hackers' Pub",
         "description": "Primary action button in popup"
     },
+    "popup_probe_button": {
+        "message": "Check This Page",
+        "description": "Manual probe button for query-bearing URLs without DOM metadata"
+    },
+    "popup_status_query_probe_hint": {
+        "message": "No ActivityPub link tag was found. Tap below to check this URL directly.",
+        "description": "Explanation when auto-probe is skipped on URLs with query parameters"
+    },
     "popup_creator_label": {
         "message": "Fediverse author found",
         "description": "Label for fediverse:creator meta tag match"

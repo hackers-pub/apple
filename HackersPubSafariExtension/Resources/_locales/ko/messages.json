@@ -65,6 +65,14 @@
         "message": "해커스펍에서 열기",
         "description": "Primary action button in popup"
     },
+    "popup_probe_button": {
+        "message": "이 페이지 직접 확인",
+        "description": "Manual probe button for query-bearing URLs without DOM metadata"
+    },
+    "popup_status_query_probe_hint": {
+        "message": "페이지에서 ActivityPub 메타데이터를 찾지 못했습니다. 필요하면 아래 버튼으로 직접 확인할 수 있습니다.",
+        "description": "Explanation when auto-probe is skipped on URLs with query parameters"
+    },
     "popup_creator_label": {
         "message": "Fediverse 작성자 발견",
         "description": "Label for fediverse:creator meta tag match"

@@ -1,4 +1,5 @@
 import Foundation
+@testable import HackersPub
 import Testing
 
 struct SafariExtensionBundleTests {
@@ -55,6 +56,9 @@ struct SafariExtensionBundleTests {
             #expect(FileManager.default.fileExists(atPath: resourcesURL.appendingPathComponent(script).path))
         }
 
+        let permissions = try #require(manifest["permissions"] as? [String])
+        #expect(permissions.contains("nativeMessaging"))
+
         let contentScripts = try #require(manifest["content_scripts"] as? [[String: Any]])
         let firstEntry = try #require(contentScripts.first)
         let jsFiles = try #require(firstEntry["js"] as? [String])
@@ -78,5 +82,55 @@ struct SafariExtensionBundleTests {
 
         #expect(Set(enMessages.keys) == Set(koMessages.keys))
         #expect(!enMessages.isEmpty)
+    }
+
+    @Test func appAndExtensionShareMatchingAppGroupAndPrivacyManifest() throws {
+        let repoRoot = extensionRootURL.deletingLastPathComponent()
+        let appEntitlementsURL = repoRoot.appendingPathComponent("HackersPub/HackersPub.entitlements")
+        let extEntitlementsURL = extensionRootURL.appendingPathComponent("HackersPubSafariExtension.entitlements")
+
+        for entitlementsURL in [appEntitlementsURL, extEntitlementsURL] {
+            let data = try Data(contentsOf: entitlementsURL)
+            let plist = try #require(
+                try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            )
+            let groups = try #require(plist["com.apple.security.application-groups"] as? [String])
+            #expect(groups.contains(SafariExtensionSettingsStore.appGroupIdentifier))
+        }
+
+        let extPrivacyURL = extensionRootURL.appendingPathComponent("PrivacyInfo.xcprivacy")
+        let privacyData = try Data(contentsOf: extPrivacyURL)
+        let privacyPlist = try #require(
+            try PropertyListSerialization.propertyList(from: privacyData, format: nil) as? [String: Any]
+        )
+        let apiTypes = try #require(privacyPlist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let userDefaultsEntry = try #require(
+            apiTypes.first {
+                ($0["NSPrivacyAccessedAPIType"] as? String) == "NSPrivacyAccessedAPICategoryUserDefaults"
+            }
+        )
+        let reasons = try #require(userDefaultsEntry["NSPrivacyAccessedAPITypeReasons"] as? [String])
+        #expect(reasons.contains("1C8F.1"))
+    }
+
+    @Test func settingsStoreNormalizesAndPersistsSettings() throws {
+        let suiteName = "pub.hackers.HackersPub.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SafariExtensionSettingsStore(userDefaults: defaults)
+        #expect(store.load() == .default)
+
+        let saved = store.save(
+            SafariExtensionSettings(
+                mode: .auto,
+                disabledHosts: [" Mastodon.Social ", "hollo.social", "mastodon.social", ""],
+                excludeHackersPubFromAutoOpen: false
+            )
+        )
+        #expect(saved.mode == .auto)
+        #expect(saved.disabledHosts == ["hollo.social", "mastodon.social"])
+        #expect(!saved.excludeHackersPubFromAutoOpen)
+        #expect(store.load() == saved)
     }
 }

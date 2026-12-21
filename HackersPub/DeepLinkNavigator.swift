@@ -243,6 +243,10 @@ enum DeepLinkNavigator {
                         navigationCoordinator.presentRootError(
                             .activityPubResolutionFailed(url: pageURL)
                         )
+                    } else if authManager.isLoading {
+                        navigationCoordinator.presentRootError(
+                            .activityPubNetworkError(pageURL: pageURL, activityPubURL: activityPubURL)
+                        )
                     } else {
                         navigationCoordinator.presentRootError(
                             .activityPubRequiresSignIn(url: pageURL)
@@ -267,9 +271,9 @@ enum DeepLinkNavigator {
         pollInterval: Duration = .milliseconds(50),
         maxWait: Duration = .seconds(5)
     ) async {
-        guard authManager.isLoading else { return }
+        guard authManager.isLoading, !authManager.isAuthenticated else { return }
         let deadline = ContinuousClock.now + maxWait
-        while authManager.isLoading && !Task.isCancelled && ContinuousClock.now < deadline {
+        while authManager.isLoading && !authManager.isAuthenticated && !Task.isCancelled && ContinuousClock.now < deadline {
             try? await Task.sleep(for: pollInterval)
         }
     }

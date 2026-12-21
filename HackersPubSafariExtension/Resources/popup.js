@@ -7,6 +7,7 @@ import {
     normalizeHostname,
     normalizeHttpUrl,
     normalizeSettings,
+    shouldAutoProbeInPopup,
 } from "./detector.js";
 
 const SETTINGS_STORAGE_KEY = "hackerspub_extension_settings";
@@ -18,6 +19,7 @@ const elements = {
     statusTitle: document.getElementById("status-title"),
     statusDetail: document.getElementById("status-detail"),
     openButton: document.getElementById("open-button"),
+    probeButton: document.getElementById("probe-button"),
     creatorCard: document.getElementById("creator-card"),
     creatorLabel: document.getElementById("creator-label"),
     creatorOpenButton: document.getElementById("creator-open-button"),
@@ -30,7 +32,9 @@ const elements = {
 };
 
 let activeTab = null;
+let activeUrl = null;
 let activeHostname = null;
+let activeCreatorHandle = null;
 let currentSettings = normalizeSettings(undefined);
 let currentDeepLink = null;
 let currentCreatorDeepLink = null;
@@ -48,6 +52,7 @@ function t(key, substitutions, fallback = "") {
 function applyStaticLabels() {
     elements.extensionTitle.textContent = t("extension_name", undefined, "Hackers' Pub");
     elements.openButton.textContent = t("popup_open_button", undefined, "Open in Hackers' Pub");
+    elements.probeButton.textContent = t("popup_probe_button", undefined, "Check This Page");
     elements.creatorLabel.textContent = t("popup_creator_label", undefined, "Fediverse author found");
     elements.modeLabel.textContent = t("popup_settings_mode_label", undefined, "When ActivityPub is detected");
     document.getElementById("mode-banner").textContent = t("popup_mode_banner", undefined, "Banner");
@@ -55,7 +60,7 @@ function applyStaticLabels() {
     document.getElementById("mode-manual").textContent = t("popup_mode_manual", undefined, "Manual");
 }
 
-function setStatus({ indicator, title, detail, deepLink = null }) {
+function setStatus({ indicator, title, detail, deepLink = null, showProbeButton = false }) {
     elements.statusIndicator.className = `indicator indicator-${indicator}`;
     elements.statusTitle.textContent = title;
     elements.statusDetail.textContent = detail || "";
@@ -63,6 +68,7 @@ function setStatus({ indicator, title, detail, deepLink = null }) {
 
     currentDeepLink = deepLink;
     elements.openButton.hidden = !deepLink;
+    elements.probeButton.hidden = !showProbeButton;
 }
 
 function renderCreator(creatorHandle) {
@@ -102,9 +108,42 @@ function renderSettings() {
     }
 }
 
+async function loadSettings() {
+    try {
+        const response = await browser.runtime.sendMessage({ type: "get_settings" });
+        if (response?.settings) {
+            currentSettings = normalizeSettings(response.settings);
+            return;
+        }
+    } catch {
+        // Fall back to direct extension storage read.
+    }
+
+    try {
+        const stored = await browser.storage.local.get(SETTINGS_STORAGE_KEY);
+        currentSettings = normalizeSettings(stored?.[SETTINGS_STORAGE_KEY]);
+    } catch {
+        currentSettings = normalizeSettings(undefined);
+    }
+}
+
 async function saveSettings(next) {
     currentSettings = normalizeSettings(next);
     renderSettings();
+    try {
+        const response = await browser.runtime.sendMessage({
+            type: "save_settings",
+            settings: currentSettings,
+        });
+        if (response?.settings) {
+            currentSettings = normalizeSettings(response.settings);
+            renderSettings();
+            return;
+        }
+    } catch {
+        // Fall back to direct extension storage write.
+    }
+
     try {
         await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: currentSettings });
     } catch {
@@ -241,25 +280,43 @@ function renderDetection(detection) {
     renderCreator(detection.creatorHandle);
 }
 
+async function runProbe() {
+    if (!activeTab || !activeUrl) return;
+    setStatus({
+        indicator: "loading",
+        title: t("popup_status_checking"),
+        detail: activeUrl,
+    });
+    try {
+        const probed = await browser.runtime.sendMessage({
+            type: "probe_activitypub",
+            tabId: activeTab.id,
+            url: activeUrl,
+            creatorHandle: activeCreatorHandle,
+        });
+        renderDetection(probed);
+    } catch {
+        renderDetection({
+            status: "not_supported",
+            pageUrl: activeUrl,
+            creatorHandle: activeCreatorHandle,
+        });
+    }
+}
+
 async function init() {
     applyStaticLabels();
-
-    try {
-        const stored = await browser.storage.local.get(SETTINGS_STORAGE_KEY);
-        currentSettings = normalizeSettings(stored?.[SETTINGS_STORAGE_KEY]);
-    } catch {
-        currentSettings = normalizeSettings(undefined);
-    }
+    await loadSettings();
 
     const tabs = await browser.tabs.query({ active: true, currentWindow: true });
     activeTab = tabs?.[0] ?? null;
-    const normalizedUrl = normalizeHttpUrl(activeTab?.url);
-    activeHostname = normalizedUrl ? normalizeHostname(new URL(normalizedUrl).hostname) : null;
+    activeUrl = normalizeHttpUrl(activeTab?.url);
+    activeHostname = activeUrl ? normalizeHostname(new URL(activeUrl).hostname) : null;
 
     elements.pageHost.textContent = activeHostname || "";
     renderSettings();
 
-    if (!activeTab || !normalizedUrl) {
+    if (!activeTab || !activeUrl) {
         renderDetection({ status: "unavailable" });
         return;
     }
@@ -267,7 +324,7 @@ async function init() {
     setStatus({
         indicator: "loading",
         title: t("popup_status_checking"),
-        detail: normalizedUrl,
+        detail: activeUrl,
     });
 
     let domState = null;
@@ -277,26 +334,31 @@ async function init() {
         domState = await inspectActiveTabDomViaScripting(activeTab.id);
     }
 
+    activeCreatorHandle = domState?.creatorHandle ?? null;
+
     if (domState?.status === "supported") {
         renderDetection(domState);
         return;
     }
 
-    // Tier 2 on-demand probe (covers Misskey, Threads, SPAs, and Link-header-only pages)
-    try {
-        const probed = await browser.runtime.sendMessage({
-            type: "probe_activitypub",
-            tabId: activeTab.id,
-            url: normalizedUrl,
-            creatorHandle: domState?.creatorHandle ?? null,
-        });
-        renderDetection(probed);
-    } catch {
-        renderDetection(domState ?? { status: "not_supported", pageUrl: normalizedUrl });
+    // Automatically probe clean URLs (Misskey, Threads, Ghost, etc.), while avoiding
+    // unsolicited GET replays on query-bearing URLs that may carry one-time tokens.
+    if (shouldAutoProbeInPopup(activeUrl)) {
+        await runProbe();
+        return;
     }
+
+    setStatus({
+        indicator: "neutral",
+        title: t("popup_status_not_supported"),
+        detail: t("popup_status_query_probe_hint"),
+        showProbeButton: true,
+    });
+    renderCreator(activeCreatorHandle);
 }
 
 elements.openButton.addEventListener("click", () => openDeepLink(currentDeepLink));
+elements.probeButton.addEventListener("click", () => runProbe());
 elements.creatorOpenButton.addEventListener("click", () => openDeepLink(currentCreatorDeepLink));
 
 for (const button of elements.modeButtons) {

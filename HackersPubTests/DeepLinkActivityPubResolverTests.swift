@@ -328,4 +328,54 @@ struct DeepLinkActivityPubResolverTests {
             )
         )
     }
+
+    @Test @MainActor func navigatorShowsRetryableNetworkErrorWhenSessionLoadNeverCompletes() async throws {
+        let auth = ColdStartAuthStub(isAuthenticated: false, isLoading: true)
+        let coordinator = NavigationCoordinator()
+        let router = ExternalURLRouter()
+        let pageURL = "https://mastodon.social/@gargron"
+
+        let task = try #require(
+            DeepLinkNavigator.open(
+                .activityPubObject(pageURL: pageURL, activityPubURL: nil),
+                authManager: auth,
+                navigationCoordinator: coordinator,
+                externalURLRouter: router,
+                activityPubDependencies: DeepLinkNavigator.ActivityPubDependencies(
+                    resolveObject: { _, _ in nil },
+                    waitForSessionReady: {
+                        await DeepLinkNavigator.waitForSessionLoad(
+                            authManager: auth,
+                            pollInterval: .milliseconds(5),
+                            maxWait: .milliseconds(15)
+                        )
+                    }
+                )
+            )
+        )
+
+        await task.value
+
+        #expect(!coordinator.isResolvingActivityPubRoute)
+        #expect(
+            coordinator.rootError == .activityPubNetworkError(
+                pageURL: pageURL,
+                activityPubURL: nil
+            )
+        )
+    }
+
+    @Test @MainActor func waitForSessionLoadExitsImmediatelyOnceAuthenticatedEvenIfViewerFetchPending() async throws {
+        let auth = ColdStartAuthStub(isAuthenticated: true, isLoading: true)
+        let clock = ContinuousClock()
+        let elapsed = await clock.measure {
+            await DeepLinkNavigator.waitForSessionLoad(
+                authManager: auth,
+                pollInterval: .milliseconds(50),
+                maxWait: .seconds(5)
+            )
+        }
+
+        #expect(elapsed < .milliseconds(200))
+    }
 }

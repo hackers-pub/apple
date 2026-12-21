@@ -430,6 +430,37 @@
         return true;
     }
 
+    function shouldAutoProbeInPopup(rawUrl) {
+        const normalized = normalizeHttpUrl(rawUrl);
+        if (!normalized) return false;
+        try {
+            const parsed = new URL(normalized);
+            return parsed.search === "";
+        } catch {
+            return false;
+        }
+    }
+
+    function isRelevantHeadMutation(mutation) {
+        if (!mutation || typeof mutation !== "object") return false;
+        if (mutation.type === "attributes") {
+            const tag = typeof mutation.targetTagName === "string"
+                ? mutation.targetTagName.toUpperCase()
+                : "";
+            return tag === "LINK" || tag === "META";
+        }
+        if (mutation.type === "childList") {
+            const added = Array.isArray(mutation.addedTagNames) ? mutation.addedTagNames : [];
+            const removed = Array.isArray(mutation.removedTagNames) ? mutation.removedTagNames : [];
+            return [...added, ...removed].some((raw) => {
+                if (typeof raw !== "string") return false;
+                const tag = raw.toUpperCase();
+                return tag === "LINK" || tag === "META";
+            });
+        }
+        return false;
+    }
+
     globalThis.__hackersPubDetector = Object.freeze({
         ACTIVITYPUB_ACCEPT_HEADER,
         DEFAULT_SETTINGS,
@@ -453,5 +484,7 @@
         isHostDisabled,
         shouldShowBanner,
         shouldAutoOpen,
+        shouldAutoProbeInPopup,
+        isRelevantHeadMutation,
     });
 })();

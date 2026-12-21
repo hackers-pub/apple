@@ -8,9 +8,8 @@
     if (!detector) return;
 
     const SETTINGS_STORAGE_KEY = "hackerspub_extension_settings";
-    const DISMISSED_SESSION_KEY = "hackerspub_ap_banner_dismissed_v1";
-    const AUTO_OPENED_SESSION_KEY = "hackerspub_ap_auto_opened_v1";
     const BANNER_HOST_ID = "hackerspub-activitypub-banner-host";
+    const MAX_PROBE_CACHE_ENTRIES = 30;
 
     let settings = detector.DEFAULT_SETTINGS;
     let currentDetection = null;
@@ -18,7 +17,19 @@
     let evaluationVersion = 0;
     let evaluationTimer = null;
     let bannerHost = null;
+    let renderedBannerDeepLink = null;
     let isInputFocused = false;
+
+    const dismissedPageKeys = new Set();
+    const autoOpenedPageKeys = new Set();
+    const probeCache = new Map();
+    const inFlightProbes = new Map();
+
+    let lastEvaluatedSnapshot = {
+        pageKey: null,
+        alternateHref: null,
+        creatorHandle: null,
+    };
 
     const initialPageKey = detector.normalizePageKey(window.location.href);
     const initialDomAlternate = readDomAlternateLink();
@@ -37,25 +48,12 @@
         return fallback;
     }
 
-    function readSessionSet(storageKey) {
-        try {
-            const raw = window.sessionStorage.getItem(storageKey);
-            if (!raw) return new Set();
-            const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) ? new Set(parsed) : new Set();
-        } catch {
-            return new Set();
-        }
-    }
-
-    function addToSessionSet(storageKey, value) {
-        if (!value) return;
-        try {
-            const entries = readSessionSet(storageKey);
-            entries.add(value);
-            window.sessionStorage.setItem(storageKey, JSON.stringify([...entries].slice(-50)));
-        } catch {
-            // Session storage may be restricted in some privacy contexts.
+    function setProbeCache(pageKey, detection) {
+        if (!pageKey || !detection) return;
+        probeCache.set(pageKey, detection);
+        if (probeCache.size > MAX_PROBE_CACHE_ENTRIES) {
+            const oldestKey = probeCache.keys().next().value;
+            if (oldestKey !== undefined) probeCache.delete(oldestKey);
         }
     }
 
@@ -78,10 +76,34 @@
 
     async function loadSettings() {
         try {
+            const response = await browser.runtime.sendMessage({ type: "get_settings" });
+            if (response?.settings) {
+                settings = detector.normalizeSettings(response.settings);
+                return;
+            }
+        } catch {
+            // Fall back to direct extension storage read.
+        }
+
+        try {
             const stored = await browser.storage.local.get(SETTINGS_STORAGE_KEY);
             settings = detector.normalizeSettings(stored?.[SETTINGS_STORAGE_KEY]);
         } catch {
             settings = detector.DEFAULT_SETTINGS;
+        }
+    }
+
+    async function loadTabGuardState() {
+        try {
+            const state = await browser.runtime.sendMessage({ type: "get_tab_guard_state" });
+            if (Array.isArray(state?.dismissed)) {
+                for (const key of state.dismissed) dismissedPageKeys.add(key);
+            }
+            if (Array.isArray(state?.autoOpened)) {
+                for (const key of state.autoOpened) autoOpenedPageKeys.add(key);
+            }
+        } catch {
+            // Keep local in-memory sets if background is temporarily unavailable.
         }
     }
 
@@ -97,6 +119,7 @@
             bannerHost.parentNode.removeChild(bannerHost);
         }
         bannerHost = null;
+        renderedBannerDeepLink = null;
     }
 
     function updateBannerKeyboardVisibility() {
@@ -145,6 +168,12 @@
         );
         if (!deepLink) {
             removeBanner();
+            return;
+        }
+
+        // Idempotent mount: keep existing banner intact when target has not changed.
+        if (bannerHost && bannerHost.isConnected && renderedBannerDeepLink === deepLink) {
+            updateBannerKeyboardVisibility();
             return;
         }
 
@@ -290,7 +319,13 @@
         dismissButton.textContent = "×";
         dismissButton.addEventListener("click", () => {
             const pageKey = detector.normalizePageKey(window.location.href);
-            addToSessionSet(DISMISSED_SESSION_KEY, pageKey);
+            if (pageKey) {
+                dismissedPageKeys.add(pageKey);
+                browser.runtime.sendMessage({
+                    type: "mark_banner_dismissed",
+                    pageKey,
+                }).catch(() => {});
+            }
             removeBanner();
         });
 
@@ -302,10 +337,11 @@
 
         document.documentElement.appendChild(host);
         bannerHost = host;
+        renderedBannerDeepLink = deepLink;
         updateBannerKeyboardVisibility();
     }
 
-    function applyPresentationPolicy(detection) {
+    async function applyPresentationPolicy(detection, expectedVersion) {
         const pageKey = detector.normalizePageKey(window.location.href);
         const hostname = window.location.hostname;
 
@@ -314,7 +350,7 @@
             return;
         }
 
-        const alreadyAutoOpened = readSessionSet(AUTO_OPENED_SESSION_KEY).has(pageKey);
+        const alreadyAutoOpened = Boolean(pageKey && autoOpenedPageKeys.has(pageKey));
         if (
             detector.shouldAutoOpen({
                 detection,
@@ -327,15 +363,31 @@
                 detection.pageUrl,
                 detection.activityPubUrl
             );
-            if (deepLink) {
-                addToSessionSet(AUTO_OPENED_SESSION_KEY, pageKey);
-                removeBanner();
-                openInHackersPub(deepLink);
-                return;
+            if (deepLink && pageKey) {
+                autoOpenedPageKeys.add(pageKey);
+                let allowed = true;
+                try {
+                    const claim = await browser.runtime.sendMessage({
+                        type: "claim_auto_open",
+                        pageKey,
+                        hostname,
+                    });
+                    if (claim && typeof claim.allowed === "boolean") {
+                        allowed = claim.allowed;
+                    }
+                } catch {
+                    // Fall back to local in-memory guard if background is unavailable.
+                }
+                if (expectedVersion != null && expectedVersion !== evaluationVersion) return;
+                if (allowed) {
+                    removeBanner();
+                    openInHackersPub(deepLink);
+                    return;
+                }
             }
         }
 
-        const dismissed = readSessionSet(DISMISSED_SESSION_KEY).has(pageKey);
+        const dismissed = Boolean(pageKey && dismissedPageKeys.has(pageKey));
         if (
             detector.shouldShowBanner({
                 detection,
@@ -361,25 +413,81 @@
         }
     }
 
-    async function evaluatePage({ allowSpaProbe = true } = {}) {
-        const version = ++evaluationVersion;
+    function probeUrlDeduplicated(pageKey, pageUrl, creatorHandle) {
+        if (probeCache.has(pageKey)) {
+            return Promise.resolve(probeCache.get(pageKey));
+        }
+
+        const existing = inFlightProbes.get(pageKey);
+        if (existing) {
+            return existing;
+        }
+
+        const promise = browser.runtime
+            .sendMessage({
+                type: "probe_activitypub",
+                url: pageUrl,
+                creatorHandle,
+            })
+            .then((probed) => {
+                if (probed && !probed.stale && probed.status !== "aborted") {
+                    setProbeCache(pageKey, probed);
+                }
+                return probed;
+            })
+            .finally(() => {
+                if (inFlightProbes.get(pageKey) === promise) {
+                    inFlightProbes.delete(pageKey);
+                }
+            });
+
+        inFlightProbes.set(pageKey, promise);
+        return promise;
+    }
+
+    async function evaluatePage({ allowSpaProbe = true, force = false } = {}) {
         const pageUrl = detector.normalizeHttpUrl(window.location.href);
         const currentPageKey = detector.normalizePageKey(window.location.href);
         const creatorHandle = readDomCreatorHandle();
+        const domAlternate = readDomAlternateLink();
+        const alternateHref = domAlternate?.href ?? null;
 
-        if (!pageUrl) {
+        const pageKeyChanged = currentPageKey !== lastEvaluatedSnapshot.pageKey;
+        const snapshotUnchanged =
+            !force &&
+            !pageKeyChanged &&
+            alternateHref === lastEvaluatedSnapshot.alternateHref &&
+            creatorHandle === lastEvaluatedSnapshot.creatorHandle &&
+            currentDetection !== null;
+
+        if (snapshotUnchanged) {
+            await applyPresentationPolicy(currentDetection, evaluationVersion);
+            return currentDetection;
+        }
+
+        const version = ++evaluationVersion;
+        lastEvaluatedSnapshot = {
+            pageKey: currentPageKey,
+            alternateHref,
+            creatorHandle,
+        };
+
+        if (!pageUrl || !currentPageKey) {
             currentDetection = { status: "unavailable", pageUrl: null, creatorHandle: null };
             removeBanner();
             await reportDetection(currentDetection);
             return currentDetection;
         }
 
-        const domAlternate = readDomAlternateLink();
+        if (pageKeyChanged) {
+            removeBanner();
+        }
+
         const isStale = detector.isStaleSpaLink({
             initialPageKey,
             currentPageKey,
             initialAlternateHref,
-            currentAlternateHref: domAlternate?.href ?? null,
+            currentAlternateHref: alternateHref,
         });
 
         if (domAlternate && !isStale) {
@@ -392,22 +500,19 @@
                 creatorHandle,
             };
             await reportDetection(currentDetection);
-            applyPresentationPolicy(currentDetection);
+            await applyPresentationPolicy(currentDetection, version);
             return currentDetection;
         }
 
         if (allowSpaProbe && confirmedActivityPubOrigin && (isStale || currentPageKey !== initialPageKey)) {
-            removeBanner();
             try {
-                const probed = await browser.runtime.sendMessage({
-                    type: "probe_activitypub",
-                    url: pageUrl,
-                    creatorHandle,
-                });
+                const probed = await probeUrlDeduplicated(currentPageKey, pageUrl, creatorHandle);
                 if (version !== evaluationVersion) return currentDetection;
-                currentDetection = probed ?? { status: "not_supported", pageUrl, creatorHandle };
-                applyPresentationPolicy(currentDetection);
-                return currentDetection;
+                if (probed && !probed.stale && probed.status !== "aborted") {
+                    currentDetection = probed;
+                    await applyPresentationPolicy(currentDetection, version);
+                    return currentDetection;
+                }
             } catch {
                 if (version !== evaluationVersion) return currentDetection;
             }
@@ -420,7 +525,7 @@
             staleLink: isStale,
         };
         await reportDetection(currentDetection);
-        applyPresentationPolicy(currentDetection);
+        await applyPresentationPolicy(currentDetection, version);
         return currentDetection;
     }
 
@@ -434,7 +539,34 @@
         }, delayMs);
     }
 
-    const headObserver = new MutationObserver(() => {
+    function toMutationDescriptor(record) {
+        if (record.type === "attributes") {
+            return {
+                type: "attributes",
+                targetTagName: record.target?.nodeType === Node.ELEMENT_NODE ? record.target.tagName : "",
+            };
+        }
+        if (record.type === "childList") {
+            const toTags = (nodes) =>
+                Array.from(nodes)
+                    .filter((node) => node.nodeType === Node.ELEMENT_NODE)
+                    .map((node) => node.tagName);
+            return {
+                type: "childList",
+                addedTagNames: toTags(record.addedNodes),
+                removedTagNames: toTags(record.removedNodes),
+            };
+        }
+        return { type: record.type };
+    }
+
+    const headObserver = new MutationObserver((records) => {
+        const currentPageKey = detector.normalizePageKey(window.location.href);
+        const urlChanged = currentPageKey !== lastEvaluatedSnapshot.pageKey;
+        const relevantMutation = records.some((record) =>
+            detector.isRelevantHeadMutation(toMutationDescriptor(record))
+        );
+        if (!urlChanged && !relevantMutation) return;
         scheduleEvaluation(120);
     });
     if (document.head) {
@@ -447,6 +579,10 @@
     }
 
     window.addEventListener("popstate", () => scheduleEvaluation(150));
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible") return;
+        loadSettings().then(() => applyPresentationPolicy(currentDetection, evaluationVersion));
+    });
     window.addEventListener("focusin", (event) => {
         isInputFocused = isEditableElement(event.target);
         updateBannerKeyboardVisibility();
@@ -462,7 +598,7 @@
         browser.storage.onChanged.addListener((changes, areaName) => {
             if (areaName !== "local" || !changes[SETTINGS_STORAGE_KEY]) return;
             settings = detector.normalizeSettings(changes[SETTINGS_STORAGE_KEY].newValue);
-            applyPresentationPolicy(currentDetection);
+            applyPresentationPolicy(currentDetection, evaluationVersion);
         });
     }
 
@@ -471,6 +607,12 @@
 
         if (message.type === "page_url_changed") {
             scheduleEvaluation(180);
+            return Promise.resolve({ ok: true });
+        }
+
+        if (message.type === "settings_updated" && message.settings) {
+            settings = detector.normalizeSettings(message.settings);
+            applyPresentationPolicy(currentDetection, evaluationVersion);
             return Promise.resolve({ ok: true });
         }
 
@@ -493,5 +635,7 @@
         return undefined;
     });
 
-    loadSettings().then(() => evaluatePage({ allowSpaProbe: false }));
+    Promise.all([loadSettings(), loadTabGuardState()]).then(() =>
+        evaluatePage({ allowSpaProbe: false, force: true })
+    );
 })();
