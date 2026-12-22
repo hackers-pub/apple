@@ -384,15 +384,11 @@
 "profile.edit.avatar" = "아바타";
 "profile.edit.avatar.choose" = "사진 선택";
 "profile.edit.avatar.discard" = "선택한 사진 버리기";
-"profile.edit.avatar.remove" = "아바타 제거";
-"profile.edit.avatar.restore" = "아바타 복원";
-"profile.edit.avatar.removed" = "아바타가 제거됨";
 "profile.edit.details" = "프로필 정보";
 "profile.edit.name" = "표시 이름";
 "profile.edit.bio" = "소개";
 "profile.edit.save" = "저장";
 "profile.edit.error.title" = "프로필 업데이트 실패";
-"profile.edit.error.missingPayload" = "프로필 업데이트가 확인되지 않았습니다. 다시 시도해 주세요.";
 "profile.edit.error.changedDuringSave" = "저장하는 동안 프로필이 변경되었습니다. 최신 수정 내용을 확인한 후 다시 시도해 주세요.";
 "profile.edit.discard.title" = "변경 사항을 버릴까요?";
 "profile.edit.discard.message" = "저장하지 않은 프로필 변경 사항이 있습니다.";
@@ -857,5 +853,7 @@
 "compose.visibility.unknown" = "알 수 없음";
 /* Under the empty title field; the draft can still be saved */
 "article.title.requiredToPublish" = "게시하려면 제목을 입력해 주세요.";
+/* Title when the profile editor cannot load the current profile */
+"profile.edit.loadFailed" = "프로필을 불러오지 못했습니다";
 /* Menu item that blocks at once, inside the Block submenu; the handle. Its subtitle is profile.block.confirm.message */
 "sneakpeek.block.confirm" = "%@ 님 차단";

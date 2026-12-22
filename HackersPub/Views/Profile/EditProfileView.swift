@@ -1,58 +1,7 @@
-import Apollo
-import ApolloAPI
 import Foundation
 import Kingfisher
 import PhotosUI
 import SwiftUI
-
-// swiftlint:disable file_length
-
-enum ProfileUpdateResponseGate {
-    static func shouldDismiss(hasResponseErrors: Bool, hasAccount: Bool) -> Bool {
-        !hasResponseErrors && hasAccount
-    }
-}
-
-enum ProfileAvatarMutationPlan: Equatable {
-    case omit
-    case upload(Data)
-    case clear
-}
-
-enum ProfileAvatarIntent: Equatable {
-    case unchanged
-    case replacement(Data)
-    case remove
-
-    var mutationPlan: ProfileAvatarMutationPlan {
-        switch self {
-        case .unchanged:
-            .omit
-        case let .replacement(data):
-            .upload(data)
-        case .remove:
-            .clear
-        }
-    }
-
-    var requiresUpload: Bool {
-        if case .replacement = self {
-            return true
-        }
-        return false
-    }
-
-    mutating func restore() {
-        self = .unchanged
-    }
-}
-
-struct ProfileEditSnapshot: Equatable {
-    let name: String
-    let bio: String
-    let links: [EditableProfileLink]
-    let avatarIntent: ProfileAvatarIntent
-}
 
 enum ProfileSaveMutationResponse: Equatable {
     case saved
@@ -183,63 +132,122 @@ enum ProfileAvatarMediumCache {
     }
 }
 
-// swiftlint:disable:next type_body_length
 struct EditProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AuthManager.self) private var authManager
 
-    let account: HackersPub.ViewerQuery.Data.Viewer
     let onSaved: () -> Void
 
-    @State private var name: String
-    @State private var bio: String
-    @State private var links: [EditableProfileLink]
+    @State private var model: EditProfileModel
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var selectedAvatarData: Data?
     @State private var selectedAvatarImage: UIImage?
-    @State private var uploadedAvatarMediumID: String?
-    @State private var avatarIntent: ProfileAvatarIntent = .unchanged
-    @State private var initialSnapshot: ProfileEditSnapshot
-    @State private var isSaving = false
     @State private var isLoadingPhoto = false
-    @State private var errorMessage: String?
+    @State private var isClosing = false
     @State private var showDiscardConfirmation = false
-    @State private var saveCoordinator = ProfileSaveCoordinator()
     @State private var photoLoadCoordinator = ProfilePhotoLoadCoordinator()
 
-    init(account: HackersPub.ViewerQuery.Data.Viewer, onSaved: @escaping () -> Void = {}) {
-        self.account = account
+    init(
+        account: HackersPub.ViewerQuery.Data.Viewer,
+        services: EditProfileServices = .live,
+        onSaved: @escaping () -> Void = {}
+    ) {
         self.onSaved = onSaved
-        let initialLinks = account.links.map { EditableProfileLink(name: $0.name, url: $0.url) }
-        _name = State(initialValue: account.name)
-        _bio = State(initialValue: account.bio)
-        _links = State(initialValue: initialLinks)
-        _initialSnapshot = State(initialValue: ProfileEditSnapshot(
-            name: account.name,
-            bio: account.bio,
-            links: initialLinks,
-            avatarIntent: .unchanged
-        ))
+        _model = State(initialValue: EditProfileModel(account: account, services: services))
     }
 
     private var isBusy: Bool {
-        isSaving || isLoadingPhoto
-    }
-
-    private var currentSnapshot: ProfileEditSnapshot {
-        ProfileEditSnapshot(
-            name: name,
-            bio: bio,
-            links: links,
-            avatarIntent: avatarIntent
-        )
-    }
-
-    private var hasChanges: Bool {
-        initialSnapshot != currentSnapshot
+        model.isSaving || isLoadingPhoto || isClosing
     }
 
     var body: some View {
+        Group {
+            switch model.phase {
+            case .loading:
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case let .failed(message):
+                ContentUnavailableView {
+                    Label(
+                        NSLocalizedString("profile.edit.loadFailed", comment: "The current profile could not be loaded"),
+                        systemImage: "exclamationmark.triangle"
+                    )
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button(NSLocalizedString("common.retry", comment: "Retry button")) {
+                        Task {
+                            await model.load()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            case .ready:
+                form
+            }
+        }
+        .task {
+            await model.load()
+        }
+        .navigationTitle(NSLocalizedString("profile.edit.title", comment: "Edit profile navigation title"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel, action: requestClose)
+                    .disabled(isBusy)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    Task {
+                        await save()
+                    }
+                } label: {
+                    if model.isSaving || isClosing {
+                        ProgressView()
+                    } else {
+                        Text(NSLocalizedString("profile.edit.save", comment: "Save profile button"))
+                    }
+                }
+                .disabled(!model.canSave || isBusy)
+            }
+        }
+        .overlay {
+            if isLoadingPhoto {
+                ProgressView()
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .onChange(of: selectedPhoto) { _, item in
+            Task {
+                await loadPhoto(item)
+            }
+        }
+        .alert(NSLocalizedString("profile.edit.error.title", comment: "Edit profile error title"), isPresented: errorBinding) {
+            Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
+                model.errorMessage = nil
+            }
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+        .confirmationDialog(
+            NSLocalizedString("profile.edit.discard.title", comment: "Discard profile changes title"),
+            isPresented: $showDiscardConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(
+                NSLocalizedString("profile.edit.discard.action", comment: "Discard profile changes"),
+                role: .destructive
+            ) {
+                dismiss()
+            }
+            Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {}
+        } message: {
+            Text(NSLocalizedString("profile.edit.discard.message", comment: "Unsaved profile changes message"))
+        }
+        .interactiveDismissDisabled(model.hasChanges || isBusy)
+    }
+
+    private var form: some View {
         Form {
             Section {
                 VStack(spacing: 12) {
@@ -257,43 +265,16 @@ struct EditProfileView: View {
                     }
                     .disabled(isBusy)
 
-                    if avatarIntent == .remove {
-                        Button {
-                            uploadedAvatarMediumID = nil
-                            avatarIntent.restore()
-                        } label: {
-                            Label(
-                                NSLocalizedString("profile.edit.avatar.restore", comment: "Restore avatar button"),
-                                systemImage: "arrow.uturn.backward"
-                            )
-                        }
+                    if model.draft.avatarData != nil {
+                        Button(
+                            NSLocalizedString(
+                                "profile.edit.avatar.discard",
+                                comment: "Discard selected avatar button"
+                            ),
+                            role: .destructive,
+                            action: discardSelectedAvatar
+                        )
                         .disabled(isBusy)
-                    } else {
-                        if selectedAvatarData != nil {
-                            Button(role: .destructive) {
-                                discardSelectedAvatar()
-                            } label: {
-                                Text(
-                                    NSLocalizedString(
-                                        "profile.edit.avatar.discard",
-                                        comment: "Discard selected avatar button"
-                                    )
-                                )
-                            }
-                            .disabled(isBusy)
-                        }
-
-                        if account.avatarMediumId != nil {
-                            Button(role: .destructive) {
-                                removeAvatar()
-                            } label: {
-                                Label(
-                                    NSLocalizedString("profile.edit.avatar.remove", comment: "Remove avatar button"),
-                                    systemImage: "trash"
-                                )
-                            }
-                            .disabled(isBusy)
-                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -305,14 +286,14 @@ struct EditProfileView: View {
             Section {
                 TextField(
                     NSLocalizedString("profile.edit.name", comment: "Display name field"),
-                    text: $name
+                    text: $model.draft.name
                 )
                 .textInputAutocapitalization(.words)
                 .disabled(isBusy)
 
                 TextField(
                     NSLocalizedString("profile.edit.bio", comment: "Bio field"),
-                    text: $bio,
+                    text: $model.draft.bio,
                     axis: .vertical
                 )
                 .lineLimit(4 ... 10)
@@ -322,7 +303,7 @@ struct EditProfileView: View {
             }
 
             Section {
-                ForEach($links) { $link in
+                ForEach($model.draft.links) { $link in
                     VStack(alignment: .leading, spacing: 8) {
                         TextField(
                             NSLocalizedString("profile.edit.link.name", comment: "Profile link name field"),
@@ -342,7 +323,7 @@ struct EditProfileView: View {
                         .disabled(isBusy)
 
                         Button(role: .destructive) {
-                            links.removeAll { $0.id == link.id }
+                            model.draft.links.removeAll { $0.id == link.id }
                         } label: {
                             Label(NSLocalizedString("profile.edit.link.remove", comment: "Remove profile link button"), systemImage: "minus.circle")
                         }
@@ -352,106 +333,33 @@ struct EditProfileView: View {
                 }
 
                 Button {
-                    links.append(EditableProfileLink())
+                    model.draft.links.append(EditableProfileLink())
                 } label: {
                     Label(NSLocalizedString("profile.edit.link.add", comment: "Add profile link button"), systemImage: "plus.circle")
                 }
                 .disabled(isBusy)
             } header: {
                 Text(NSLocalizedString("profile.edit.links", comment: "Profile links section header"))
-            }
-        }
-        .navigationTitle(NSLocalizedString("profile.edit.title", comment: "Edit profile navigation title"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(NSLocalizedString("common.cancel", comment: "Cancel")) {
-                    requestClose()
+            } footer: {
+                if model.hasIncompleteLink {
+                    Text(
+                        NSLocalizedString("profile.edit.link.error.incomplete", comment: "Incomplete profile link error")
+                    )
                 }
-                .disabled(isBusy)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Task {
-                        await save()
-                    }
-                } label: {
-                    if isSaving {
-                        ProgressView()
-                    } else {
-                        Text(NSLocalizedString("profile.edit.save", comment: "Save profile button"))
-                    }
-                }
-                .disabled(!canSave)
             }
         }
-        .overlay {
-            if isLoadingPhoto {
-                ProgressView()
-                    .padding()
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            }
-        }
-        .onChange(of: selectedPhoto) { _, item in
-            Task {
-                await loadPhoto(item)
-            }
-        }
-        .onChange(of: selectedAvatarData) { oldValue, newValue in
-            if oldValue != newValue {
-                uploadedAvatarMediumID = nil
-            }
-        }
-        .alert(NSLocalizedString("profile.edit.error.title", comment: "Edit profile error title"), isPresented: errorBinding) {
-            Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
-                errorMessage = nil
-            }
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        .confirmationDialog(
-            NSLocalizedString("profile.edit.discard.title", comment: "Discard profile changes title"),
-            isPresented: $showDiscardConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button(
-                NSLocalizedString("profile.edit.discard.action", comment: "Discard profile changes"),
-                role: .destructive
-            ) {
-                dismiss()
-            }
-            Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {}
-        } message: {
-            Text(NSLocalizedString("profile.edit.discard.message", comment: "Unsaved profile changes message"))
-        }
-        .interactiveDismissDisabled(hasChanges || isBusy)
     }
 
     @ViewBuilder
     private var avatarPreview: some View {
-        if avatarIntent == .remove {
-            Circle()
-                .fill(Color.gray.opacity(0.2))
-                .frame(width: 96, height: 96)
-                .overlay {
-                    Image(systemName: "person.crop.circle.badge.xmark")
-                        .font(.title)
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityLabel(
-                    NSLocalizedString(
-                        "profile.edit.avatar.removed",
-                        comment: "Avatar removed placeholder"
-                    )
-                )
-        } else if let selectedAvatarImage {
+        if let selectedAvatarImage {
             Image(uiImage: selectedAvatarImage)
                 .resizable()
                 .scaledToFill()
                 .frame(width: 96, height: 96)
                 .clipShape(Circle())
         } else {
-            KFImage(URL(string: account.actor.avatarUrl))
+            KFImage(URL(string: model.account.actor.avatarUrl))
                 .placeholder {
                     Color.gray.opacity(0.2)
                 }
@@ -462,41 +370,19 @@ struct EditProfileView: View {
         }
     }
 
-    private var canSave: Bool {
-        !isBusy &&
-            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            normalizedLinks != nil
-    }
-
-    private var normalizedLinks: [EditableProfileLink]? {
-        var normalized: [EditableProfileLink] = []
-        for link in links {
-            let name = link.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let url = link.url.trimmingCharacters(in: .whitespacesAndNewlines)
-            if name.isEmpty, url.isEmpty {
-                continue
-            }
-            guard !name.isEmpty, !url.isEmpty else {
-                return nil
-            }
-            normalized.append(EditableProfileLink(id: link.id, name: name, url: url))
-        }
-        return normalized
-    }
-
     private var errorBinding: Binding<Bool> {
         Binding(
-            get: { errorMessage != nil },
+            get: { model.errorMessage != nil },
             set: { isPresented in
                 if !isPresented {
-                    errorMessage = nil
+                    model.errorMessage = nil
                 }
             }
         )
     }
 
     private func requestClose() {
-        switch ProfileEditCloseRoute.resolve(hasChanges: hasChanges, isBusy: isBusy) {
+        switch ProfileEditCloseRoute.resolve(hasChanges: model.hasChanges, isBusy: isBusy) {
         case .dismiss:
             dismiss()
         case .confirmDiscard:
@@ -510,20 +396,8 @@ struct EditProfileView: View {
         photoLoadCoordinator.invalidate()
         isLoadingPhoto = false
         selectedPhoto = nil
-        selectedAvatarData = nil
         selectedAvatarImage = nil
-        uploadedAvatarMediumID = nil
-        avatarIntent.restore()
-    }
-
-    private func removeAvatar() {
-        photoLoadCoordinator.invalidate()
-        isLoadingPhoto = false
-        selectedPhoto = nil
-        selectedAvatarData = nil
-        selectedAvatarImage = nil
-        uploadedAvatarMediumID = nil
-        avatarIntent = .remove
+        model.draft.avatarData = nil
     }
 
     private func loadPhoto(_ item: PhotosPickerItem?) async {
@@ -552,134 +426,22 @@ struct EditProfileView: View {
             isLoadingPhoto = false
             switch attempt {
             case let .loaded(data):
-                selectedAvatarData = data
+                model.draft.avatarData = data
                 selectedAvatarImage = UIImage(data: data)
-                uploadedAvatarMediumID = nil
-                avatarIntent = .replacement(data)
             case let .failed(message):
                 selectedPhoto = nil
-                selectedAvatarData = nil
                 selectedAvatarImage = nil
-                uploadedAvatarMediumID = nil
-                avatarIntent = .unchanged
-                errorMessage = message
+                model.draft.avatarData = nil
+                model.errorMessage = message
             }
         }
     }
 
     private func save() async {
-        guard !isSaving else { return }
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return }
-        guard let normalizedLinks else {
-            errorMessage = NSLocalizedString("profile.edit.link.error.incomplete", comment: "Incomplete profile link error")
-            return
-        }
-
-        let snapshot = currentSnapshot
-        let trimmedBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
-        let avatarMutationPlan = snapshot.avatarIntent.mutationPlan
-
-        isSaving = true
-        defer { isSaving = false }
-
-        let binding = AuthRequestCredentialBinding.currentSession(of: authManager)
-        let result = await saveCoordinator.save(
-            snapshot: snapshot,
-            currentSnapshot: { currentSnapshot },
-            operation: {
-                await AuthRequestCredentialBinding.$current.withValue(binding) {
-                    await performSave(
-                        name: trimmedName,
-                        bio: trimmedBio,
-                        links: normalizedLinks,
-                        avatarMutationPlan: avatarMutationPlan
-                    )
-                }
-            }
-        )
-
-        switch result {
-        case .blocked:
-            return
-        case .stale:
-            errorMessage = NSLocalizedString(
-                "profile.edit.error.changedDuringSave",
-                comment: "Profile changed during save error"
-            )
-        case let .current(.failed(message)):
-            errorMessage = message
-        case .current(.saved):
-            await authManager.fetchViewer()
-            onSaved()
-            dismiss()
-        }
-    }
-
-    private func performSave(
-        name: String,
-        bio: String,
-        links: [EditableProfileLink],
-        avatarMutationPlan: ProfileAvatarMutationPlan
-    ) async -> ProfileSaveMutationResponse {
-        do {
-            let avatarMediumId: GraphQLNullable<HackersPub.UUID>
-            switch avatarMutationPlan {
-            case .omit:
-                avatarMediumId = .none
-            case let .upload(data):
-                let mediumID = try await ProfileAvatarMediumCache.resolveMediumID(
-                    for: data,
-                    selectedAvatarData: { selectedAvatarData },
-                    cachedMediumID: { uploadedAvatarMediumID },
-                    cacheMediumID: { uploadedAvatarMediumID = $0 },
-                    upload: { imageData in
-                        try await MediumUploadService.shared.uploadImageData(imageData).id
-                    }
-                )
-                avatarMediumId = .some(mediumID)
-            case .clear:
-                avatarMediumId = .null
-            }
-
-            let response = try await apolloClient.perform(
-                mutation: HackersPub.UpdateAccountMutation(
-                    id: account.id,
-                    name: .some(name),
-                    bio: .some(bio),
-                    avatarMediumId: avatarMediumId,
-                    links: .some(links.map { HackersPub.AccountLinkInput(name: $0.name, url: $0.url) })
-                )
-            )
-            guard ProfileUpdateResponseGate.shouldDismiss(
-                hasResponseErrors: response.errors?.isEmpty == false,
-                hasAccount: response.data?.updateAccount.account != nil
-            ) else {
-                return .failed(
-                    response.errors?.first?.localizedDescription
-                        ?? NSLocalizedString(
-                            "profile.edit.error.missingPayload",
-                            comment: "Profile update response missing account"
-                        )
-                )
-            }
-            return .saved
-        } catch {
-            return .failed(UserFacingErrorMapper.map(error, context: .editProfile).localizedDescription)
-        }
+        guard await model.save() else { return }
+        isClosing = true
+        await authManager.fetchViewer()
+        onSaved()
+        dismiss()
     }
 }
-
-struct EditableProfileLink: Identifiable, Equatable {
-    let id: UUID
-    var name: String
-    var url: String
-
-    init(id: UUID = UUID(), name: String = "", url: String = "") {
-        self.id = id
-        self.name = name
-        self.url = url
-    }
-}
-
-// swiftlint:enable file_length

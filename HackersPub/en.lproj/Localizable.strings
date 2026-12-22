@@ -384,15 +384,11 @@
 "profile.edit.avatar" = "Avatar";
 "profile.edit.avatar.choose" = "Choose Photo";
 "profile.edit.avatar.discard" = "Discard Selected Photo";
-"profile.edit.avatar.remove" = "Remove Avatar";
-"profile.edit.avatar.restore" = "Restore Avatar";
-"profile.edit.avatar.removed" = "Avatar removed";
 "profile.edit.details" = "Profile Details";
 "profile.edit.name" = "Display Name";
 "profile.edit.bio" = "Bio";
 "profile.edit.save" = "Save";
 "profile.edit.error.title" = "Profile Update Failed";
-"profile.edit.error.missingPayload" = "The profile update was not confirmed. Try again.";
 "profile.edit.error.changedDuringSave" = "Your profile changed while it was saving. Review the latest edits and try again.";
 "profile.edit.discard.title" = "Discard changes?";
 "profile.edit.discard.message" = "You have unsaved profile changes.";
@@ -857,5 +853,7 @@
 "compose.visibility.unknown" = "Unknown";
 /* Under the empty title field; the draft can still be saved */
 "article.title.requiredToPublish" = "Add a title to publish this article.";
+/* Title when the profile editor cannot load the current profile */
+"profile.edit.loadFailed" = "Couldn't Load Your Profile";
 /* Menu item that blocks at once, inside the Block submenu; the handle. Its subtitle is profile.block.confirm.message */
 "sneakpeek.block.confirm" = "Block %@";

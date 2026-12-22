@@ -2,37 +2,6 @@ import Foundation
 @testable import HackersPub
 import Testing
 
-struct ProfileUpdateResponseGateTests {
-    @Test func onlyACompleteResponseWithoutGraphQLErrorsCanDismissTheEditor() {
-        #expect(ProfileUpdateResponseGate.shouldDismiss(hasResponseErrors: false, hasAccount: true))
-        #expect(!ProfileUpdateResponseGate.shouldDismiss(hasResponseErrors: true, hasAccount: true))
-        #expect(!ProfileUpdateResponseGate.shouldDismiss(hasResponseErrors: false, hasAccount: false))
-    }
-}
-
-struct ProfileEditSnapshotTests {
-    @Test func editsToDetailsLinksOrAvatarIntentAreUnsavedChanges() {
-        let link = EditableProfileLink(name: "Website", url: "https://example.com")
-        let initial = ProfileEditSnapshot(
-            name: "Alice",
-            bio: "Hello",
-            links: [link],
-            avatarIntent: .unchanged
-        )
-
-        #expect(initial == initial)
-        #expect(initial != ProfileEditSnapshot(name: "Alicia", bio: "Hello", links: [link], avatarIntent: .unchanged))
-        #expect(initial != ProfileEditSnapshot(name: "Alice", bio: "Updated", links: [link], avatarIntent: .unchanged))
-        #expect(initial != ProfileEditSnapshot(name: "Alice", bio: "Hello", links: [], avatarIntent: .unchanged))
-        #expect(initial != ProfileEditSnapshot(
-            name: "Alice",
-            bio: "Hello",
-            links: [link],
-            avatarIntent: .replacement(Data([0x01]))
-        ))
-    }
-}
-
 @MainActor
 struct ProfileSaveCoordinatorTests {
     @Test func twoRapidSavesStartOnlyOneMutation() async {
@@ -110,7 +79,7 @@ struct ProfileSaveCoordinatorTests {
     }
 
     private func profileSnapshot(name: String) -> ProfileEditSnapshot {
-        ProfileEditSnapshot(name: name, bio: "Hello", links: [], avatarIntent: .unchanged)
+        ProfileEditSnapshot(name: name, bio: "Hello", links: [])
     }
 }
 
@@ -245,27 +214,6 @@ struct ProfileEditCloseRouteTests {
         #expect(ProfileEditCloseRoute.resolve(hasChanges: false, isBusy: false) == .dismiss)
         #expect(ProfileEditCloseRoute.resolve(hasChanges: true, isBusy: false) == .confirmDiscard)
         #expect(ProfileEditCloseRoute.resolve(hasChanges: true, isBusy: true) == .blocked)
-    }
-}
-
-struct ProfileAvatarIntentTests {
-    @Test func unchangedReplacementAndRemovalProduceDistinctMutationPlans() {
-        let data = Data([0x01])
-
-        #expect(ProfileAvatarIntent.unchanged.mutationPlan == .omit)
-        #expect(ProfileAvatarIntent.replacement(data).mutationPlan == .upload(data))
-        #expect(ProfileAvatarIntent.remove.mutationPlan == .clear)
-        #expect(!ProfileAvatarIntent.unchanged.requiresUpload)
-        #expect(ProfileAvatarIntent.replacement(data).requiresUpload)
-        #expect(!ProfileAvatarIntent.remove.requiresUpload)
-    }
-
-    @Test func restoringAnAvatarReturnsToTheUnchangedIntent() {
-        var intent: ProfileAvatarIntent = .remove
-
-        intent.restore()
-
-        #expect(intent == .unchanged)
     }
 }
 
