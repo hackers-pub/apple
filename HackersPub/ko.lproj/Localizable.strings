@@ -247,7 +247,6 @@
 "explore.empty.title" = "아직 탐색할 게시물이 없습니다";
 "explore.empty.description" = "새 공개 게시물이 여기에 표시됩니다.";
 "explore.error.noData" = "타임라인을 불러올 수 없습니다.";
-"feed.restorePosition" = "읽던 위치 복원";
 
 /* News */
 "news.sort" = "뉴스 정렬";

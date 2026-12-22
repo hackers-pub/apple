@@ -4,19 +4,6 @@ enum BookmarkFeedPostContentAction: Equatable {
     case remove(nodeIDs: [String])
 }
 
-enum BookmarkFeedNewerPageScrollAnchorAction: Equatable {
-    case none
-    case restore
-    case reset
-}
-
-struct BookmarkFeedNewerPageMerge {
-    let edges: [BookmarkEdge]
-    let pendingNewerCursor: String?
-    let hasPreviousPage: Bool
-    let scrollAnchorAction: BookmarkFeedNewerPageScrollAnchorAction
-}
-
 enum BookmarkFeedIntegration {
     static func action(
         postID: String,
@@ -57,46 +44,5 @@ enum BookmarkFeedIntegration {
         )
         guard case let .remove(nodeIDs) = action else { return .none }
         return .remove(nodeIDs: nodeIDs)
-    }
-
-    static func normalizedPage(_ incoming: [BookmarkEdge]) -> [BookmarkEdge] {
-        BookmarkFeedIdentity.normalizedPage(incoming, id: { $0.node.id }).items
-    }
-
-    static func append(_ incoming: [BookmarkEdge], to existing: inout [BookmarkEdge]) {
-        let newEdges = itemsExcludingKnownIDs(incoming, knownBy: existing)
-        existing.append(contentsOf: newEdges)
-    }
-
-    static func applyScrollAnchorAction(
-        for merge: BookmarkFeedNewerPageMerge,
-        policy: inout FeedScrollAnchorPolicy<String>,
-        restoration: inout FeedScrollAnchorPolicy<String>.Restoration?,
-        viewport: FeedViewportSnapshot<String>,
-        existing: [BookmarkEdge]
-    ) {
-        switch merge.scrollAnchorAction {
-        case .none:
-            return
-        case .restore:
-            policy.captureBeforePrepending(
-                viewport: viewport,
-                existingIDs: existing.map(\.node.id)
-            )
-            restoration = policy.takeRestoration(availableIDs: merge.edges.map(\.node.id))
-        case .reset:
-            policy.reset()
-        }
-    }
-
-    private static func itemsExcludingKnownIDs(
-        _ incoming: [BookmarkEdge],
-        knownBy existing: [BookmarkEdge]
-    ) -> [BookmarkEdge] {
-        BookmarkFeedIdentity.itemsExcludingKnownIDs(
-            incoming,
-            knownIDs: Set(existing.map(\.node.id)),
-            id: { $0.node.id }
-        )
     }
 }

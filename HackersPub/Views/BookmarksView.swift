@@ -25,17 +25,6 @@ enum BookmarkFeedRetryAction: Equatable, Sendable {
     case loadNewer
 }
 
-struct BookmarkFeedNewerMergeOutcome<Edge> {
-    let previousEdges: [Edge]
-    let mergedEdges: [Edge]
-    let pendingNewerCursor: String?
-    let hasPreviousPage: Bool
-    let scrollAnchorAction: BookmarkFeedNewerPageScrollAnchorAction
-}
-
-extension BookmarkFeedNewerMergeOutcome: Equatable where Edge: Equatable {}
-extension BookmarkFeedNewerMergeOutcome: Sendable where Edge: Sendable {}
-
 struct BookmarkFeedResponseState<Edge> {
     var edges: [Edge] = []
     var hasLoadedInitial = false
@@ -202,7 +191,6 @@ enum BookmarkFeedResponsePolicy {
         return merged
     }
 
-    @discardableResult
     static func applyNewerResponse<Edge>(
         connection: BookmarkFeedConnectionSnapshot<Edge>?,
         graphQLErrorMessages: [String?],
@@ -210,7 +198,7 @@ enum BookmarkFeedResponsePolicy {
         id: (Edge) -> String,
         cursor: (Edge) -> String,
         fallbackErrorMessage: String = unknownErrorMessage
-    ) -> BookmarkFeedNewerMergeOutcome<Edge>? {
+    ) {
         let hasGraphQLErrors = !graphQLErrorMessages.isEmpty
         let resolvedErrorMessage = hasGraphQLErrors
             ? firstErrorMessage(from: graphQLErrorMessages, fallback: fallbackErrorMessage)
@@ -220,39 +208,25 @@ enum BookmarkFeedResponsePolicy {
             state.errorMessage = resolvedErrorMessage ?? fallbackErrorMessage
             state.failedRequestKind = .newer
             state.olderRetryCursor = nil
-            return nil
+            return
         }
 
-        var mergeOutcome: BookmarkFeedNewerMergeOutcome<Edge>?
         let incoming = connection.edges
         if !(hasGraphQLErrors && incoming.isEmpty) {
-            let previousEdges = state.edges
             if incoming.isEmpty {
                 state.pendingNewerCursor = nil
                 state.hasPreviousPage = false
             } else {
                 let newEdges = BookmarkFeedIdentity.itemsExcludingKnownIDs(
                     incoming,
-                    knownIDs: Set(previousEdges.map(id)),
+                    knownIDs: Set(state.edges.map(id)),
                     id: id
                 )
-                let mergedEdges = newEdges + previousEdges
                 let nextCursor = connection.pageInfo.startCursor
                 let hasMoreNewer = connection.pageInfo.hasPreviousPage
-                let pendingCursor = hasMoreNewer ? nextCursor : nil
-                let hasPrevious = hasMoreNewer && nextCursor != nil
-                let scrollAnchorAction: BookmarkFeedNewerPageScrollAnchorAction =
-                    mergedEdges.count > previousEdges.count ? .restore : .reset
-                mergeOutcome = BookmarkFeedNewerMergeOutcome(
-                    previousEdges: previousEdges,
-                    mergedEdges: mergedEdges,
-                    pendingNewerCursor: pendingCursor,
-                    hasPreviousPage: hasPrevious,
-                    scrollAnchorAction: scrollAnchorAction
-                )
-                state.edges = mergedEdges
-                state.pendingNewerCursor = pendingCursor
-                state.hasPreviousPage = hasPrevious
+                state.edges = newEdges + state.edges
+                state.pendingNewerCursor = hasMoreNewer ? nextCursor : nil
+                state.hasPreviousPage = hasMoreNewer && nextCursor != nil
             }
 
             if let newStartCursor = state.edges.first.map(cursor) {
@@ -271,8 +245,6 @@ enum BookmarkFeedResponsePolicy {
             state.failedRequestKind = nil
         }
         state.olderRetryCursor = nil
-
-        return mergeOutcome
     }
 }
 
@@ -295,9 +267,6 @@ struct BookmarksView: View {
     @State private var listRequestToken: BookmarkFilterRequestToken?
     @State private var newerRequestTask: Task<Void, Never>?
     @State private var newerRequestToken: BookmarkFilterRequestToken?
-    @State private var scrollViewport = FeedViewportSnapshot<String>()
-    @State private var scrollAnchorPolicy = FeedScrollAnchorPolicy<String>()
-    @State private var scrollRestoreRequest: FeedScrollAnchorPolicy<String>.Restoration?
     @State private var showingSettings = false
     @State private var showingArticleEditor = false
     @State private var showingArticleDrafts = false
@@ -342,9 +311,7 @@ struct BookmarksView: View {
                     refresh: refreshBookmarks,
                     retry: retryFailedRequest,
                     onBookmarkChanged: handleBookmarkChange,
-                    shouldLoadMore: { shouldLoadMore(afterAppearing: $0) },
-                    scrollViewport: $scrollViewport,
-                    scrollRestoreRequest: $scrollRestoreRequest
+                    shouldLoadMore: { shouldLoadMore(afterAppearing: $0) }
                 )
             }
         }
@@ -416,9 +383,6 @@ private extension BookmarksView {
         errorMessage = nil
         failedRequestKind = nil
         olderRetryCursor = nil
-        scrollViewport = FeedViewportSnapshot()
-        scrollRestoreRequest = nil
-        scrollAnchorPolicy.reset()
     }
 
     private func handleFilterChange() {
@@ -683,29 +647,13 @@ private extension BookmarksView {
                 )
             }
 
-            var mergeOutcome: BookmarkFeedNewerMergeOutcome<BookmarkEdge>?
             withResponseState { state in
-                mergeOutcome = BookmarkFeedResponsePolicy.applyNewerResponse(
+                BookmarkFeedResponsePolicy.applyNewerResponse(
                     connection: connection,
                     graphQLErrorMessages: BookmarkFeedResponsePolicy.graphQLErrorMessages(response.errors),
                     to: &state,
                     id: { $0.node.id },
                     cursor: { $0.cursor }
-                )
-            }
-            if let mergeOutcome {
-                let merge = BookmarkFeedNewerPageMerge(
-                    edges: mergeOutcome.mergedEdges,
-                    pendingNewerCursor: mergeOutcome.pendingNewerCursor,
-                    hasPreviousPage: mergeOutcome.hasPreviousPage,
-                    scrollAnchorAction: mergeOutcome.scrollAnchorAction
-                )
-                BookmarkFeedIntegration.applyScrollAnchorAction(
-                    for: merge,
-                    policy: &scrollAnchorPolicy,
-                    restoration: &scrollRestoreRequest,
-                    viewport: scrollViewport,
-                    existing: mergeOutcome.previousEdges
                 )
             }
         } catch {

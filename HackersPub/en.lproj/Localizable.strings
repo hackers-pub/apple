@@ -247,7 +247,6 @@
 "explore.empty.title" = "Nothing to Explore Yet";
 "explore.empty.description" = "New public posts will appear here.";
 "explore.error.noData" = "The timeline could not be loaded.";
-"feed.restorePosition" = "Restore Reading Position";
 
 /* News */
 "news.sort" = "News Sort";
