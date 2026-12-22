@@ -781,6 +781,12 @@
 "notifications.article.untitled" = "제목 없는 게시글";
 /* The article was deleted */
 "notifications.article.unavailable" = "더 이상 볼 수 없는 게시글입니다.";
+/* Button that joins the organization */
+"notifications.invitation.accept" = "초대 수락";
+/* Replaces the button after joining */
+"notifications.invitation.accepted" = "조직에 참여했습니다.";
+/* The invitation was withdrawn */
+"notifications.invitation.unavailable" = "더 이상 유효하지 않은 초대입니다.";
 /* Button that opens the reply composer */
 "post.reply.action" = "답글 쓰기";
 /* Button that reposts a post to followers; not the system share sheet */

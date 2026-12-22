@@ -42,6 +42,7 @@ struct NotificationFeedContent: View {
                             if !controller.isHidden(edge.node) {
                                 NotificationRowView(
                                     notification: edge.node,
+                                    invitations: controller.invitations,
                                     navigate: navigate
                                 )
                                 .padding()

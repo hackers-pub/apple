@@ -15,6 +15,7 @@ enum NotificationNavigationAction {
 
 struct NotificationRowView: View {
     let notification: NotificationItem
+    let invitations: NotificationInvitations?
     let navigate: (NotificationNavigationAction) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -87,6 +88,17 @@ struct NotificationRowView: View {
         case .deletedArticle:
             NotificationUnavailableText(
                 text: NSLocalizedString("notifications.article.unavailable", comment: "The article was deleted")
+            )
+        case let .invitation(invitation):
+            NotificationInvitationView(
+                notificationID: notification.id,
+                invitation: invitation,
+                invitations: invitations,
+                openProfile: { navigate(.profile(handle: $0)) }
+            )
+        case .withdrawnInvitation:
+            NotificationUnavailableText(
+                text: NSLocalizedString("notifications.invitation.unavailable", comment: "Invitation was withdrawn")
             )
         }
     }

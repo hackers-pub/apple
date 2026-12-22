@@ -27,6 +27,8 @@ final class NotificationFeedController {
 
     private var feedState = NotificationFeedState<NotificationEdge>(id: { $0.node.id })
     private(set) var gapError: UserFacingError?
+    /// The invitations that the list's account can accept.
+    private(set) var invitations: NotificationInvitations?
     @ObservationIgnored private var owner: Owner?
     @ObservationIgnored private let relationships: ActorRelationshipCoordinator
     @ObservationIgnored private let fetchPage: NotificationsPageFetcher
@@ -104,6 +106,7 @@ final class NotificationFeedController {
         reset()
         guard let session else { return }
         owner = Owner(session: session, readState: readState)
+        invitations = NotificationInvitations(session: session)
         await loader.refresh()
     }
 
@@ -170,6 +173,7 @@ final class NotificationFeedController {
 
     private func reset() {
         owner = nil
+        invitations = nil
         gapError = nil
         feedState.reset()
         loader.reset()

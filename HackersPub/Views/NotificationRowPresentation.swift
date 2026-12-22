@@ -19,6 +19,8 @@ struct NotificationRowPresentation {
         case preview(NotificationPostPreview)
         case article(id: String, title: String?, languages: [String])
         case deletedArticle
+        case invitation(OrganizationInvitation)
+        case withdrawnInvitation
 
         init(_ fields: HackersPub.NotificationPostPreviewFields?) {
             self = fields.map { .preview(NotificationPostPreview($0)) } ?? .unavailable
@@ -58,8 +60,9 @@ struct NotificationRowPresentation {
         } else if let update = notification.asQuotedPostUpdatedNotification {
             self.init(.quotedPostUpdated, icon: "quote.bubble", color: .orange,
                       attachment: Attachment(update.post?.fragments.notificationPostPreviewFields))
-        } else if notification.asOrganizationInvitationNotification != nil {
-            self.init(.organizationInvitation, icon: "building.2", color: .blue)
+        } else if let invitation = notification.asOrganizationInvitationNotification {
+            self.init(.organizationInvitation, icon: "building.2", color: .blue,
+                      attachment: invitation.membership.map { .invitation($0) } ?? .withdrawnInvitation)
         } else if notification.asOrganizationConversionRequestNotification != nil {
             self.init(.organizationConversionRequest, icon: "arrow.triangle.2.circlepath", color: .purple)
         } else if let change = notification.asArticleTranslationSourceChangedNotification {

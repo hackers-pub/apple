@@ -781,6 +781,12 @@
 "notifications.article.untitled" = "Untitled Article";
 /* The article was deleted */
 "notifications.article.unavailable" = "This article is no longer available.";
+/* Button that joins the organization */
+"notifications.invitation.accept" = "Accept Invitation";
+/* Replaces the button after joining */
+"notifications.invitation.accepted" = "You joined this organization.";
+/* The invitation was withdrawn */
+"notifications.invitation.unavailable" = "This invitation is no longer available.";
 /* Button that opens the reply composer */
 "post.reply.action" = "Reply";
 /* Button that reposts a post to followers; not the system share sheet */

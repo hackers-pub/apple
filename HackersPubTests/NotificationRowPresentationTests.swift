@@ -92,7 +92,6 @@ struct NotificationRowPresentationTests {
 
     @Test("Types that are not about a post show only their sentence", arguments: [
         ("FollowNotification", "", NotificationMessageKind.followed, "person.badge.plus"),
-        ("OrganizationInvitationNotification", #", "membership": null"#, .organizationInvitation, "building.2"),
         (
             "OrganizationConversionRequestNotification", conversionRequest,
             .organizationConversionRequest, "arrow.triangle.2.circlepath"
@@ -151,6 +150,21 @@ struct NotificationRowPresentationTests {
         #expect(presentation.message == .invitationsGranted(3, grantedBy: name))
     }
 
+    @Test("An organization invitation carries the organization, or says that it was withdrawn")
+    func organizationInvitation() async throws {
+        let open = try await notification("OrganizationInvitationNotification", extra: organizationMembership)
+        guard case let .invitation(invitation) = try #require(NotificationRowPresentation(open)).attachment else {
+            Issue.record("Expected an invitation")
+            return
+        }
+        #expect(invitation.organization.id == "team")
+        let withdrawn = try await notification("OrganizationInvitationNotification", extra: #", "membership": null"#)
+        guard case .withdrawnInvitation = try #require(NotificationRowPresentation(withdrawn)).attachment else {
+            Issue.record("Expected a withdrawn invitation")
+            return
+        }
+    }
+
     @Test("BUG-15n: names are plain text, with entities decoded once")
     func actorNames() async throws {
         let item = try await notification("FollowNotification")
@@ -179,6 +193,12 @@ struct NotificationRowPresentationTests {
         #expect(presentation.message(for: exact) != presentation.message(for: open))
     }
 }
+
+private let organizationMembership = """
+, "membership": {"__typename": "OrganizationMembership", "role": "MEMBER", "accepted": null,
+  "organization": {"__typename": "Account", "id": "team", "name": "Team", "handle": "@team@example.com",
+                   "actor": \(PostJSON.actor("team"))}}
+"""
 
 private let conversionRequest = """
 , "request": {"__typename": "OrganizationConversionRequest", "uuid": "request", "accepted": null,
