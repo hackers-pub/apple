@@ -8,6 +8,9 @@ import Kingfisher
 /// coordinator, delivered notifications.
 struct SessionPurgeStep {
     let name: String
+    /// Whether the step waits for the person to give the account up. A session that expired or was
+    /// replaced by another account must not cost them unsaved writing.
+    var requiresChosenEnd = false
     let run: @MainActor (CachedAccountIdentity?) async -> Void
 }
 
@@ -18,6 +21,7 @@ extension SessionPurgeStep {
         [
             .windows(),
             .recentSearches(),
+            .recoveryDrafts(),
             .urlCache(),
             .images()
         ]
@@ -32,6 +36,13 @@ extension SessionPurgeStep {
     static func recentSearches(_ defaults: UserDefaults = .standard) -> SessionPurgeStep {
         SessionPurgeStep(name: "recentSearches") { account in
             SearchRecentStore.purge(accountID: account?.id, defaults: defaults)
+        }
+    }
+
+    static func recoveryDrafts(_ store: RecoveryDraftStore = .shared) -> SessionPurgeStep {
+        SessionPurgeStep(name: "recoveryDrafts", requiresChosenEnd: true) { account in
+            guard let account else { return }
+            await store.purge(accountID: account.id)
         }
     }
 

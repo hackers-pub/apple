@@ -177,6 +177,9 @@ final class AuthTestDevice {
     let defaults: UserDefaults
     let identities: AccountIdentityStore
     private(set) var purgedAccounts: [CachedAccountIdentity?] = []
+    private let drafts = RecoveryDraftStore(
+        rootURL: .temporaryDirectory.appending(path: "AuthTestDevice-\(UUID().uuidString)")
+    )
 
     init(token: String?) async {
         credentials = TestSessionCredentialStore(values: token.map { ["sessionToken": $0] } ?? [:])
@@ -195,13 +198,35 @@ final class AuthTestDevice {
             sessionCredentialStore: credentials,
             sessionInvalidationStore: invalidations,
             pushLifecycle: pushLifecycle,
-            purgeSteps: [SessionPurgeStep(name: "record") { self.purgedAccounts.append($0) }],
+            purgeSteps: [
+                SessionPurgeStep(name: "record") { self.purgedAccounts.append($0) },
+                .recoveryDrafts(drafts)
+            ],
             identityStore: identities,
             challengeStore: SignInChallengeStore(defaults: defaults),
             pendingCredentialReset: pendingCredentialReset
         )
         box.manager = manager
         return manager
+    }
+
+    /// Unsaved writing of two accounts.
+    func leaveDrafts() async {
+        for accountID in ["account-1", "account-2"] {
+            await drafts.save(
+                RecoveryDraft(content: "Unsaved"),
+                for: Self.draftKey(accountID),
+                claim: RecoveryDraftClaim()
+            )
+        }
+    }
+
+    func hasDraft(of accountID: String) async -> Bool {
+        await drafts.open(String.self, for: Self.draftKey(accountID)).draft != nil
+    }
+
+    private static func draftKey(_ accountID: String) -> RecoveryDraftKey {
+        RecoveryDraftKey(accountID: accountID, context: .newArticle)
     }
 
     @MainActor

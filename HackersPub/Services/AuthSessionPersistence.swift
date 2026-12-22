@@ -1,20 +1,39 @@
 import CryptoKit
 import Foundation
 
+/// Why a session ended on this device.
+enum SessionEndReason: String, Sendable {
+    case signedOut
+    /// The server no longer accepts the session.
+    case expired
+
+    /// Whether the person gave the account up here. Unsaved writing survives every other end.
+    var isChosen: Bool {
+        switch self {
+        case .signedOut: true
+        case .expired: false
+        }
+    }
+}
+
 struct SessionInvalidationMarker: Equatable, Sendable {
     let id: UUID
     let tokenFingerprint: String?
+    /// `nil` in a marker from a version that did not record it.
+    let reason: SessionEndReason?
     let isLegacy: Bool
 
-    init(token: String?) {
+    init(token: String?, reason: SessionEndReason? = nil) {
         id = UUID()
         tokenFingerprint = Self.fingerprint(for: token)
+        self.reason = reason
         isLegacy = false
     }
 
-    fileprivate init(id: UUID, tokenFingerprint: String?, isLegacy: Bool = false) {
+    fileprivate init(id: UUID, tokenFingerprint: String?, reason: SessionEndReason? = nil, isLegacy: Bool = false) {
         self.id = id
         self.tokenFingerprint = tokenFingerprint
+        self.reason = reason
         self.isLegacy = isLegacy
     }
 
@@ -79,17 +98,20 @@ actor UserDefaultsSessionInvalidationStore: SessionInvalidationStore {
     private let defaults: UserDefaults
     private let markerIDKey: String
     private let markerFingerprintKey: String
+    private let markerReasonKey: String
     private let legacyPendingKey: String
 
     init(
         defaults: UserDefaults = .standard,
         markerIDKey: String = "auth.sessionInvalidationMarkerID",
         markerFingerprintKey: String = "auth.sessionInvalidationMarkerFingerprint",
+        markerReasonKey: String = "auth.sessionInvalidationMarkerReason",
         legacyPendingKey: String = "auth.sessionInvalidationPending"
     ) {
         self.defaults = defaults
         self.markerIDKey = markerIDKey
         self.markerFingerprintKey = markerFingerprintKey
+        self.markerReasonKey = markerReasonKey
         self.legacyPendingKey = legacyPendingKey
     }
 
@@ -100,7 +122,8 @@ actor UserDefaultsSessionInvalidationStore: SessionInvalidationStore {
         {
             return SessionInvalidationMarker(
                 id: markerID,
-                tokenFingerprint: defaults.string(forKey: markerFingerprintKey)
+                tokenFingerprint: defaults.string(forKey: markerFingerprintKey),
+                reason: defaults.string(forKey: markerReasonKey).flatMap(SessionEndReason.init(rawValue:))
             )
         }
         // swiftlint:enable opening_brace
@@ -114,6 +137,11 @@ actor UserDefaultsSessionInvalidationStore: SessionInvalidationStore {
         } else {
             defaults.removeObject(forKey: markerFingerprintKey)
         }
+        if let reason = marker.reason {
+            defaults.set(reason.rawValue, forKey: markerReasonKey)
+        } else {
+            defaults.removeObject(forKey: markerReasonKey)
+        }
         defaults.removeObject(forKey: legacyPendingKey)
         _ = defaults.synchronize()
     }
@@ -126,6 +154,7 @@ actor UserDefaultsSessionInvalidationStore: SessionInvalidationStore {
     func clearPending() {
         defaults.removeObject(forKey: markerIDKey)
         defaults.removeObject(forKey: markerFingerprintKey)
+        defaults.removeObject(forKey: markerReasonKey)
         defaults.removeObject(forKey: legacyPendingKey)
         _ = defaults.synchronize()
     }

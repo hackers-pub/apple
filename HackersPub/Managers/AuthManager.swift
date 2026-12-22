@@ -141,12 +141,18 @@ class AuthManager {
     private(set) var sessionToken: String?
     private(set) var currentAccount: HackersPub.ViewerQuery.Data.Viewer?
     private var storedIdentity: CachedAccountIdentity?
+    private struct EndingSession {
+        let identity: AuthSessionIdentity
+        /// `nil` while another session is replacing it.
+        let reason: SessionEndReason?
+    }
+
     /// The session that is being ended or replaced. Nobody counts as its account any more.
-    private var endingSession: AuthSessionIdentity?
+    private var endingSession: EndingSession?
     /// Who is signed in. At launch this is known before currentAccount, which needs the network. It is
     /// nil from the moment sign-out or an account switch starts.
     var accountIdentity: CachedAccountIdentity? {
-        endingSession == sessionIdentity ? nil : sessionAccount
+        endingSession?.identity == sessionIdentity ? nil : sessionAccount
     }
 
     private var sessionAccount: CachedAccountIdentity? {
@@ -358,7 +364,7 @@ class AuthManager {
                         return
                     }
                     guard ownsSessionIdentity(identityAtStart) else { return }
-                    await purge(tokenFingerprint: pendingMarker.tokenFingerprint)
+                    await purge(tokenFingerprint: pendingMarker.tokenFingerprint, reason: pendingMarker.reason)
                     guard ownsSessionIdentity(identityAtStart) else { return }
                 }
 
@@ -506,12 +512,12 @@ class AuthManager {
         cancelActivePasskeySignInCommit()
         let identityAtStart = reserveSessionReplacement()
         guard let token = identityAtStart.token else {
-            await invalidateLocalSession(expectedIdentity: identityAtStart)
+            await invalidateLocalSession(expectedIdentity: identityAtStart, reason: .signedOut)
             return
         }
 
         let removePushTarget = pushLifecycle?.prepareTargetRemoval(sessionToken: token)
-        await invalidateLocalSession(expectedIdentity: identityAtStart)
+        await invalidateLocalSession(expectedIdentity: identityAtStart, reason: .signedOut)
 
         await AuthRequestCredentialBinding.$endedSessionToken.withValue(token) {
             // The push target belongs to the session on the server. Remove it separately, so that a
@@ -538,11 +544,20 @@ class AuthManager {
         await invalidateLocalSession(expectedIdentity: sessionIdentity)
     }
 
-    func invalidateLocalSession(expectedIdentity: AuthSessionIdentity) async {
+    func invalidateLocalSession(
+        expectedIdentity: AuthSessionIdentity,
+        reason: SessionEndReason = .expired
+    ) async {
         guard ownsSessionIdentity(expectedIdentity) else { return }
-        endingSession = expectedIdentity
+        var reason = reason
+        if let endingSession, endingSession.identity == expectedIdentity,
+           let earlierReason = endingSession.reason, earlierReason.isChosen {
+            // The server may reject the session while the person is signing out.
+            reason = earlierReason
+        }
+        endingSession = EndingSession(identity: expectedIdentity, reason: reason)
         cancelActivePasskeySignInCommit()
-        let marker = SessionInvalidationMarker(token: expectedIdentity.token)
+        let marker = SessionInvalidationMarker(token: expectedIdentity.token, reason: reason)
         await sessionInvalidationStore.markPending(marker)
         guard ownsSessionIdentity(expectedIdentity) else {
             await sessionInvalidationStore.clearPending(marker)
@@ -610,7 +625,7 @@ class AuthManager {
         let endedAccount = sessionAccount
         applyLoggedOutState(invalidatesInFlightAttempts: !isCleanupReplay || sessionToken != nil)
         let cleanupIdentity = sessionIdentity
-        await purge(tokenFingerprint: marker.tokenFingerprint, account: endedAccount)
+        await purge(tokenFingerprint: marker.tokenFingerprint, account: endedAccount, reason: marker.reason)
         // Credential deletion and cache invalidation are independent cleanup steps: a failed
         // keychain delete must not leave the previous account's normalized cache behind.
         var credentialError: (any Error)?
@@ -644,9 +659,14 @@ class AuthManager {
         return true
     }
 
-    private func purge(tokenFingerprint: String?, account: CachedAccountIdentity? = nil) async {
+    /// - Parameter reason: `nil` when another session replaces this one or the reason is unknown.
+    private func purge(
+        tokenFingerprint: String?,
+        account: CachedAccountIdentity? = nil,
+        reason: SessionEndReason?
+    ) async {
         let account = account ?? identityStore?.identity(tokenFingerprint: tokenFingerprint)
-        for step in purgeSteps {
+        for step in purgeSteps where !step.requiresChosenEnd || reason?.isChosen == true {
             await step.run(account)
         }
         // Last, because a repeated cleanup needs to know the account.
@@ -671,11 +691,11 @@ class AuthManager {
         let replacementIdentity = reserveSessionReplacement()
         let previousToken = replacementIdentity.token
         if previousToken != nil, previousToken != id {
-            endingSession = replacementIdentity
+            endingSession = EndingSession(identity: replacementIdentity, reason: nil)
         }
         defer {
             // If the switch failed, the previous account is still signed in.
-            if endingSession == replacementIdentity { endingSession = nil }
+            if endingSession?.identity == replacementIdentity { endingSession = nil }
         }
         // A pending marker means the previous account's cleanup is unfinished. Clear its cache
         // before the new credential becomes durable: relaunch treats a non-matching credential
@@ -685,10 +705,13 @@ class AuthManager {
         if markerBeforePersist != nil || (previousToken != nil && previousToken != id) {
             try await client.clearCache()
             guard ownsSessionIdentity(replacementIdentity) else { return }
+            // An unfinished sign-out is finished here, but only for the account that signed out.
+            let marksThisAccount = previousToken == nil || markerBeforePersist?.matches(token: previousToken) == true
             await purge(
                 tokenFingerprint: markerBeforePersist?.tokenFingerprint
                     ?? SessionInvalidationMarker.fingerprint(for: previousToken),
-                account: previousToken == nil ? nil : sessionAccount
+                account: previousToken == nil ? nil : sessionAccount,
+                reason: marksThisAccount ? markerBeforePersist?.reason : nil
             )
             guard ownsSessionIdentity(replacementIdentity) else { return }
         }
