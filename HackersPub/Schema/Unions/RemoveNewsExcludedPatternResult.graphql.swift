@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let RemoveNewsExcludedPatternResult = Union(
+  nonisolated static let RemoveNewsExcludedPatternResult = Union(
     name: "RemoveNewsExcludedPatternResult",
     possibleTypes: [
       HackersPub.Objects.NotAuthenticatedError.self,

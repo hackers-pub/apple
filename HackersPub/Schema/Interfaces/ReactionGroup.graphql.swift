@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Interfaces {
-  static let ReactionGroup = ApolloAPI.Interface(
+  nonisolated static let ReactionGroup = ApolloAPI.Interface(
     name: "ReactionGroup",
     keyFields: nil,
     implementingObjects: [

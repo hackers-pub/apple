@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// The result of removing a news feed exclusion pattern.
-  static let RemoveNewsExcludedPatternPayload = ApolloAPI.Object(
+  nonisolated static let RemoveNewsExcludedPatternPayload = ApolloAPI.Object(
     typename: "RemoveNewsExcludedPatternPayload",
     implementedInterfaces: [],
     keyFields: nil

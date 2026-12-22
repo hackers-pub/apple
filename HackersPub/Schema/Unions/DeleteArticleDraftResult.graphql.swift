@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let DeleteArticleDraftResult = Union(
+  nonisolated static let DeleteArticleDraftResult = Union(
     name: "DeleteArticleDraftResult",
     possibleTypes: [
       HackersPub.Objects.ArticleDraftConflictError.self,

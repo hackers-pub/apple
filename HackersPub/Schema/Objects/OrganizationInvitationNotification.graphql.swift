@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// Notification asking the account holder to accept an invitation to join an organization account.
-  static let OrganizationInvitationNotification = ApolloAPI.Object(
+  nonisolated static let OrganizationInvitationNotification = ApolloAPI.Object(
     typename: "OrganizationInvitationNotification",
     implementedInterfaces: [
       HackersPub.Interfaces.Node.self,

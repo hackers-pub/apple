@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let AttachArticleSourceMediumPayload = ApolloAPI.Object(
+  nonisolated static let AttachArticleSourceMediumPayload = ApolloAPI.Object(
     typename: "AttachArticleSourceMediumPayload",
     implementedInterfaces: [],
     keyFields: nil

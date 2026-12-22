@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let PasskeyRegistrationResult = ApolloAPI.Object(
+  nonisolated static let PasskeyRegistrationResult = ApolloAPI.Object(
     typename: "PasskeyRegistrationResult",
     implementedInterfaces: [],
     keyFields: nil

@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let CreateNotePayload = ApolloAPI.Object(
+  nonisolated static let CreateNotePayload = ApolloAPI.Object(
     typename: "CreateNotePayload",
     implementedInterfaces: [],
     keyFields: nil

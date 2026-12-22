@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// Notification that the author updated a post this account previously boosted (reshared).
-  static let SharedPostUpdatedNotification = ApolloAPI.Object(
+  nonisolated static let SharedPostUpdatedNotification = ApolloAPI.Object(
     typename: "SharedPostUpdatedNotification",
     implementedInterfaces: [
       HackersPub.Interfaces.Node.self,

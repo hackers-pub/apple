@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// Notification that this account received invitation slots. A direct grant names the moderator in `actors`; an automatic or bulk distribution has no actor and is system-authored.
-  static let InvitationGrantedNotification = ApolloAPI.Object(
+  nonisolated static let InvitationGrantedNotification = ApolloAPI.Object(
     typename: "InvitationGrantedNotification",
     implementedInterfaces: [
       HackersPub.Interfaces.Node.self,

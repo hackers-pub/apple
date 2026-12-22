@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let PageInfo = ApolloAPI.Object(
+  nonisolated static let PageInfo = ApolloAPI.Object(
     typename: "PageInfo",
     implementedInterfaces: [],
     keyFields: nil

@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// The result of a full news score recompute.
-  static let RecomputeNewsScoresPayload = ApolloAPI.Object(
+  nonisolated static let RecomputeNewsScoresPayload = ApolloAPI.Object(
     typename: "RecomputeNewsScoresPayload",
     implementedInterfaces: [],
     keyFields: nil

@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let PublishArticleDraftResult = Union(
+  nonisolated static let PublishArticleDraftResult = Union(
     name: "PublishArticleDraftResult",
     possibleTypes: [
       HackersPub.Objects.ActorSuspendedError.self,

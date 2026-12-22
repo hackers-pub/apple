@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// A login challenge for an account.
-  static let LoginChallenge = ApolloAPI.Object(
+  nonisolated static let LoginChallenge = ApolloAPI.Object(
     typename: "LoginChallenge",
     implementedInterfaces: [],
     keyFields: nil

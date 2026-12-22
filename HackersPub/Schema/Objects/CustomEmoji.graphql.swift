@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let CustomEmoji = ApolloAPI.Object(
+  nonisolated static let CustomEmoji = ApolloAPI.Object(
     typename: "CustomEmoji",
     implementedInterfaces: [HackersPub.Interfaces.Node.self],
     keyFields: nil

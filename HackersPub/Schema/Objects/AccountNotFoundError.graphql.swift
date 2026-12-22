@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let AccountNotFoundError = ApolloAPI.Object(
+  nonisolated static let AccountNotFoundError = ApolloAPI.Object(
     typename: "AccountNotFoundError",
     implementedInterfaces: [],
     keyFields: nil

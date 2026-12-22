@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct RemoveNewsExcludedPatternMutation: GraphQLMutation {
+  nonisolated struct RemoveNewsExcludedPatternMutation: GraphQLMutation {
     public static let operationName: String = "RemoveNewsExcludedPatternMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["id": id] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -38,7 +38,7 @@ public extension HackersPub {
       /// RemoveNewsExcludedPattern
       ///
       /// Parent Type: `RemoveNewsExcludedPatternResult`
-      public struct RemoveNewsExcludedPattern: HackersPub.SelectionSet {
+      nonisolated public struct RemoveNewsExcludedPattern: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -60,7 +60,7 @@ public extension HackersPub {
         /// RemoveNewsExcludedPattern.AsRemoveNewsExcludedPatternPayload
         ///
         /// Parent Type: `RemoveNewsExcludedPatternPayload`
-        public struct AsRemoveNewsExcludedPatternPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsRemoveNewsExcludedPatternPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -81,7 +81,7 @@ public extension HackersPub {
         /// RemoveNewsExcludedPattern.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -101,7 +101,7 @@ public extension HackersPub {
         /// RemoveNewsExcludedPattern.AsNotAuthorizedError
         ///
         /// Parent Type: `NotAuthorizedError`
-        public struct AsNotAuthorizedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthorizedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

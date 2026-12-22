@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct GetPasskeyRegistrationOptionsMutation: GraphQLMutation {
+  nonisolated struct GetPasskeyRegistrationOptionsMutation: GraphQLMutation {
     public static let operationName: String = "GetPasskeyRegistrationOptionsMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["accountId": accountId] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

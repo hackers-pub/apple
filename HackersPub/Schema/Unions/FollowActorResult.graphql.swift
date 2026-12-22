@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let FollowActorResult = Union(
+  nonisolated static let FollowActorResult = Union(
     name: "FollowActorResult",
     possibleTypes: [
       HackersPub.Objects.ActorSuspendedError.self,

@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let UnblockActorResult = Union(
+  nonisolated static let UnblockActorResult = Union(
     name: "UnblockActorResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// A snapshot of news scoring state, for the moderator admin page.
-  static let NewsScoreStatus = ApolloAPI.Object(
+  nonisolated static let NewsScoreStatus = ApolloAPI.Object(
     typename: "NewsScoreStatus",
     implementedInterfaces: [],
     keyFields: nil

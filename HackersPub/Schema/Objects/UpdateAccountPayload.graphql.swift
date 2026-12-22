@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let UpdateAccountPayload = ApolloAPI.Object(
+  nonisolated static let UpdateAccountPayload = ApolloAPI.Object(
     typename: "UpdateAccountPayload",
     implementedInterfaces: [],
     keyFields: nil

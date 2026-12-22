@@ -713,3 +713,7 @@
 "settings.safariExtension.step3" = "페이지 메뉴에서 해커스펍을 탭한 뒤 모든 웹사이트에서 항상 허용을 선택하면 자동으로 감지됩니다.";
 "settings.safariExtension.stepsFooter" = "iOS 설정 → 앱 → Safari → 확장 프로그램 → 해커스펍에서도 언제든 관리할 수 있습니다.";
 "settings.safariExtension.behaviorHeader" = "ActivityPub 감지 시 동작";
+/* The article's title and the languages follow below */
+"notifications.message.translationSourceChanged.review" = "게시글의 원문이 변경되었습니다. 번역을 검토해 주세요.";
+/* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
+"notifications.message.invitationsGranted.byActor" = "%1$@님이 초대장 %2$d장을 보냈습니다";

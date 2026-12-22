@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct NewsAdminQuery: GraphQLQuery {
+  nonisolated struct NewsAdminQuery: GraphQLQuery {
     public static let operationName: String = "NewsAdminQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -14,7 +14,7 @@ public extension HackersPub {
 
     public init() {}
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -41,7 +41,7 @@ public extension HackersPub {
       /// Viewer
       ///
       /// Parent Type: `Account`
-      public struct Viewer: HackersPub.SelectionSet {
+      nonisolated public struct Viewer: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -63,7 +63,7 @@ public extension HackersPub {
       /// NewsScoreStatus
       ///
       /// Parent Type: `NewsScoreStatus`
-      public struct NewsScoreStatus: HackersPub.SelectionSet {
+      nonisolated public struct NewsScoreStatus: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -86,7 +86,7 @@ public extension HackersPub {
       /// NewsExcludedPattern
       ///
       /// Parent Type: `NewsExcludedPattern`
-      public struct NewsExcludedPattern: HackersPub.SelectionSet {
+      nonisolated public struct NewsExcludedPattern: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -115,7 +115,7 @@ public extension HackersPub {
       /// NewsPenalizedStory
       ///
       /// Parent Type: `PostLink`
-      public struct NewsPenalizedStory: HackersPub.SelectionSet {
+      nonisolated public struct NewsPenalizedStory: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

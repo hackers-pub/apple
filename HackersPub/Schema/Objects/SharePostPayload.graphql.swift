@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let SharePostPayload = ApolloAPI.Object(
+  nonisolated static let SharePostPayload = ApolloAPI.Object(
     typename: "SharePostPayload",
     implementedInterfaces: [],
     keyFields: nil

@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct AddReactionToPostMutation: GraphQLMutation {
+  nonisolated struct AddReactionToPostMutation: GraphQLMutation {
     public static let operationName: String = "AddReactionToPostMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -28,7 +28,7 @@ public extension HackersPub {
       "emoji": emoji
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -48,7 +48,7 @@ public extension HackersPub {
       /// AddReactionToPost
       ///
       /// Parent Type: `AddReactionToPostResult`
-      public struct AddReactionToPost: HackersPub.SelectionSet {
+      nonisolated public struct AddReactionToPost: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -70,7 +70,7 @@ public extension HackersPub {
         /// AddReactionToPost.AsAddReactionToPostPayload
         ///
         /// Parent Type: `AddReactionToPostPayload`
-        public struct AsAddReactionToPostPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsAddReactionToPostPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -89,7 +89,7 @@ public extension HackersPub {
           /// AddReactionToPost.AsAddReactionToPostPayload.Reaction
           ///
           /// Parent Type: `Reaction`
-          public struct Reaction: HackersPub.SelectionSet {
+          nonisolated public struct Reaction: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -109,7 +109,7 @@ public extension HackersPub {
         /// AddReactionToPost.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -129,7 +129,7 @@ public extension HackersPub {
         /// AddReactionToPost.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

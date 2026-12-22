@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct SearchPostQuery: GraphQLQuery {
+  nonisolated struct SearchPostQuery: GraphQLQuery {
     public static let operationName: String = "SearchPostQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["query": query] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -38,7 +38,7 @@ public extension HackersPub {
       /// SearchPost
       ///
       /// Parent Type: `QuerySearchPostConnection`
-      public struct SearchPost: HackersPub.SelectionSet {
+      nonisolated public struct SearchPost: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -56,7 +56,7 @@ public extension HackersPub {
         /// SearchPost.Edge
         ///
         /// Parent Type: `QuerySearchPostConnectionEdge`
-        public struct Edge: HackersPub.SelectionSet {
+        nonisolated public struct Edge: HackersPub.SelectionSet {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -74,7 +74,7 @@ public extension HackersPub {
           /// SearchPost.Edge.Node
           ///
           /// Parent Type: `Post`
-          public struct Node: HackersPub.SelectionSet {
+          nonisolated public struct Node: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -137,7 +137,7 @@ public extension HackersPub {
             /// SearchPost.Edge.Node.Actor
             ///
             /// Parent Type: `Actor`
-            public struct Actor: HackersPub.SelectionSet {
+            nonisolated public struct Actor: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -165,7 +165,7 @@ public extension HackersPub {
             /// SearchPost.Edge.Node.Medium
             ///
             /// Parent Type: `PostMedium`
-            public struct Medium: HackersPub.SelectionSet {
+            nonisolated public struct Medium: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -192,7 +192,7 @@ public extension HackersPub {
             /// SearchPost.Edge.Node.SharedPost
             ///
             /// Parent Type: `Post`
-            public struct SharedPost: HackersPub.SelectionSet {
+            nonisolated public struct SharedPost: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -252,7 +252,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.SharedPost.Actor
               ///
               /// Parent Type: `Actor`
-              public struct Actor: HackersPub.SelectionSet {
+              nonisolated public struct Actor: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -280,7 +280,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.SharedPost.Medium
               ///
               /// Parent Type: `PostMedium`
-              public struct Medium: HackersPub.SelectionSet {
+              nonisolated public struct Medium: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -307,7 +307,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.SharedPost.QuotedPost
               ///
               /// Parent Type: `Post`
-              public struct QuotedPost: HackersPub.SelectionSet {
+              nonisolated public struct QuotedPost: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -339,7 +339,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.SharedPost.QuotedPost.Actor
                 ///
                 /// Parent Type: `Actor`
-                public struct Actor: HackersPub.SelectionSet {
+                nonisolated public struct Actor: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -367,7 +367,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.SharedPost.QuotedPost.Medium
                 ///
                 /// Parent Type: `PostMedium`
-                public struct Medium: HackersPub.SelectionSet {
+                nonisolated public struct Medium: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -395,7 +395,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.SharedPost.EngagementStats
               ///
               /// Parent Type: `PostEngagementStats`
-              public struct EngagementStats: HackersPub.SelectionSet {
+              nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -420,7 +420,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.SharedPost.ReactionGroup
               ///
               /// Parent Type: `ReactionGroup`
-              public struct ReactionGroup: HackersPub.SelectionSet {
+              nonisolated public struct ReactionGroup: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -440,7 +440,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.SharedPost.ReactionGroup.AsEmojiReactionGroup
                 ///
                 /// Parent Type: `EmojiReactionGroup`
-                public struct AsEmojiReactionGroup: HackersPub.InlineFragment {
+                nonisolated public struct AsEmojiReactionGroup: HackersPub.InlineFragment {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -461,7 +461,7 @@ public extension HackersPub {
                   /// SearchPost.Edge.Node.SharedPost.ReactionGroup.AsEmojiReactionGroup.Reactors
                   ///
                   /// Parent Type: `ReactionGroupReactorsConnection`
-                  public struct Reactors: HackersPub.SelectionSet {
+                  nonisolated public struct Reactors: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -484,7 +484,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup
                 ///
                 /// Parent Type: `CustomEmojiReactionGroup`
-                public struct AsCustomEmojiReactionGroup: HackersPub.InlineFragment {
+                nonisolated public struct AsCustomEmojiReactionGroup: HackersPub.InlineFragment {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -505,7 +505,7 @@ public extension HackersPub {
                   /// SearchPost.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup.CustomEmoji
                   ///
                   /// Parent Type: `CustomEmoji`
-                  public struct CustomEmoji: HackersPub.SelectionSet {
+                  nonisolated public struct CustomEmoji: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -528,7 +528,7 @@ public extension HackersPub {
                   /// SearchPost.Edge.Node.SharedPost.ReactionGroup.AsCustomEmojiReactionGroup.Reactors
                   ///
                   /// Parent Type: `ReactionGroupReactorsConnection`
-                  public struct Reactors: HackersPub.SelectionSet {
+                  nonisolated public struct Reactors: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -552,7 +552,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.SharedPost.Mentions
               ///
               /// Parent Type: `PostMentionsConnection`
-              public struct Mentions: HackersPub.SelectionSet {
+              nonisolated public struct Mentions: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -570,7 +570,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.SharedPost.Mentions.Edge
                 ///
                 /// Parent Type: `PostMentionsConnectionEdge`
-                public struct Edge: HackersPub.SelectionSet {
+                nonisolated public struct Edge: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -588,7 +588,7 @@ public extension HackersPub {
                   /// SearchPost.Edge.Node.SharedPost.Mentions.Edge.Node
                   ///
                   /// Parent Type: `Actor`
-                  public struct Node: HackersPub.SelectionSet {
+                  nonisolated public struct Node: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -611,7 +611,7 @@ public extension HackersPub {
             /// SearchPost.Edge.Node.QuotedPost
             ///
             /// Parent Type: `Post`
-            public struct QuotedPost: HackersPub.SelectionSet {
+            nonisolated public struct QuotedPost: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -655,7 +655,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.QuotedPost.Actor
               ///
               /// Parent Type: `Actor`
-              public struct Actor: HackersPub.SelectionSet {
+              nonisolated public struct Actor: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -683,7 +683,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.QuotedPost.Medium
               ///
               /// Parent Type: `PostMedium`
-              public struct Medium: HackersPub.SelectionSet {
+              nonisolated public struct Medium: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -711,7 +711,7 @@ public extension HackersPub {
             /// SearchPost.Edge.Node.EngagementStats
             ///
             /// Parent Type: `PostEngagementStats`
-            public struct EngagementStats: HackersPub.SelectionSet {
+            nonisolated public struct EngagementStats: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -736,7 +736,7 @@ public extension HackersPub {
             /// SearchPost.Edge.Node.ReactionGroup
             ///
             /// Parent Type: `ReactionGroup`
-            public struct ReactionGroup: HackersPub.SelectionSet {
+            nonisolated public struct ReactionGroup: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -756,7 +756,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.ReactionGroup.AsEmojiReactionGroup
               ///
               /// Parent Type: `EmojiReactionGroup`
-              public struct AsEmojiReactionGroup: HackersPub.InlineFragment {
+              nonisolated public struct AsEmojiReactionGroup: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -777,7 +777,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.ReactionGroup.AsEmojiReactionGroup.Reactors
                 ///
                 /// Parent Type: `ReactionGroupReactorsConnection`
-                public struct Reactors: HackersPub.SelectionSet {
+                nonisolated public struct Reactors: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -800,7 +800,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.ReactionGroup.AsCustomEmojiReactionGroup
               ///
               /// Parent Type: `CustomEmojiReactionGroup`
-              public struct AsCustomEmojiReactionGroup: HackersPub.InlineFragment {
+              nonisolated public struct AsCustomEmojiReactionGroup: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -821,7 +821,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.ReactionGroup.AsCustomEmojiReactionGroup.CustomEmoji
                 ///
                 /// Parent Type: `CustomEmoji`
-                public struct CustomEmoji: HackersPub.SelectionSet {
+                nonisolated public struct CustomEmoji: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -844,7 +844,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.ReactionGroup.AsCustomEmojiReactionGroup.Reactors
                 ///
                 /// Parent Type: `ReactionGroupReactorsConnection`
-                public struct Reactors: HackersPub.SelectionSet {
+                nonisolated public struct Reactors: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -868,7 +868,7 @@ public extension HackersPub {
             /// SearchPost.Edge.Node.Mentions
             ///
             /// Parent Type: `PostMentionsConnection`
-            public struct Mentions: HackersPub.SelectionSet {
+            nonisolated public struct Mentions: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -886,7 +886,7 @@ public extension HackersPub {
               /// SearchPost.Edge.Node.Mentions.Edge
               ///
               /// Parent Type: `PostMentionsConnectionEdge`
-              public struct Edge: HackersPub.SelectionSet {
+              nonisolated public struct Edge: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -904,7 +904,7 @@ public extension HackersPub {
                 /// SearchPost.Edge.Node.Mentions.Edge.Node
                 ///
                 /// Parent Type: `Actor`
-                public struct Node: HackersPub.SelectionSet {
+                nonisolated public struct Node: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

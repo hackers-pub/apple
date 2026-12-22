@@ -5,7 +5,7 @@
 
 public extension HackersPub {
   /// Controls who can see a post and whether it appears in timelines. Visibility is set at creation time and cannot be changed for posts that have already been federated to remote instances.
-  enum PostVisibility: String, EnumType {
+  nonisolated enum PostVisibility: String, EnumType {
     /// Visible only to explicitly @-mentioned actors — the closest equivalent to a direct message. Not delivered to followers who were not mentioned.
     case direct = "DIRECT"
     /// Visible only to the actor's approved followers. Never appears in any public timeline. Federated only to follower inboxes.

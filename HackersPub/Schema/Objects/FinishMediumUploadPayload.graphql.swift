@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let FinishMediumUploadPayload = ApolloAPI.Object(
+  nonisolated static let FinishMediumUploadPayload = ApolloAPI.Object(
     typename: "FinishMediumUploadPayload",
     implementedInterfaces: [],
     keyFields: nil

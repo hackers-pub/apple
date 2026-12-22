@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// Notification that the author updated a post this account previously quoted.
-  static let QuotedPostUpdatedNotification = ApolloAPI.Object(
+  nonisolated static let QuotedPostUpdatedNotification = ApolloAPI.Object(
     typename: "QuotedPostUpdatedNotification",
     implementedInterfaces: [
       HackersPub.Interfaces.Node.self,

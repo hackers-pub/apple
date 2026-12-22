@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Unions {
   /// Result of removing a follower: the updated actors on success, or a typed authentication or input error.
-  static let RemoveFollowerResult = Union(
+  nonisolated static let RemoveFollowerResult = Union(
     name: "RemoveFollowerResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let AccountPasskeysConnection = ApolloAPI.Object(
+  nonisolated static let AccountPasskeysConnection = ApolloAPI.Object(
     typename: "AccountPasskeysConnection",
     implementedInterfaces: [],
     keyFields: nil

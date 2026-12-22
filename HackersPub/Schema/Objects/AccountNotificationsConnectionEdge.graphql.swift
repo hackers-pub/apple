@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let AccountNotificationsConnectionEdge = ApolloAPI.Object(
+  nonisolated static let AccountNotificationsConnectionEdge = ApolloAPI.Object(
     typename: "AccountNotificationsConnectionEdge",
     implementedInterfaces: [],
     keyFields: nil

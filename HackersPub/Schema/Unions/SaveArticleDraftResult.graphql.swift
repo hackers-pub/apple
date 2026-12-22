@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let SaveArticleDraftResult = Union(
+  nonisolated static let SaveArticleDraftResult = Union(
     name: "SaveArticleDraftResult",
     possibleTypes: [
       HackersPub.Objects.ArticleDraftConflictError.self,

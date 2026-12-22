@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let PostLinkSharingPostsConnection = ApolloAPI.Object(
+  nonisolated static let PostLinkSharingPostsConnection = ApolloAPI.Object(
     typename: "PostLinkSharingPostsConnection",
     implementedInterfaces: [],
     keyFields: nil

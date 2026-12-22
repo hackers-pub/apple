@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct PostByUrlQuery: GraphQLQuery {
+  nonisolated struct PostByUrlQuery: GraphQLQuery {
     public static let operationName: String = "PostByUrlQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["url": url] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -38,7 +38,7 @@ public extension HackersPub {
       /// PostByUrl
       ///
       /// Parent Type: `Post`
-      public struct PostByUrl: HackersPub.SelectionSet {
+      nonisolated public struct PostByUrl: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

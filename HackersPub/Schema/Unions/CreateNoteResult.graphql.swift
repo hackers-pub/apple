@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let CreateNoteResult = Union(
+  nonisolated static let CreateNoteResult = Union(
     name: "CreateNoteResult",
     possibleTypes: [
       HackersPub.Objects.ActorSuspendedError.self,

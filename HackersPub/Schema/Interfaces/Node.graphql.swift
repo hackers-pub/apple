@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Interfaces {
-  static let Node = ApolloAPI.Interface(
+  nonisolated static let Node = ApolloAPI.Interface(
     name: "Node",
     keyFields: nil,
     implementingObjects: [

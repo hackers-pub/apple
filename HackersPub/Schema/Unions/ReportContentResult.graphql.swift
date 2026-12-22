@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let ReportContentResult = Union(
+  nonisolated static let ReportContentResult = Union(
     name: "ReportContentResult",
     possibleTypes: [
       HackersPub.Objects.DuplicateReportError.self,

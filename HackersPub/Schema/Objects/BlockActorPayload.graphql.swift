@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let BlockActorPayload = ApolloAPI.Object(
+  nonisolated static let BlockActorPayload = ApolloAPI.Object(
     typename: "BlockActorPayload",
     implementedInterfaces: [],
     keyFields: nil

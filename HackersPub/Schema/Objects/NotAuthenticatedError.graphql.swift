@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let NotAuthenticatedError = ApolloAPI.Object(
+  nonisolated static let NotAuthenticatedError = ApolloAPI.Object(
     typename: "NotAuthenticatedError",
     implementedInterfaces: [],
     keyFields: nil

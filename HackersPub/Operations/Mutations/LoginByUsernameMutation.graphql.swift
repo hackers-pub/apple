@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct LoginByUsernameMutation: GraphQLMutation {
+  nonisolated struct LoginByUsernameMutation: GraphQLMutation {
     public static let operationName: String = "LoginByUsernameMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -32,7 +32,7 @@ public extension HackersPub {
       "verifyUrl": verifyUrl
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -54,7 +54,7 @@ public extension HackersPub {
       /// LoginByUsername
       ///
       /// Parent Type: `LoginResult`
-      public struct LoginByUsername: HackersPub.SelectionSet {
+      nonisolated public struct LoginByUsername: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -74,7 +74,7 @@ public extension HackersPub {
         /// LoginByUsername.AsLoginChallenge
         ///
         /// Parent Type: `LoginChallenge`
-        public struct AsLoginChallenge: HackersPub.InlineFragment {
+        nonisolated public struct AsLoginChallenge: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -94,7 +94,7 @@ public extension HackersPub {
         /// LoginByUsername.AsAccountNotFoundError
         ///
         /// Parent Type: `AccountNotFoundError`
-        public struct AsAccountNotFoundError: HackersPub.InlineFragment {
+        nonisolated public struct AsAccountNotFoundError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

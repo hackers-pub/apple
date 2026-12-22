@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let CustomEmojiReactionGroup = ApolloAPI.Object(
+  nonisolated static let CustomEmojiReactionGroup = ApolloAPI.Object(
     typename: "CustomEmojiReactionGroup",
     implementedInterfaces: [HackersPub.Interfaces.ReactionGroup.self],
     keyFields: nil

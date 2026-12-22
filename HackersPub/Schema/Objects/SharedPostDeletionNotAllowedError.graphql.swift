@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let SharedPostDeletionNotAllowedError = ApolloAPI.Object(
+  nonisolated static let SharedPostDeletionNotAllowedError = ApolloAPI.Object(
     typename: "SharedPostDeletionNotAllowedError",
     implementedInterfaces: [],
     keyFields: nil

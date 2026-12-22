@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let FinishMediumUploadResult = Union(
+  nonisolated static let FinishMediumUploadResult = Union(
     name: "FinishMediumUploadResult",
     possibleTypes: [
       HackersPub.Objects.FinishMediumUploadPayload.self,

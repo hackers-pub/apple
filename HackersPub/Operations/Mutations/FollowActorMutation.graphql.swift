@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct FollowActorMutation: GraphQLMutation {
+  nonisolated struct FollowActorMutation: GraphQLMutation {
     public static let operationName: String = "FollowActorMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["actorId": actorId] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -37,7 +37,7 @@ public extension HackersPub {
       /// FollowActor
       ///
       /// Parent Type: `FollowActorResult`
-      public struct FollowActor: HackersPub.SelectionSet {
+      nonisolated public struct FollowActor: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -59,7 +59,7 @@ public extension HackersPub {
         /// FollowActor.AsFollowActorPayload
         ///
         /// Parent Type: `FollowActorPayload`
-        public struct AsFollowActorPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsFollowActorPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -80,7 +80,7 @@ public extension HackersPub {
           /// FollowActor.AsFollowActorPayload.Followee
           ///
           /// Parent Type: `Actor`
-          public struct Followee: HackersPub.SelectionSet {
+          nonisolated public struct Followee: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -99,7 +99,7 @@ public extension HackersPub {
           /// FollowActor.AsFollowActorPayload.Follower
           ///
           /// Parent Type: `Actor`
-          public struct Follower: HackersPub.SelectionSet {
+          nonisolated public struct Follower: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -119,7 +119,7 @@ public extension HackersPub {
         /// FollowActor.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -139,7 +139,7 @@ public extension HackersPub {
         /// FollowActor.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let AddReactionToPostResult = Union(
+  nonisolated static let AddReactionToPostResult = Union(
     name: "AddReactionToPostResult",
     possibleTypes: [
       HackersPub.Objects.ActorSuspendedError.self,

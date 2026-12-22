@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let QueryPersonalTimelineConnectionEdge = ApolloAPI.Object(
+  nonisolated static let QueryPersonalTimelineConnectionEdge = ApolloAPI.Object(
     typename: "QueryPersonalTimelineConnectionEdge",
     implementedInterfaces: [],
     keyFields: nil

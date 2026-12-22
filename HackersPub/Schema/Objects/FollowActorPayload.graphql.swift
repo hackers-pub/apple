@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let FollowActorPayload = ApolloAPI.Object(
+  nonisolated static let FollowActorPayload = ApolloAPI.Object(
     typename: "FollowActorPayload",
     implementedInterfaces: [],
     keyFields: nil

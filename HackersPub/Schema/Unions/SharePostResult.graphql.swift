@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let SharePostResult = Union(
+  nonisolated static let SharePostResult = Union(
     name: "SharePostResult",
     possibleTypes: [
       HackersPub.Objects.ActorSuspendedError.self,

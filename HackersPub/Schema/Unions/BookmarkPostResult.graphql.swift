@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let BookmarkPostResult = Union(
+  nonisolated static let BookmarkPostResult = Union(
     name: "BookmarkPostResult",
     possibleTypes: [
       HackersPub.Objects.BookmarkPostPayload.self,

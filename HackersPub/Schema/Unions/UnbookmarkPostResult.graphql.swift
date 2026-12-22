@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let UnbookmarkPostResult = Union(
+  nonisolated static let UnbookmarkPostResult = Union(
     name: "UnbookmarkPostResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

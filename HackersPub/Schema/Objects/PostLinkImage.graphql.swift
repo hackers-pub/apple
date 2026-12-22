@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let PostLinkImage = ApolloAPI.Object(
+  nonisolated static let PostLinkImage = ApolloAPI.Object(
     typename: "PostLinkImage",
     implementedInterfaces: [],
     keyFields: nil

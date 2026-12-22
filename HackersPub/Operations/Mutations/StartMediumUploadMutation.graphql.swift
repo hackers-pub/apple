@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct StartMediumUploadMutation: GraphQLMutation {
+  nonisolated struct StartMediumUploadMutation: GraphQLMutation {
     public static let operationName: String = "StartMediumUploadMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -28,7 +28,7 @@ public extension HackersPub {
       "contentLength": contentLength
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -48,7 +48,7 @@ public extension HackersPub {
       /// StartMediumUpload
       ///
       /// Parent Type: `StartMediumUploadResult`
-      public struct StartMediumUpload: HackersPub.SelectionSet {
+      nonisolated public struct StartMediumUpload: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -70,7 +70,7 @@ public extension HackersPub {
         /// StartMediumUpload.AsStartMediumUploadPayload
         ///
         /// Parent Type: `StartMediumUploadPayload`
-        public struct AsStartMediumUploadPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsStartMediumUploadPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -97,7 +97,7 @@ public extension HackersPub {
           /// StartMediumUpload.AsStartMediumUploadPayload.Header
           ///
           /// Parent Type: `MediumUploadHeader`
-          public struct Header: HackersPub.SelectionSet {
+          nonisolated public struct Header: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -119,7 +119,7 @@ public extension HackersPub {
         /// StartMediumUpload.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -139,7 +139,7 @@ public extension HackersPub {
         /// StartMediumUpload.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

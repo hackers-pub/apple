@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct NotificationsQuery: GraphQLQuery {
+  nonisolated struct NotificationsQuery: GraphQLQuery {
     public static let operationName: String = "NotificationsQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -36,7 +36,7 @@ public extension HackersPub {
       "last": last
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -54,7 +54,7 @@ public extension HackersPub {
       /// Viewer
       ///
       /// Parent Type: `Account`
-      public struct Viewer: HackersPub.SelectionSet {
+      nonisolated public struct Viewer: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -83,7 +83,7 @@ public extension HackersPub {
         /// Viewer.Notifications
         ///
         /// Parent Type: `AccountNotificationsConnection`
-        public struct Notifications: HackersPub.SelectionSet {
+        nonisolated public struct Notifications: HackersPub.SelectionSet {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -103,7 +103,7 @@ public extension HackersPub {
           /// Viewer.Notifications.Edge
           ///
           /// Parent Type: `AccountNotificationsConnectionEdge`
-          public struct Edge: HackersPub.SelectionSet {
+          nonisolated public struct Edge: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -123,7 +123,7 @@ public extension HackersPub {
             /// Viewer.Notifications.Edge.Node
             ///
             /// Parent Type: `Notification`
-            public struct Node: HackersPub.SelectionSet {
+            nonisolated public struct Node: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -170,7 +170,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.Actors
               ///
               /// Parent Type: `NotificationActorsConnection`
-              public struct Actors: HackersPub.SelectionSet {
+              nonisolated public struct Actors: HackersPub.SelectionSet {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -190,7 +190,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.Actors.Edge
                 ///
                 /// Parent Type: `NotificationActorsConnectionEdge`
-                public struct Edge: HackersPub.SelectionSet {
+                nonisolated public struct Edge: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -208,7 +208,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.Actors.Edge.Node
                   ///
                   /// Parent Type: `Actor`
-                  public struct Node: HackersPub.SelectionSet {
+                  nonisolated public struct Node: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -237,7 +237,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.Actors.PageInfo
                 ///
                 /// Parent Type: `PageInfo`
-                public struct PageInfo: HackersPub.SelectionSet {
+                nonisolated public struct PageInfo: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -257,7 +257,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsFollowNotification
               ///
               /// Parent Type: `FollowNotification`
-              public struct AsFollowNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsFollowNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -280,7 +280,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsMentionNotification
               ///
               /// Parent Type: `MentionNotification`
-              public struct AsMentionNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsMentionNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -303,7 +303,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsMentionNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -352,7 +352,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsMentionNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -379,7 +379,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsMentionNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -407,7 +407,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsMentionNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -432,7 +432,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsMentionNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -450,7 +450,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsMentionNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -468,7 +468,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsMentionNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -492,7 +492,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsReplyNotification
               ///
               /// Parent Type: `ReplyNotification`
-              public struct AsReplyNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsReplyNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -515,7 +515,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsReplyNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -564,7 +564,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReplyNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -591,7 +591,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReplyNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -619,7 +619,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReplyNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -644,7 +644,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReplyNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -662,7 +662,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsReplyNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -680,7 +680,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsReplyNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -704,7 +704,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsQuoteNotification
               ///
               /// Parent Type: `QuoteNotification`
-              public struct AsQuoteNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsQuoteNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -727,7 +727,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsQuoteNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -776,7 +776,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuoteNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -803,7 +803,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuoteNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -831,7 +831,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuoteNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -856,7 +856,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuoteNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -874,7 +874,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsQuoteNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -892,7 +892,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsQuoteNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -916,7 +916,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsReactNotification
               ///
               /// Parent Type: `ReactNotification`
-              public struct AsReactNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsReactNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -943,7 +943,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsReactNotification.CustomEmoji
                 ///
                 /// Parent Type: `CustomEmoji`
-                public struct CustomEmoji: HackersPub.SelectionSet {
+                nonisolated public struct CustomEmoji: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -966,7 +966,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsReactNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1015,7 +1015,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReactNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1042,7 +1042,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReactNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1070,7 +1070,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReactNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1095,7 +1095,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsReactNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1113,7 +1113,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsReactNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1131,7 +1131,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsReactNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1155,7 +1155,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsShareNotification
               ///
               /// Parent Type: `ShareNotification`
-              public struct AsShareNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsShareNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1178,7 +1178,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsShareNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1227,7 +1227,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsShareNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1254,7 +1254,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsShareNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1282,7 +1282,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsShareNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1307,7 +1307,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsShareNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1325,7 +1325,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsShareNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1343,7 +1343,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsShareNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1367,7 +1367,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsPollEndedNotification
               ///
               /// Parent Type: `PollEndedNotification`
-              public struct AsPollEndedNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsPollEndedNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1391,7 +1391,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsPollEndedNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1440,7 +1440,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsPollEndedNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1467,7 +1467,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsPollEndedNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1495,7 +1495,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsPollEndedNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1520,7 +1520,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsPollEndedNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1538,7 +1538,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsPollEndedNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1556,7 +1556,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsPollEndedNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1580,7 +1580,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification
               ///
               /// Parent Type: `SharedPostUpdatedNotification`
-              public struct AsSharedPostUpdatedNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsSharedPostUpdatedNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1604,7 +1604,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1653,7 +1653,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1680,7 +1680,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1708,7 +1708,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1733,7 +1733,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1751,7 +1751,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1769,7 +1769,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1793,7 +1793,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification
               ///
               /// Parent Type: `QuotedPostUpdatedNotification`
-              public struct AsQuotedPostUpdatedNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsQuotedPostUpdatedNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1817,7 +1817,7 @@ public extension HackersPub {
                 /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post
                 ///
                 /// Parent Type: `Post`
-                public struct Post: HackersPub.SelectionSet {
+                nonisolated public struct Post: HackersPub.SelectionSet {
                   @_spi(Unsafe) public let __data: DataDict
                   @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1866,7 +1866,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post.Medium
                   ///
                   /// Parent Type: `PostMedium`
-                  public struct Medium: HackersPub.SelectionSet {
+                  nonisolated public struct Medium: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1893,7 +1893,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post.Actor
                   ///
                   /// Parent Type: `Actor`
-                  public struct Actor: HackersPub.SelectionSet {
+                  nonisolated public struct Actor: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1921,7 +1921,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post.EngagementStats
                   ///
                   /// Parent Type: `PostEngagementStats`
-                  public struct EngagementStats: HackersPub.SelectionSet {
+                  nonisolated public struct EngagementStats: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1946,7 +1946,7 @@ public extension HackersPub {
                   /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post.Mentions
                   ///
                   /// Parent Type: `PostMentionsConnection`
-                  public struct Mentions: HackersPub.SelectionSet {
+                  nonisolated public struct Mentions: HackersPub.SelectionSet {
                     @_spi(Unsafe) public let __data: DataDict
                     @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1964,7 +1964,7 @@ public extension HackersPub {
                     /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post.Mentions.Edge
                     ///
                     /// Parent Type: `PostMentionsConnectionEdge`
-                    public struct Edge: HackersPub.SelectionSet {
+                    nonisolated public struct Edge: HackersPub.SelectionSet {
                       @_spi(Unsafe) public let __data: DataDict
                       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -1982,7 +1982,7 @@ public extension HackersPub {
                       /// Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post.Mentions.Edge.Node
                       ///
                       /// Parent Type: `Actor`
-                      public struct Node: HackersPub.SelectionSet {
+                      nonisolated public struct Node: HackersPub.SelectionSet {
                         @_spi(Unsafe) public let __data: DataDict
                         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -2006,7 +2006,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsOrganizationInvitationNotification
               ///
               /// Parent Type: `OrganizationInvitationNotification`
-              public struct AsOrganizationInvitationNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsOrganizationInvitationNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -2029,7 +2029,7 @@ public extension HackersPub {
               /// Viewer.Notifications.Edge.Node.AsOrganizationConversionRequestNotification
               ///
               /// Parent Type: `OrganizationConversionRequestNotification`
-              public struct AsOrganizationConversionRequestNotification: HackersPub.InlineFragment {
+              nonisolated public struct AsOrganizationConversionRequestNotification: HackersPub.InlineFragment {
                 @_spi(Unsafe) public let __data: DataDict
                 @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -2054,7 +2054,7 @@ public extension HackersPub {
           /// Viewer.Notifications.PageInfo
           ///
           /// Parent Type: `PageInfo`
-          public struct PageInfo: HackersPub.SelectionSet {
+          nonisolated public struct PageInfo: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let AddNewsExcludedPatternResult = Union(
+  nonisolated static let AddNewsExcludedPatternResult = Union(
     name: "AddNewsExcludedPatternResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

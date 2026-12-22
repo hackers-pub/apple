@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct GeneratedAltTextQuery: GraphQLQuery {
+  nonisolated struct GeneratedAltTextQuery: GraphQLQuery {
     public static let operationName: String = "GeneratedAltTextQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -32,7 +32,7 @@ public extension HackersPub {
       "context": context
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -50,7 +50,7 @@ public extension HackersPub {
       /// Node
       ///
       /// Parent Type: `Node`
-      public struct Node: HackersPub.SelectionSet {
+      nonisolated public struct Node: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -68,7 +68,7 @@ public extension HackersPub {
         /// Node.AsMedium
         ///
         /// Parent Type: `Medium`
-        public struct AsMedium: HackersPub.InlineFragment {
+        nonisolated public struct AsMedium: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

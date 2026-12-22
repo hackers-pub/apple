@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct ActorArticlesQuery: GraphQLQuery {
+  nonisolated struct ActorArticlesQuery: GraphQLQuery {
     public static let operationName: String = "ActorArticlesQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -41,7 +41,7 @@ public extension HackersPub {
       "last": last
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -62,7 +62,7 @@ public extension HackersPub {
       /// ActorByHandle
       ///
       /// Parent Type: `Actor`
-      public struct ActorByHandle: HackersPub.SelectionSet {
+      nonisolated public struct ActorByHandle: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -88,7 +88,7 @@ public extension HackersPub {
         /// ActorByHandle.Articles
         ///
         /// Parent Type: `ActorArticlesConnection`
-        public struct Articles: HackersPub.SelectionSet {
+        nonisolated public struct Articles: HackersPub.SelectionSet {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -108,7 +108,7 @@ public extension HackersPub {
           /// ActorByHandle.Articles.Edge
           ///
           /// Parent Type: `ActorArticlesConnectionEdge`
-          public struct Edge: HackersPub.SelectionSet {
+          nonisolated public struct Edge: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -128,7 +128,7 @@ public extension HackersPub {
             /// ActorByHandle.Articles.Edge.Node
             ///
             /// Parent Type: `Article`
-            public struct Node: HackersPub.SelectionSet {
+            nonisolated public struct Node: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -199,7 +199,7 @@ public extension HackersPub {
           /// ActorByHandle.Articles.PageInfo
           ///
           /// Parent Type: `PageInfo`
-          public struct PageInfo: HackersPub.SelectionSet {
+          nonisolated public struct PageInfo: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

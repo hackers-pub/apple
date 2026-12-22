@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let SearchObjectResult = Union(
+  nonisolated static let SearchObjectResult = Union(
     name: "SearchObjectResult",
     possibleTypes: [
       HackersPub.Objects.EmptySearchQueryError.self,

@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct BookmarkPostMutation: GraphQLMutation {
+  nonisolated struct BookmarkPostMutation: GraphQLMutation {
     public static let operationName: String = "BookmarkPostMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["postId": postId] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -37,7 +37,7 @@ public extension HackersPub {
       /// BookmarkPost
       ///
       /// Parent Type: `BookmarkPostResult`
-      public struct BookmarkPost: HackersPub.SelectionSet {
+      nonisolated public struct BookmarkPost: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -59,7 +59,7 @@ public extension HackersPub {
         /// BookmarkPost.AsBookmarkPostPayload
         ///
         /// Parent Type: `BookmarkPostPayload`
-        public struct AsBookmarkPostPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsBookmarkPostPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -78,7 +78,7 @@ public extension HackersPub {
           /// BookmarkPost.AsBookmarkPostPayload.Post
           ///
           /// Parent Type: `Post`
-          public struct Post: HackersPub.SelectionSet {
+          nonisolated public struct Post: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -101,7 +101,7 @@ public extension HackersPub {
         /// BookmarkPost.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -121,7 +121,7 @@ public extension HackersPub {
         /// BookmarkPost.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

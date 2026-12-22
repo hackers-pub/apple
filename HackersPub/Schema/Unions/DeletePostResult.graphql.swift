@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let DeletePostResult = Union(
+  nonisolated static let DeletePostResult = Union(
     name: "DeletePostResult",
     possibleTypes: [
       HackersPub.Objects.DeletePostPayload.self,

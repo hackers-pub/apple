@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let BookmarkPostPayload = ApolloAPI.Object(
+  nonisolated static let BookmarkPostPayload = ApolloAPI.Object(
     typename: "BookmarkPostPayload",
     implementedInterfaces: [],
     keyFields: nil

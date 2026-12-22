@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let AddReactionToPostPayload = ApolloAPI.Object(
+  nonisolated static let AddReactionToPostPayload = ApolloAPI.Object(
     typename: "AddReactionToPostPayload",
     implementedInterfaces: [],
     keyFields: nil

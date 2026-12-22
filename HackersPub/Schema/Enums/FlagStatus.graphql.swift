@@ -5,7 +5,7 @@
 
 public extension HackersPub {
   /// The processing status of an individual report.  Reports are grouped into cases; a report's status follows its case's status when the case is resolved.
-  enum FlagStatus: String, EnumType {
+  nonisolated enum FlagStatus: String, EnumType {
     /// Dismissed; the report was judged not a violation.
     case dismissed = "DISMISSED"
     /// Received and awaiting moderator review.

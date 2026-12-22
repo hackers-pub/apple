@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let Reaction = ApolloAPI.Object(
+  nonisolated static let Reaction = ApolloAPI.Object(
     typename: "Reaction",
     implementedInterfaces: [HackersPub.Interfaces.Node.self],
     keyFields: nil

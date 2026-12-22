@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct SearchObjectQuery: GraphQLQuery {
+  nonisolated struct SearchObjectQuery: GraphQLQuery {
     public static let operationName: String = "SearchObjectQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["query": query] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -38,7 +38,7 @@ public extension HackersPub {
       /// SearchObject
       ///
       /// Parent Type: `SearchObjectResult`
-      public struct SearchObject: HackersPub.SelectionSet {
+      nonisolated public struct SearchObject: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -58,7 +58,7 @@ public extension HackersPub {
         /// SearchObject.AsSearchedObject
         ///
         /// Parent Type: `SearchedObject`
-        public struct AsSearchedObject: HackersPub.InlineFragment {
+        nonisolated public struct AsSearchedObject: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -78,7 +78,7 @@ public extension HackersPub {
         /// SearchObject.AsEmptySearchQueryError
         ///
         /// Parent Type: `EmptySearchQueryError`
-        public struct AsEmptySearchQueryError: HackersPub.InlineFragment {
+        nonisolated public struct AsEmptySearchQueryError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

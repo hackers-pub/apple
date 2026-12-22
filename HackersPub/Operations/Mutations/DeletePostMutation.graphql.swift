@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct DeletePostMutation: GraphQLMutation {
+  nonisolated struct DeletePostMutation: GraphQLMutation {
     public static let operationName: String = "DeletePostMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["id": id] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -37,7 +37,7 @@ public extension HackersPub {
       /// DeletePost
       ///
       /// Parent Type: `DeletePostResult`
-      public struct DeletePost: HackersPub.SelectionSet {
+      nonisolated public struct DeletePost: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -61,7 +61,7 @@ public extension HackersPub {
         /// DeletePost.AsDeletePostPayload
         ///
         /// Parent Type: `DeletePostPayload`
-        public struct AsDeletePostPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsDeletePostPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -81,7 +81,7 @@ public extension HackersPub {
         /// DeletePost.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -101,7 +101,7 @@ public extension HackersPub {
         /// DeletePost.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -121,7 +121,7 @@ public extension HackersPub {
         /// DeletePost.AsSharedPostDeletionNotAllowedError
         ///
         /// Parent Type: `SharedPostDeletionNotAllowedError`
-        public struct AsSharedPostDeletionNotAllowedError: HackersPub.InlineFragment {
+        nonisolated public struct AsSharedPostDeletionNotAllowedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

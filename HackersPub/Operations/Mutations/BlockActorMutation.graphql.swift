@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct BlockActorMutation: GraphQLMutation {
+  nonisolated struct BlockActorMutation: GraphQLMutation {
     public static let operationName: String = "BlockActorMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["actorId": actorId] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -37,7 +37,7 @@ public extension HackersPub {
       /// BlockActor
       ///
       /// Parent Type: `BlockActorResult`
-      public struct BlockActor: HackersPub.SelectionSet {
+      nonisolated public struct BlockActor: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -59,7 +59,7 @@ public extension HackersPub {
         /// BlockActor.AsBlockActorPayload
         ///
         /// Parent Type: `BlockActorPayload`
-        public struct AsBlockActorPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsBlockActorPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -80,7 +80,7 @@ public extension HackersPub {
           /// BlockActor.AsBlockActorPayload.Blockee
           ///
           /// Parent Type: `Actor`
-          public struct Blockee: HackersPub.SelectionSet {
+          nonisolated public struct Blockee: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -99,7 +99,7 @@ public extension HackersPub {
           /// BlockActor.AsBlockActorPayload.Blocker
           ///
           /// Parent Type: `Actor`
-          public struct Blocker: HackersPub.SelectionSet {
+          nonisolated public struct Blocker: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -119,7 +119,7 @@ public extension HackersPub {
         /// BlockActor.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -139,7 +139,7 @@ public extension HackersPub {
         /// BlockActor.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

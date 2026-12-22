@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let UnsharePostResult = Union(
+  nonisolated static let UnsharePostResult = Union(
     name: "UnsharePostResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

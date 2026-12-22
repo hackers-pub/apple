@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let PostQuotesConnectionEdge = ApolloAPI.Object(
+  nonisolated static let PostQuotesConnectionEdge = ApolloAPI.Object(
     typename: "PostQuotesConnectionEdge",
     implementedInterfaces: [],
     keyFields: nil

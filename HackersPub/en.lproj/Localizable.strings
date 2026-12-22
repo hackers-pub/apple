@@ -713,3 +713,7 @@
 "settings.safariExtension.step3" = "Tap Hackers' Pub in the Page Menu and choose Always Allow on Every Website for automatic detection.";
 "settings.safariExtension.stepsFooter" = "You can also manage this anytime in iOS Settings → Apps → Safari → Extensions → Hackers' Pub.";
 "settings.safariExtension.behaviorHeader" = "When ActivityPub Is Detected";
+/* The article's title and the languages follow below */
+"notifications.message.translationSourceChanged.review" = "The original of an article changed. Please review its translations.";
+/* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
+"notifications.message.invitationsGranted.byActor" = "%1$@ gave you %2$d invitations";

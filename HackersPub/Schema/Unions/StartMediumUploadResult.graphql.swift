@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let StartMediumUploadResult = Union(
+  nonisolated static let StartMediumUploadResult = Union(
     name: "StartMediumUploadResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

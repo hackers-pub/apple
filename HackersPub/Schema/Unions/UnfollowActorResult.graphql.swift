@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let UnfollowActorResult = Union(
+  nonisolated static let UnfollowActorResult = Union(
     name: "UnfollowActorResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

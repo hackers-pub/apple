@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct LoginByPasskeyMutation: GraphQLMutation {
+  nonisolated struct LoginByPasskeyMutation: GraphQLMutation {
     public static let operationName: String = "LoginByPasskeyMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -28,7 +28,7 @@ public extension HackersPub {
       "authenticationResponse": authenticationResponse
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -49,7 +49,7 @@ public extension HackersPub {
       /// LoginByPasskey
       ///
       /// Parent Type: `LoginByPasskeyResult`
-      public struct LoginByPasskey: HackersPub.SelectionSet {
+      nonisolated public struct LoginByPasskey: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -67,7 +67,7 @@ public extension HackersPub {
         /// LoginByPasskey.AsSession
         ///
         /// Parent Type: `Session`
-        public struct AsSession: HackersPub.InlineFragment {
+        nonisolated public struct AsSession: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -89,7 +89,7 @@ public extension HackersPub {
           /// LoginByPasskey.AsSession.Account
           ///
           /// Parent Type: `Account`
-          public struct Account: HackersPub.SelectionSet {
+          nonisolated public struct Account: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

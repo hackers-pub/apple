@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// A login session for an account.
-  static let Session = ApolloAPI.Object(
+  nonisolated static let Session = ApolloAPI.Object(
     typename: "Session",
     implementedInterfaces: [],
     keyFields: nil

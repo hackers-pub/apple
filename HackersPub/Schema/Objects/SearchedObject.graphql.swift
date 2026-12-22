@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// Result of a searchObject lookup: a local redirect URL pointing to the matched actor's profile page or post.
-  static let SearchedObject = ApolloAPI.Object(
+  nonisolated static let SearchedObject = ApolloAPI.Object(
     typename: "SearchedObject",
     implementedInterfaces: [],
     keyFields: nil

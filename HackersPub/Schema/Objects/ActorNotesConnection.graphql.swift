@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let ActorNotesConnection = ApolloAPI.Object(
+  nonisolated static let ActorNotesConnection = ApolloAPI.Object(
     typename: "ActorNotesConnection",
     implementedInterfaces: [],
     keyFields: nil

@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let MediumUploadHeader = ApolloAPI.Object(
+  nonisolated static let MediumUploadHeader = ApolloAPI.Object(
     typename: "MediumUploadHeader",
     implementedInterfaces: [],
     keyFields: nil

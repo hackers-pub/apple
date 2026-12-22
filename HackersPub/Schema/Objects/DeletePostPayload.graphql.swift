@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let DeletePostPayload = ApolloAPI.Object(
+  nonisolated static let DeletePostPayload = ApolloAPI.Object(
     typename: "DeletePostPayload",
     implementedInterfaces: [],
     keyFields: nil

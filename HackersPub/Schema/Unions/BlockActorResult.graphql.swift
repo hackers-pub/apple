@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let BlockActorResult = Union(
+  nonisolated static let BlockActorResult = Union(
     name: "BlockActorResult",
     possibleTypes: [
       HackersPub.Objects.BlockActorPayload.self,

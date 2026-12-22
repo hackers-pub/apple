@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let UpdateArticleResult = Union(
+  nonisolated static let UpdateArticleResult = Union(
     name: "UpdateArticleResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

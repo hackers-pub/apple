@@ -4,7 +4,7 @@
 @_spi(Internal) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct CreateNoteMediumInput: InputObject {
+  nonisolated struct CreateNoteMediumInput: InputObject {
     @_spi(Unsafe) public private(set) var __data: InputDict
 
     @_spi(Unsafe) public init(_ data: InputDict) {

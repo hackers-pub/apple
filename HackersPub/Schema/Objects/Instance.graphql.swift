@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let Instance = ApolloAPI.Object(
+  nonisolated static let Instance = ApolloAPI.Object(
     typename: "Instance",
     implementedInterfaces: [HackersPub.Interfaces.Node.self],
     keyFields: nil

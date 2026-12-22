@@ -5,7 +5,7 @@
 
 public extension HackersPub {
   /// Ordering for the `newsStories` feed of shared links.
-  enum NewsOrder: String, EnumType {
+  nonisolated enum NewsOrder: String, EnumType {
     /// Highest total weighted engagement mass first, ignoring recency: an all-time-best view rather than what is hot right now.
     case allTime = "ALL_TIME"
     /// Most recently first-shared links first, ignoring engagement.

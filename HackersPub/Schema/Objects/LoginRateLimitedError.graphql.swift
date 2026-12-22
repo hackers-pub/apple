@@ -5,7 +5,7 @@ import ApolloAPI
 
 public extension HackersPub.Objects {
   /// Returned when the sign-in email throttle rejects this request. Wait `retryAfter` seconds before trying again.
-  static let LoginRateLimitedError = ApolloAPI.Object(
+  nonisolated static let LoginRateLimitedError = ApolloAPI.Object(
     typename: "LoginRateLimitedError",
     implementedInterfaces: [],
     keyFields: nil

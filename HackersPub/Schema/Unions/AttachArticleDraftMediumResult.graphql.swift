@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let AttachArticleDraftMediumResult = Union(
+  nonisolated static let AttachArticleDraftMediumResult = Union(
     name: "AttachArticleDraftMediumResult",
     possibleTypes: [
       HackersPub.Objects.AttachArticleDraftMediumPayload.self,

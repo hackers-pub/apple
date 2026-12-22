@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct NewsStoriesQuery: GraphQLQuery {
+  nonisolated struct NewsStoriesQuery: GraphQLQuery {
     public static let operationName: String = "NewsStoriesQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -32,7 +32,7 @@ public extension HackersPub {
       "first": first
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -57,7 +57,7 @@ public extension HackersPub {
       /// Viewer
       ///
       /// Parent Type: `Account`
-      public struct Viewer: HackersPub.SelectionSet {
+      nonisolated public struct Viewer: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -79,7 +79,7 @@ public extension HackersPub {
       /// NewsStories
       ///
       /// Parent Type: `QueryNewsStoriesConnection`
-      public struct NewsStories: HackersPub.SelectionSet {
+      nonisolated public struct NewsStories: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -99,7 +99,7 @@ public extension HackersPub {
         /// NewsStories.Edge
         ///
         /// Parent Type: `QueryNewsStoriesConnectionEdge`
-        public struct Edge: HackersPub.SelectionSet {
+        nonisolated public struct Edge: HackersPub.SelectionSet {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -119,7 +119,7 @@ public extension HackersPub {
           /// NewsStories.Edge.Node
           ///
           /// Parent Type: `PostLink`
-          public struct Node: HackersPub.SelectionSet {
+          nonisolated public struct Node: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -160,7 +160,7 @@ public extension HackersPub {
             /// NewsStories.Edge.Node.Image
             ///
             /// Parent Type: `PostLinkImage`
-            public struct Image: HackersPub.SelectionSet {
+            nonisolated public struct Image: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -187,7 +187,7 @@ public extension HackersPub {
         /// NewsStories.PageInfo
         ///
         /// Parent Type: `PageInfo`
-        public struct PageInfo: HackersPub.SelectionSet {
+        nonisolated public struct PageInfo: HackersPub.SelectionSet {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

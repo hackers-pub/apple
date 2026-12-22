@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct PublishArticleDraftMutation: GraphQLMutation {
+  nonisolated struct PublishArticleDraftMutation: GraphQLMutation {
     public static let operationName: String = "PublishArticleDraftMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -36,7 +36,7 @@ public extension HackersPub {
       "allowLlmTranslation": allowLlmTranslation
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -59,7 +59,7 @@ public extension HackersPub {
       /// PublishArticleDraft
       ///
       /// Parent Type: `PublishArticleDraftResult`
-      public struct PublishArticleDraft: HackersPub.SelectionSet {
+      nonisolated public struct PublishArticleDraft: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -81,7 +81,7 @@ public extension HackersPub {
         /// PublishArticleDraft.AsPublishArticleDraftPayload
         ///
         /// Parent Type: `PublishArticleDraftPayload`
-        public struct AsPublishArticleDraftPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsPublishArticleDraftPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -102,7 +102,7 @@ public extension HackersPub {
           /// PublishArticleDraft.AsPublishArticleDraftPayload.Article
           ///
           /// Parent Type: `Article`
-          public struct Article: HackersPub.SelectionSet {
+          nonisolated public struct Article: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -128,7 +128,7 @@ public extension HackersPub {
         /// PublishArticleDraft.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -148,7 +148,7 @@ public extension HackersPub {
         /// PublishArticleDraft.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

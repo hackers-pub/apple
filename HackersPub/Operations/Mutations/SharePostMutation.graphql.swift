@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct SharePostMutation: GraphQLMutation {
+  nonisolated struct SharePostMutation: GraphQLMutation {
     public static let operationName: String = "SharePostMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["postId": postId] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -37,7 +37,7 @@ public extension HackersPub {
       /// SharePost
       ///
       /// Parent Type: `SharePostResult`
-      public struct SharePost: HackersPub.SelectionSet {
+      nonisolated public struct SharePost: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -59,7 +59,7 @@ public extension HackersPub {
         /// SharePost.AsSharePostPayload
         ///
         /// Parent Type: `SharePostPayload`
-        public struct AsSharePostPayload: HackersPub.InlineFragment {
+        nonisolated public struct AsSharePostPayload: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -80,7 +80,7 @@ public extension HackersPub {
           /// SharePost.AsSharePostPayload.OriginalPost
           ///
           /// Parent Type: `Post`
-          public struct OriginalPost: HackersPub.SelectionSet {
+          nonisolated public struct OriginalPost: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -106,7 +106,7 @@ public extension HackersPub {
             /// SharePost.AsSharePostPayload.OriginalPost.EngagementStats
             ///
             /// Parent Type: `PostEngagementStats`
-            public struct EngagementStats: HackersPub.SelectionSet {
+            nonisolated public struct EngagementStats: HackersPub.SelectionSet {
               @_spi(Unsafe) public let __data: DataDict
               @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -132,7 +132,7 @@ public extension HackersPub {
           /// SharePost.AsSharePostPayload.Share
           ///
           /// Parent Type: `Post`
-          public struct Share: HackersPub.SelectionSet {
+          nonisolated public struct Share: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -152,7 +152,7 @@ public extension HackersPub {
         /// SharePost.AsInvalidInputError
         ///
         /// Parent Type: `InvalidInputError`
-        public struct AsInvalidInputError: HackersPub.InlineFragment {
+        nonisolated public struct AsInvalidInputError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -172,7 +172,7 @@ public extension HackersPub {
         /// SharePost.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

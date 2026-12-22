@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let ReactionGroupReactorsConnectionEdge = ApolloAPI.Object(
+  nonisolated static let ReactionGroupReactorsConnectionEdge = ApolloAPI.Object(
     typename: "ReactionGroupReactorsConnectionEdge",
     implementedInterfaces: [],
     keyFields: nil

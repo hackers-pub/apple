@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let RemoveReactionFromPostResult = Union(
+  nonisolated static let RemoveReactionFromPostResult = Union(
     name: "RemoveReactionFromPostResult",
     possibleTypes: [
       HackersPub.Objects.InvalidInputError.self,

@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct ReportTargetQuery: GraphQLQuery {
+  nonisolated struct ReportTargetQuery: GraphQLQuery {
     public static let operationName: String = "ReportTargetQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -20,7 +20,7 @@ public extension HackersPub {
 
     @_spi(Unsafe) public var __variables: Variables? { ["id": id] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -38,7 +38,7 @@ public extension HackersPub {
       /// Node
       ///
       /// Parent Type: `Node`
-      public struct Node: HackersPub.SelectionSet {
+      nonisolated public struct Node: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -58,7 +58,7 @@ public extension HackersPub {
         /// Node.AsActor
         ///
         /// Parent Type: `Actor`
-        public struct AsActor: HackersPub.InlineFragment {
+        nonisolated public struct AsActor: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -84,7 +84,7 @@ public extension HackersPub {
         /// Node.AsPost
         ///
         /// Parent Type: `Post`
-        public struct AsPost: HackersPub.InlineFragment {
+        nonisolated public struct AsPost: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -106,7 +106,7 @@ public extension HackersPub {
           /// Node.AsPost.Actor
           ///
           /// Parent Type: `Actor`
-          public struct Actor: HackersPub.SelectionSet {
+          nonisolated public struct Actor: HackersPub.SelectionSet {
             @_spi(Unsafe) public let __data: DataDict
             @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 

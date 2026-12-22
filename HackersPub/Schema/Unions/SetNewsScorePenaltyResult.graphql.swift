@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Unions {
-  static let SetNewsScorePenaltyResult = Union(
+  nonisolated static let SetNewsScorePenaltyResult = Union(
     name: "SetNewsScorePenaltyResult",
     possibleTypes: [
       HackersPub.Objects.NotAuthenticatedError.self,

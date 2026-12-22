@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let InvalidInputError = ApolloAPI.Object(
+  nonisolated static let InvalidInputError = ApolloAPI.Object(
     typename: "InvalidInputError",
     implementedInterfaces: [],
     keyFields: nil

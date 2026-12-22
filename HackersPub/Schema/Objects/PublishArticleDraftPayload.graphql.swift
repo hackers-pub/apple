@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let PublishArticleDraftPayload = ApolloAPI.Object(
+  nonisolated static let PublishArticleDraftPayload = ApolloAPI.Object(
     typename: "PublishArticleDraftPayload",
     implementedInterfaces: [],
     keyFields: nil

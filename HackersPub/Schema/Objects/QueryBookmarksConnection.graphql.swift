@@ -4,7 +4,7 @@
 import ApolloAPI
 
 public extension HackersPub.Objects {
-  static let QueryBookmarksConnection = ApolloAPI.Object(
+  nonisolated static let QueryBookmarksConnection = ApolloAPI.Object(
     typename: "QueryBookmarksConnection",
     implementedInterfaces: [],
     keyFields: nil

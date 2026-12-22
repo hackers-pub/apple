@@ -5,7 +5,7 @@
 @_spi(Execution) @_spi(Unsafe) import ApolloAPI
 
 public extension HackersPub {
-  struct SetNewsScorePenaltyMutation: GraphQLMutation {
+  nonisolated struct SetNewsScorePenaltyMutation: GraphQLMutation {
     public static let operationName: String = "SetNewsScorePenaltyMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
@@ -28,7 +28,7 @@ public extension HackersPub {
       "penalty": penalty
     ] }
 
-    public struct Data: HackersPub.SelectionSet {
+    nonisolated public struct Data: HackersPub.SelectionSet {
       @_spi(Unsafe) public let __data: DataDict
       @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -49,7 +49,7 @@ public extension HackersPub {
       /// SetNewsScorePenalty
       ///
       /// Parent Type: `SetNewsScorePenaltyResult`
-      public struct SetNewsScorePenalty: HackersPub.SelectionSet {
+      nonisolated public struct SetNewsScorePenalty: HackersPub.SelectionSet {
         @_spi(Unsafe) public let __data: DataDict
         @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -71,7 +71,7 @@ public extension HackersPub {
         /// SetNewsScorePenalty.AsPostLink
         ///
         /// Parent Type: `PostLink`
-        public struct AsPostLink: HackersPub.InlineFragment {
+        nonisolated public struct AsPostLink: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -94,7 +94,7 @@ public extension HackersPub {
         /// SetNewsScorePenalty.AsNotAuthenticatedError
         ///
         /// Parent Type: `NotAuthenticatedError`
-        public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthenticatedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -114,7 +114,7 @@ public extension HackersPub {
         /// SetNewsScorePenalty.AsNotAuthorizedError
         ///
         /// Parent Type: `NotAuthorizedError`
-        public struct AsNotAuthorizedError: HackersPub.InlineFragment {
+        nonisolated public struct AsNotAuthorizedError: HackersPub.InlineFragment {
           @_spi(Unsafe) public let __data: DataDict
           @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
 
