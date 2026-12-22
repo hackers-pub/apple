@@ -322,17 +322,17 @@ enum ApolloSQLiteCacheMetric {
     }
 }
 
-/// Create a persistent SQLite cache
-private let store = ApolloStore(cache: ApolloCacheConfiguration.app.makeNormalizedCache())
+func makeApolloClient(cacheConfiguration: ApolloCacheConfiguration) -> ApolloClient {
+    let store = ApolloStore(cache: cacheConfiguration.makeNormalizedCache())
+    return ApolloClient(
+        networkTransport: RequestChainNetworkTransport(
+            urlSession: urlSession,
+            interceptorProvider: CustomInterceptorProvider(),
+            store: store,
+            endpointURL: url
+        ),
+        store: store
+    )
+}
 
-private let networkTransport = RequestChainNetworkTransport(
-    urlSession: urlSession,
-    interceptorProvider: CustomInterceptorProvider(),
-    store: store,
-    endpointURL: url
-)
-
-let apolloClient = ApolloClient(
-    networkTransport: networkTransport,
-    store: store
-)
+let apolloClient = makeApolloClient(cacheConfiguration: .app)

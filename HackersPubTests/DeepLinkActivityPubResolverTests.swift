@@ -1,5 +1,6 @@
 import Foundation
 @testable import HackersPub
+import Synchronization
 import Testing
 
 private actor ActivityPubLookupRecorder {
@@ -13,6 +14,32 @@ private actor ActivityPubLookupRecorder {
     func search(_ query: String) async throws -> String? {
         queries.append(query)
         return try await responder(query)
+    }
+}
+
+/// Sleeping advances the time at once, so waiting takes no real time.
+private final class ManualClock: Clock {
+    struct Instant: InstantProtocol {
+        var offset: Duration
+
+        func advanced(by duration: Duration) -> Self { Self(offset: offset + duration) }
+        func duration(to other: Self) -> Duration { other.offset - offset }
+        static func < (lhs: Self, rhs: Self) -> Bool { lhs.offset < rhs.offset }
+    }
+
+    private let time = Mutex(Duration.zero)
+    private let onSleep: @MainActor @Sendable (Duration) -> Void
+
+    init(onSleep: @escaping @MainActor @Sendable (Duration) -> Void = { _ in }) {
+        self.onSleep = onSleep
+    }
+
+    var now: Instant { Instant(offset: time.withLock { $0 }) }
+    var minimumResolution: Duration { .zero }
+
+    func sleep(until deadline: Instant, tolerance _: Duration?) async throws {
+        time.withLock { $0 = max($0, deadline.offset) }
+        await onSleep(deadline.offset)
     }
 }
 
@@ -198,6 +225,13 @@ struct DeepLinkActivityPubResolverTests {
         var openedExternally: [URL] = []
         let router = ExternalURLRouter(systemOpener: { openedExternally.append($0) })
         var wasAuthenticatedWhenResolved = false
+        // The session arrives while the navigator waits for it.
+        let clock = ManualClock { elapsed in
+            guard elapsed >= .milliseconds(20) else { return }
+            #expect(coordinator.isResolvingActivityPubRoute)
+            auth.isAuthenticated = true
+            auth.isLoading = false
+        }
 
         let dependencies = DeepLinkNavigator.ActivityPubDependencies(
             resolveObject: { _, _ in
@@ -208,7 +242,8 @@ struct DeepLinkActivityPubResolverTests {
                 await DeepLinkNavigator.waitForSessionLoad(
                     authManager: auth,
                     pollInterval: .milliseconds(5),
-                    maxWait: .seconds(1)
+                    maxWait: .seconds(1),
+                    clock: clock
                 )
             }
         )
@@ -227,10 +262,6 @@ struct DeepLinkActivityPubResolverTests {
         )
 
         #expect(coordinator.isResolvingActivityPubRoute)
-
-        try await Task.sleep(for: .milliseconds(20))
-        auth.isAuthenticated = true
-        auth.isLoading = false
 
         await task.value
 
@@ -334,6 +365,7 @@ struct DeepLinkActivityPubResolverTests {
         let coordinator = NavigationCoordinator()
         let router = ExternalURLRouter()
         let pageURL = "https://mastodon.social/@gargron"
+        let clock = ManualClock()
 
         let task = try #require(
             DeepLinkNavigator.open(
@@ -347,7 +379,8 @@ struct DeepLinkActivityPubResolverTests {
                         await DeepLinkNavigator.waitForSessionLoad(
                             authManager: auth,
                             pollInterval: .milliseconds(5),
-                            maxWait: .milliseconds(15)
+                            maxWait: .milliseconds(15),
+                            clock: clock
                         )
                     }
                 )
@@ -356,6 +389,7 @@ struct DeepLinkActivityPubResolverTests {
 
         await task.value
 
+        #expect(clock.now.offset == .milliseconds(15))
         #expect(!coordinator.isResolvingActivityPubRoute)
         #expect(
             coordinator.rootError == .activityPubNetworkError(
@@ -365,17 +399,12 @@ struct DeepLinkActivityPubResolverTests {
         )
     }
 
-    @Test @MainActor func waitForSessionLoadExitsImmediatelyOnceAuthenticatedEvenIfViewerFetchPending() async throws {
+    @Test @MainActor func waitForSessionLoadDoesNotWaitOnceAuthenticatedEvenIfTheViewerIsStillLoading() async {
         let auth = ColdStartAuthStub(isAuthenticated: true, isLoading: true)
-        let clock = ContinuousClock()
-        let elapsed = await clock.measure {
-            await DeepLinkNavigator.waitForSessionLoad(
-                authManager: auth,
-                pollInterval: .milliseconds(50),
-                maxWait: .seconds(5)
-            )
-        }
+        let clock = ManualClock()
 
-        #expect(elapsed < .milliseconds(200))
+        await DeepLinkNavigator.waitForSessionLoad(authManager: auth, clock: clock)
+
+        #expect(clock.now.offset == .zero)
     }
 }

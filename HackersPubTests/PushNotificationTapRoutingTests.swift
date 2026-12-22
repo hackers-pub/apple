@@ -80,6 +80,44 @@ struct PushNotificationTapRoutingTests {
         #expect(navigation.paths.values.allSatisfy { $0.isEmpty })
     }
 
+    @Test func aTapOpensOnlyInTheWindowItBelongsTo() {
+        let coordinator = makeCoordinator()
+        let (first, second) = (NavigationCoordinator(), NavigationCoordinator())
+        coordinator.receiveNotificationResponse(replyPayload(account: sessionA.accountID), targetSceneID: "second")
+
+        #expect(!dispatch(coordinator, in: "first", to: first))
+        #expect(coordinator.pendingPayload != nil)
+        #expect(first.paths.isEmpty)
+
+        #expect(dispatch(coordinator, in: "second", to: second))
+        #expect(coordinator.pendingPayload == nil)
+        #expect(second.paths[.notifications] == [.post(id: "Tm90ZTp4")])
+        #expect(first.currentTab == .timeline)
+    }
+
+    @Test func aTapWithoutAWindowGoesToTheFirstOneThatIsReady() {
+        let coordinator = makeCoordinator()
+        // An earlier tap for a window that is gone must not hold back the next one.
+        coordinator.receiveNotificationResponse(replyPayload(account: sessionA.accountID), targetSceneID: "gone")
+        coordinator.receiveNotificationResponse(replyPayload(account: sessionA.accountID))
+
+        #expect(dispatch(coordinator, in: "first", to: NavigationCoordinator()))
+    }
+
+    private func dispatch(
+        _ coordinator: PushNotificationCoordinator,
+        in sceneID: String,
+        to navigation: NavigationCoordinator
+    ) -> Bool {
+        coordinator.dispatchPendingRoute(
+            authLoaded: true,
+            signedIn: true,
+            currentAccountNodeID: sessionA.accountID,
+            sceneID: sceneID,
+            navigationCoordinator: navigation
+        )
+    }
+
     @Test func dispatchRoutesEachDestination() {
         let navigation = NavigationCoordinator()
         PushNotificationCoordinator.dispatch(.profile(handle: "alice@hackers.pub"), navigationCoordinator: navigation)

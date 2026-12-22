@@ -122,6 +122,8 @@ class AuthManager {
     private let sessionCredentialStore: any SessionCredentialStore
     private let sessionInvalidationStore: any SessionInvalidationStore
     private let setMonitoringIdentity: (AuthMonitoringIdentity?) -> Void
+    /// Forgets what the previous account shared, saved and followed.
+    private let resetViewerState: @MainActor () -> Void
     private let credentialOperationLane = SessionCredentialOperationLane()
     /// Push target cleanup around sign-out; `nil` in tests that do not exercise push.
     private let pushLifecycle: (any PushSessionLifecycleHandling)?
@@ -160,12 +162,18 @@ class AuthManager {
                     return user
                 })
             },
-            pushLifecycle: PushNotificationCoordinator.shared
+            pushLifecycle: PushNotificationCoordinator.shared,
+            resetViewerState: Self.resetSharedViewerState
         )
         observeProtectedDataAvailability()
         Task {
             await loadSession()
         }
+    }
+
+    static func resetSharedViewerState() {
+        PostInteractionStore.shared.reset()
+        ActorRelationshipCoordinator.shared.reset()
     }
 
     private static var launchCredentialStore: any SessionCredentialStore {
@@ -189,7 +197,8 @@ class AuthManager {
         passkeyAuthorizer: any PasskeyAuthorizing = PasskeyService.shared,
         setMonitoringIdentity: @escaping (AuthMonitoringIdentity?) -> Void = { _ in },
         pushLifecycle: (any PushSessionLifecycleHandling)? = nil,
-        pushUnregisterTimeout: Duration = .seconds(3)
+        pushUnregisterTimeout: Duration = .seconds(3),
+        resetViewerState: @escaping @MainActor () -> Void = {}
     ) {
         self.client = client
         self.passkeyAuthorizer = passkeyAuthorizer
@@ -198,6 +207,7 @@ class AuthManager {
         self.setMonitoringIdentity = setMonitoringIdentity
         self.pushLifecycle = pushLifecycle
         self.pushUnregisterTimeout = pushUnregisterTimeout
+        self.resetViewerState = resetViewerState
     }
 
     init(
@@ -210,6 +220,7 @@ class AuthManager {
         sessionCredentialStore = KeychainHelper.shared
         sessionInvalidationStore = UserDefaultsSessionInvalidationStore.shared
         setMonitoringIdentity = { _ in }
+        resetViewerState = {}
         pushLifecycle = nil
         pushUnregisterTimeout = .seconds(3)
         sessionToken = authenticatedSessionToken
@@ -459,6 +470,7 @@ class AuthManager {
         activePasskeyListRequestID = nil
         passkeyListLoadState.finishLoading()
         isAuthenticated = false
+        resetViewerState()
     }
 
     private func finishPendingSessionInvalidation(
@@ -671,10 +683,13 @@ class AuthManager {
     private func installSessionToken(_ token: String) {
         needsProtectedDataRetry = false
         sessionGeneration &+= 1
-        if sessionToken != token {
-            setMonitoringIdentity(nil)
-        }
+        let isNewSession = sessionToken != token
         sessionToken = token
+        if isNewSession {
+            setMonitoringIdentity(nil)
+            // Also covers what a guest or a late response of the previous session left behind.
+            resetViewerState()
+        }
         // A persisted credential is usable offline while viewer verification is pending.
         isAuthenticated = true
     }

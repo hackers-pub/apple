@@ -266,15 +266,16 @@ enum DeepLinkNavigator {
         return task
     }
 
-    static func waitForSessionLoad(
+    static func waitForSessionLoad<C: Clock>(
         authManager: any DeepLinkAuthenticating,
         pollInterval: Duration = .milliseconds(50),
-        maxWait: Duration = .seconds(5)
-    ) async {
+        maxWait: Duration = .seconds(5),
+        clock: C = ContinuousClock()
+    ) async where C.Duration == Duration {
         guard authManager.isLoading, !authManager.isAuthenticated else { return }
-        let deadline = ContinuousClock.now + maxWait
-        while authManager.isLoading && !authManager.isAuthenticated && !Task.isCancelled && ContinuousClock.now < deadline {
-            try? await Task.sleep(for: pollInterval)
+        let deadline = clock.now.advanced(by: maxWait)
+        while authManager.isLoading && !authManager.isAuthenticated && !Task.isCancelled && clock.now < deadline {
+            try? await clock.sleep(for: pollInterval)
         }
     }
 

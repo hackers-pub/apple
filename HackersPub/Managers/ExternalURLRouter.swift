@@ -96,17 +96,23 @@ final class BrowserSheetPresentationAdapter {
 @MainActor
 @Observable
 final class ExternalURLRouter {
-    static let shared = ExternalURLRouter()
+    /// For callers that do not know their window: opens links in the frontmost one.
+    static let shared = ExternalURLRouter(forwardingTo: { SceneDirectory.shared.frontmost?.externalURLRouter })
 
     static let useInAppBrowserKey = "links.useInAppBrowser"
 
     private var browserPresentation = BrowserPresentationCoordinator()
     private let systemOpener: @MainActor (URL) -> Void
+    private let windowRouter: @MainActor () -> ExternalURLRouter?
 
     /// `systemOpener` hands non-browser routes to the OS. Tests inject a
     /// recorder so they can prove a disallowed URL never reaches the system.
-    init(systemOpener: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) }) {
+    init(
+        systemOpener: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
+        forwardingTo windowRouter: @escaping @MainActor () -> ExternalURLRouter? = { nil }
+    ) {
         self.systemOpener = systemOpener
+        self.windowRouter = windowRouter
     }
 
     var destination: InAppBrowserDestination? {
@@ -165,6 +171,10 @@ final class ExternalURLRouter {
     }
 
     private func enqueueBrowser(_ url: URL) {
+        if let windowRouter = windowRouter() {
+            windowRouter.enqueueBrowser(url)
+            return
+        }
         let destination = InAppBrowserDestination(url: url)
         browserPresentation.enqueue(destination)
     }

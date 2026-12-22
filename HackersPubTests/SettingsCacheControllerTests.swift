@@ -135,20 +135,20 @@ struct SettingsCacheControllerTests {
         #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fileURL) < 100_000)
     }
 
-    @Test func appSingletonClientUsesTheVacuumingNormalizedCacheConfiguration() async throws {
-        let fileURL = try #require(ApolloCacheConfiguration.app.fileURL)
-        let records = cacheRecords()
+    /// The app's client comes from the same function, with its own file.
+    @Test func theAppClientReclaimsDiskSpaceWhenItsCacheIsCleared() async throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let fileURL = directoryURL.appendingPathComponent("client.sqlite")
+        let client = makeApolloClient(cacheConfiguration: ApolloCacheConfiguration(fileURL: fileURL))
 
-        try await apolloClient.clearCache()
-        let emptyDatabaseSize = try ApolloSQLiteCacheMetric.physicalSize(at: fileURL)
-        try await apolloClient.store.publish(records: records)
-        let sizeBeforeClear = try ApolloSQLiteCacheMetric.physicalSize(at: fileURL)
-        try await apolloClient.clearCache()
-        let sizeAfterClear = try ApolloSQLiteCacheMetric.physicalSize(at: fileURL)
+        let emptySize = try ApolloSQLiteCacheMetric.physicalSize(at: fileURL)
+        try await client.store.publish(records: cacheRecords())
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fileURL) > 1_000_000)
+        try await client.clearCache()
 
-        #expect(sizeBeforeClear > 1_000_000)
-        #expect(sizeAfterClear * 4 < sizeBeforeClear)
-        #expect(sizeAfterClear <= emptyDatabaseSize + 16384)
+        #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fileURL) <= emptySize + 16384)
     }
 
     @Test func cacheSizePropagatesBackingFailure() async {

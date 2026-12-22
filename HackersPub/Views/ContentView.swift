@@ -173,11 +173,14 @@ enum NotificationsListVisibilityPolicy {
 
 // swiftlint:disable:next type_body_length
 struct ContentView: View {
+    private static let companionRequestedKey = "layout.notificationsCompanionRequested"
+
     @State private var searchText = ""
     @State private var searchSubmitRequest: SearchSubmitRequest?
     @State private var routerSearchRequest: SearchRequest?
     @State private var searchSubmitGeneration = 0
     @Environment(AuthManager.self) private var authManager
+    @Environment(SceneState.self) private var sceneState
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(NotificationReadState.self) private var notificationReadState
     @Environment(ExternalURLRouter.self) private var externalURLRouter
@@ -193,12 +196,14 @@ struct ContentView: View {
             TabCustomizationStorage.load(for: context.scope)
         }
     )
-    @State private var selectedTab: String = "timeline"
+    @State private var selectedTab: AppTab = .timeline
     @State private var showingComposeView = false
     @State private var notificationFeedController = NotificationFeedController()
     @State private var containerWidth: CGFloat = 0
-    @AppStorage("layout.notificationsCompanionRequested")
-    private var isNotificationsCompanionRequested = false
+    /// Each window has its own companion column. A new window starts with the last choice.
+    @State private var isNotificationsCompanionRequested = UserDefaults.standard.bool(
+        forKey: Self.companionRequestedKey
+    )
     @State private var isNotificationsCompanionPresented = false
     @State private var pushCoordinator = PushNotificationCoordinator.shared
 
@@ -221,19 +226,6 @@ struct ContentView: View {
         } message: {
             Text(rootNoticePresentation.message)
         }
-        .overlay(alignment: .bottom) {
-            if navigationCoordinator.isResolvingActivityPubRoute {
-                ActivityPubResolutionBanner(
-                    onCancel: {
-                        navigationCoordinator.cancelActivityPubResolution()
-                    }
-                )
-                .padding(.horizontal, 16)
-                .padding(.bottom, 76)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.snappy(duration: 0.25), value: navigationCoordinator.isResolvingActivityPubRoute)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { width in
@@ -245,6 +237,9 @@ struct ContentView: View {
         .onChange(of: authManager.isLoading) { _, _ in
             dispatchPendingPushRoute()
         }
+        .onChange(of: sceneState.id) { _, _ in
+            dispatchPendingPushRoute()
+        }
     }
 
     private var mainContent: some View {
@@ -254,10 +249,11 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.timeline", comment: "Timeline tab"),
                         systemImage: "house",
-                        value: "timeline",
+                        value: AppTab.timeline,
                         role: nil
                     ) {
                         PersonalTimelineView(showingComposeView: $showingComposeView)
+                            .activityPubResolutionBanner()
                     }
                     .customizationID("timeline")
                     .customizationBehavior(.disabled, for: .tabBar)
@@ -266,13 +262,14 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.notifications", comment: "Notifications tab"),
                         systemImage: "bell",
-                        value: "notifications",
+                        value: AppTab.notifications,
                         role: nil
                     ) {
                         NotificationsView(
                             controller: notificationFeedController,
                             presentation: .primary
                         )
+                        .activityPubResolutionBanner()
                     }
                     .customizationID("notifications")
                     .tabPlacement(.pinned)
@@ -285,10 +282,11 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.news", comment: "News tab"),
                         systemImage: "newspaper",
-                        value: "news",
+                        value: AppTab.news,
                         role: nil
                     ) {
                         NewsView()
+                            .activityPubResolutionBanner()
                     }
                     .customizationID("news")
                     .tabPlacement(.pinned)
@@ -296,10 +294,11 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.explore", comment: "Explore tab"),
                         systemImage: "globe",
-                        value: "explore",
+                        value: AppTab.explore,
                         role: nil
                     ) {
                         ExploreView(showingComposeView: $showingComposeView)
+                            .activityPubResolutionBanner()
                     }
                     .customizationID("explore")
                     .tabPlacement(.pinned)
@@ -311,12 +310,13 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.bookmarks", comment: "Bookmarks tab"),
                         systemImage: "bookmark",
-                        value: "bookmarks",
+                        value: AppTab.bookmarks,
                         role: nil
                     ) {
                         NavigationStack(path: navigationCoordinator.pathBinding(for: .bookmarks)) {
                             BookmarksView(showingComposeView: $showingComposeView)
                         }
+                        .activityPubResolutionBanner()
                     }
                     .customizationID("bookmarks")
                     .defaultVisibility(.visible, for: .tabBar)
@@ -328,7 +328,7 @@ struct ContentView: View {
                 Tab(
                     NSLocalizedString("tab.search", comment: "Search tab"),
                     systemImage: "magnifyingglass",
-                    value: "search",
+                    value: AppTab.search,
                     role: .search
                 ) {
                     SearchView(
@@ -343,6 +343,7 @@ struct ContentView: View {
                         submitSearch(query: searchText)
                     }
                     .textInputAutocapitalization(.never)
+                    .activityPubResolutionBanner()
                 }
                 .accessibilityIdentifier("tab.search")
                 .customizationID("search")
@@ -351,10 +352,11 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.local", comment: "Local tab"),
                         systemImage: "cat",
-                        value: "local",
+                        value: AppTab.local,
                         role: nil
                     ) {
                         LocalTimelineView()
+                            .activityPubResolutionBanner()
                     }
                     .customizationID("local")
                     .customizationBehavior(.disabled, for: .tabBar)
@@ -363,10 +365,11 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.fediverse", comment: "Fediverse tab"),
                         systemImage: "globe",
-                        value: "global",
+                        value: AppTab.global,
                         role: nil
                     ) {
                         TimelineView()
+                            .activityPubResolutionBanner()
                     }
                     .customizationID("global")
                     .tabPlacement(.pinned)
@@ -374,10 +377,11 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.news", comment: "News tab"),
                         systemImage: "newspaper",
-                        value: "news",
+                        value: AppTab.news,
                         role: nil
                     ) {
                         NewsView()
+                            .activityPubResolutionBanner()
                     }
                     .customizationID("news")
                     .tabPlacement(.pinned)
@@ -388,7 +392,7 @@ struct ContentView: View {
                 Tab(
                     NSLocalizedString("tab.search", comment: "Search tab"),
                     systemImage: "magnifyingglass",
-                    value: "search",
+                    value: AppTab.search,
                     role: .search
                 ) {
                     SearchView(
@@ -402,6 +406,7 @@ struct ContentView: View {
                         submitSearch(query: searchText)
                     }
                     .textInputAutocapitalization(.never)
+                    .activityPubResolutionBanner()
                 }
                 .accessibilityIdentifier("tab.search")
                 .customizationID("search")
@@ -410,10 +415,11 @@ struct ContentView: View {
                     Tab(
                         NSLocalizedString("tab.signIn", comment: "Sign in tab"),
                         systemImage: "rectangle.portrait.and.arrow.right",
-                        value: "signIn",
+                        value: AppTab.signIn,
                         role: nil
                     ) {
                         SignInView()
+                            .activityPubResolutionBanner()
                     }
                     .accessibilityIdentifier("tab.sign-in")
                     .customizationID("signIn")
@@ -444,7 +450,7 @@ struct ContentView: View {
             synchronizeTabCustomizationScope(isAuthenticated: authManager.isAuthenticated)
             // Set default tab based on auth state
             if !applyRequestedTabIfAvailable(isAuthenticated: authManager.isAuthenticated) {
-                selectedTab = AppTabSelectionPolicy.defaultTab(isAuthenticated: authManager.isAuthenticated).rawValue
+                selectedTab = AppTabSelectionPolicy.defaultTab(isAuthenticated: authManager.isAuthenticated)
                 updateCurrentTab()
             }
             forwardRequestedSearch()
@@ -468,7 +474,7 @@ struct ContentView: View {
             pushCoordinator.updateBadge(count)
         }
         .onChange(of: isNotificationsOnScreen, initial: true) { _, visible in
-            pushCoordinator.isNotificationsVisible = { visible }
+            sceneState.isNotificationsListVisible = visible
         }
         .onChange(of: authManager.isAuthenticated) { _, isAuth in
             synchronizeTabCustomizationScope(isAuthenticated: isAuth)
@@ -483,7 +489,7 @@ struct ContentView: View {
             } else if migrateDeepLinkPathIfNeeded(isAuthenticated: isAuth) {
                 return
             } else {
-                selectedTab = AppTabSelectionPolicy.defaultTab(isAuthenticated: isAuth).rawValue
+                selectedTab = AppTabSelectionPolicy.defaultTab(isAuthenticated: isAuth)
                 updateCurrentTab()
             }
         }
@@ -499,8 +505,8 @@ struct ContentView: View {
                 navigationCoordinator.setCurrentTab(normalizedTab)
                 return
             }
-            guard selectedTab != normalizedTab.rawValue else { return }
-            selectedTab = normalizedTab.rawValue
+            guard selectedTab != normalizedTab else { return }
+            selectedTab = normalizedTab
         }
         .onChange(of: navigationCoordinator.requestedSearch) { _, _ in
             forwardRequestedSearch()
@@ -515,7 +521,7 @@ struct ContentView: View {
 
     private var selectedAppTab: AppTab {
         AppTabSelectionPolicy.normalized(
-            AppTab(rawValue: selectedTab),
+            selectedTab,
             isAuthenticated: authManager.isAuthenticated
         )
     }
@@ -550,13 +556,18 @@ struct ContentView: View {
     }
 
     private func showNotificationsCompanion() {
-        isNotificationsCompanionRequested = true
+        setNotificationsCompanionRequested(true)
         isNotificationsCompanionPresented = true
     }
 
     private func closeNotificationsCompanion() {
-        isNotificationsCompanionRequested = false
+        setNotificationsCompanionRequested(false)
         isNotificationsCompanionPresented = false
+    }
+
+    private func setNotificationsCompanionRequested(_ requested: Bool) {
+        isNotificationsCompanionRequested = requested
+        UserDefaults.standard.set(requested, forKey: Self.companionRequestedKey)
     }
 
     private func openPrimaryNotifications() {
@@ -564,10 +575,7 @@ struct ContentView: View {
     }
 
     private func updateCurrentTab() {
-        let tab = AppTabSelectionPolicy.normalized(
-            AppTab(rawValue: selectedTab),
-            isAuthenticated: authManager.isAuthenticated
-        )
+        let tab = selectedAppTab
         guard navigationCoordinator.currentTab != tab else { return }
         navigationCoordinator.setCurrentTab(tab)
     }
@@ -659,6 +667,7 @@ struct ContentView: View {
                 await readState.refreshUnreadCount(for: currentNotificationReadSession(for: authManager))
             }
         }
+        pushCoordinator.isNotificationsVisible = { SceneDirectory.shared.isNotificationsListVisible }
         let pushCoordinator = pushCoordinator
         readState.beginMarkedRead = {
             let deliveredIDs = await pushCoordinator.snapshotDeliveredNotificationIdentifiers()
@@ -672,8 +681,10 @@ struct ContentView: View {
     }
 
     private func dispatchPendingPushRoute() {
+        guard let sceneID = sceneState.id else { return }
         pushCoordinator.dispatchPendingRoute(
             authManager: authManager,
+            sceneID: sceneID,
             navigationCoordinator: navigationCoordinator
         )
     }
@@ -728,24 +739,53 @@ struct ContentView: View {
             return false
         }
 
-        selectedTab = requestedTab.rawValue
+        selectedTab = requestedTab
         return true
     }
 
     private func migrateDeepLinkPathIfNeeded(isAuthenticated: Bool) -> Bool {
         if isAuthenticated, navigationCoordinator.hasPath(for: .local) {
             navigationCoordinator.movePath(from: .local, to: .timeline)
-            selectedTab = AppTab.timeline.rawValue
+            selectedTab = .timeline
             return true
         }
 
         if !isAuthenticated, navigationCoordinator.hasPath(for: .timeline) {
             navigationCoordinator.movePath(from: .timeline, to: .local)
-            selectedTab = AppTab.local.rawValue
+            selectedTab = .local
             return true
         }
 
         return false
+    }
+}
+
+private struct ActivityPubResolutionBannerModifier: ViewModifier {
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if navigationCoordinator.isResolvingActivityPubRoute {
+                    ActivityPubResolutionBanner(onCancel: navigationCoordinator.cancelActivityPubResolution)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(
+                reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.25),
+                value: navigationCoordinator.isResolvingActivityPubRoute
+            )
+        }
+    }
+}
+
+private extension View {
+    /// Shows the "opening page" banner above the tab bar, wherever the tab bar is.
+    func activityPubResolutionBanner() -> some View {
+        modifier(ActivityPubResolutionBannerModifier())
     }
 }
 
@@ -764,7 +804,6 @@ private struct ActivityPubResolutionBanner: View {
                 )
             )
             .font(.subheadline)
-            .lineLimit(1)
 
             Spacer(minLength: 4)
 
@@ -781,11 +820,13 @@ private struct ActivityPubResolutionBanner: View {
 }
 
 #Preview {
+    @Previewable @State var scene = SceneState()
     ContentView()
         .environment(AuthManager.shared)
         .environment(NotificationReadState())
-        .environment(NavigationCoordinator())
-        .environment(ExternalURLRouter.shared)
+        .environment(scene)
+        .environment(scene.navigation)
+        .environment(scene.externalURLRouter)
         .environmentObject(FontSettingsManager.shared)
     // swiftlint:disable:next file_length
 }

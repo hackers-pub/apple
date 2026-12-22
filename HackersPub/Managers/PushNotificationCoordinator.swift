@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Observation
 import os
+import UIKit
 import UserNotifications
 
 /// Owns APNs permission, device-token registration, badge/delivered-notification cleanup, and
@@ -20,6 +21,8 @@ final class PushNotificationCoordinator: NSObject {
     private(set) var hasLoadedAuthorizationStatus = false
     /// A tapped notification awaiting dispatch. Observe it to dispatch once authentication loads.
     private(set) var pendingPayload: PushNotificationPayload?
+    /// The window the tap belongs to. `nil` lets the first window that is ready take it.
+    @ObservationIgnored private var pendingSceneID: String?
 
     /// The backend registrar. The app installs the GraphQL-backed implementation at launch.
     @ObservationIgnored var registrar: any PushTargetRegistering
@@ -115,6 +118,7 @@ final class PushNotificationCoordinator: NSObject {
     func clearLocalState() async {
         localStateGeneration &+= 1
         pendingPayload = nil
+        pendingSceneID = nil
         recordStore.clear()
         center.removeAllDeliveredNotifications()
         await enqueueBadgeUpdate(0).value
@@ -268,7 +272,8 @@ final class PushNotificationCoordinator: NSObject {
 // MARK: - Taps
 
 extension PushNotificationCoordinator {
-    func receiveNotificationResponse(_ payload: PushNotificationPayload) {
+    func receiveNotificationResponse(_ payload: PushNotificationPayload, targetSceneID: String? = nil) {
+        pendingSceneID = targetSceneID
         pendingPayload = payload
     }
 
@@ -276,19 +281,25 @@ extension PushNotificationCoordinator {
     func consumePendingRoute(currentAccountNodeID: String?) -> PushNotificationRoute? {
         guard let payload = pendingPayload else { return nil }
         pendingPayload = nil
+        pendingSceneID = nil
         return payload.route(currentAccountNodeID: currentAccountNodeID)
     }
 
     /// Dispatches the pending tap once authentication has loaded. Returns `true` when the tap was
-    /// consumed. Signed-out viewers stay on the default tab.
+    /// consumed. Signed-out viewers stay on the default tab. A tap that belongs to another window is
+    /// left for that window.
     @discardableResult
     func dispatchPendingRoute(
         authLoaded: Bool,
         signedIn: Bool,
         currentAccountNodeID: String?,
+        sceneID: String? = nil,
         navigationCoordinator: NavigationCoordinator
     ) -> Bool {
-        guard authLoaded, pendingPayload != nil else { return false }
+        guard authLoaded,
+              pendingPayload != nil,
+              pendingSceneID == nil || pendingSceneID == sceneID
+        else { return false }
         let route = consumePendingRoute(currentAccountNodeID: signedIn ? currentAccountNodeID : nil)
         guard signedIn, let route else { return true }
         Self.dispatch(route, navigationCoordinator: navigationCoordinator)
@@ -298,12 +309,14 @@ extension PushNotificationCoordinator {
     @discardableResult
     func dispatchPendingRoute(
         authManager: AuthManager,
+        sceneID: String,
         navigationCoordinator: NavigationCoordinator
     ) -> Bool {
         dispatchPendingRoute(
             authLoaded: !authManager.isLoading,
             signedIn: authManager.isAuthenticated,
             currentAccountNodeID: authManager.currentAccount?.id,
+            sceneID: sceneID,
             navigationCoordinator: navigationCoordinator
         )
     }
@@ -339,6 +352,7 @@ extension PushNotificationCoordinator: UNUserNotificationCenterDelegate {
         handleNotificationResponse(
             actionIdentifier: response.actionIdentifier,
             userInfo: response.notification.request.content.userInfo,
+            targetScene: response.targetScene,
             completionHandler: completionHandler
         )
     }
@@ -355,13 +369,17 @@ extension PushNotificationCoordinator: UNUserNotificationCenterDelegate {
     nonisolated func handleNotificationResponse(
         actionIdentifier: String,
         userInfo: [AnyHashable: Any],
+        targetScene: UIScene? = nil,
         completionHandler: @escaping () -> Void
     ) {
         let isDefault = actionIdentifier == UNNotificationDefaultActionIdentifier
         let payload = isDefault ? PushNotificationPayload(userInfo: userInfo) : nil
         nonisolated(unsafe) let completion = completionHandler
         Self.runOnMainActor {
-            if let payload { self.receiveNotificationResponse(payload) }
+            if let payload {
+                let sceneID = targetScene?.session.persistentIdentifier ?? SceneDirectory.shared.frontmost?.id
+                self.receiveNotificationResponse(payload, targetSceneID: sceneID)
+            }
             completion()
         }
     }

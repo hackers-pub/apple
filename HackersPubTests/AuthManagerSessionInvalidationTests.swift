@@ -115,7 +115,7 @@ actor TestSessionCredentialStore: SessionCredentialStore {
     }
 }
 
-private actor TestSessionInvalidationStore: SessionInvalidationStore {
+actor TestSessionInvalidationStore: SessionInvalidationStore {
     private var marker: SessionInvalidationMarker?
     private var suspendNextMark = false
     private var markDidSuspend = false
@@ -871,6 +871,75 @@ struct AuthManagerSessionInvalidationTests {
         #expect(await credentials.value(for: "sessionToken") == "new-token")
         #expect(await invalidations.pendingMarker() == nil)
         #expect(try ApolloSQLiteCacheMetric.physicalSize(at: fixture.fileURL) <= fixture.emptySize + 16384)
+    }
+
+    @Test("[AUTH-1] a legacy invalidation marker completes cleanup during session load") @MainActor
+    func legacyInvalidationMarkerClearsStoredSessionDuringLoad() async throws {
+        let suiteName = "AuthManagerLegacyInvalidationMigrationTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let markerIDKey = "migration.marker.id"
+        let markerFingerprintKey = "migration.marker.fingerprint"
+        let legacyPendingKey = "migration.legacy.pending"
+        defaults.set(true, forKey: legacyPendingKey)
+
+        let credentials = TestSessionCredentialStore(values: ["sessionToken": "legacy-token"])
+        await credentials.allowDeletes()
+        // The store is an actor, so it owns its own handle on the shared suite.
+        guard let storeDefaults = UserDefaults(suiteName: suiteName) else {
+            Issue.record("Expected a second handle on the test suite")
+            return
+        }
+        let invalidations = UserDefaultsSessionInvalidationStore(
+            defaults: storeDefaults,
+            markerIDKey: markerIDKey,
+            markerFingerprintKey: markerFingerprintKey,
+            legacyPendingKey: legacyPendingKey
+        )
+        let manager = AuthManager(
+            client: ApolloClient(
+                networkTransport: OfflineNetworkTransport(),
+                store: ApolloStore(cache: InMemoryNormalizedCache())
+            ),
+            sessionCredentialStore: credentials,
+            sessionInvalidationStore: invalidations
+        )
+
+        await manager.loadSession()
+
+        #expect(manager.sessionToken == nil)
+        #expect(!manager.isAuthenticated)
+        #expect(await credentials.value(for: "sessionToken") == nil)
+        #expect(await invalidations.pendingMarker() == nil)
+        #expect(defaults.object(forKey: legacyPendingKey) == nil)
+        #expect(defaults.object(forKey: markerIDKey) == nil)
+        #expect(defaults.object(forKey: markerFingerprintKey) == nil)
+    }
+
+    @Test
+    func recognizesTheLegacyPendingTombstoneForBoundMigration() async throws {
+        let suiteName = "SessionInvalidationPersistenceTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let legacyKey = "legacy.pending"
+        defaults.set(true, forKey: legacyKey)
+        // The store is an actor, so it owns its own handle on the shared suite.
+        guard let storeDefaults = UserDefaults(suiteName: suiteName) else {
+            Issue.record("Expected a second handle on the test suite")
+            return
+        }
+        let store = UserDefaultsSessionInvalidationStore(
+            defaults: storeDefaults,
+            markerIDKey: "marker.id",
+            markerFingerprintKey: "marker.fingerprint",
+            legacyPendingKey: legacyKey
+        )
+
+        let marker = await store.pendingMarker()
+
+        #expect(marker?.isLegacy == true)
+        #expect(marker?.matches(token: "old-token") == false)
     }
 
     @MainActor

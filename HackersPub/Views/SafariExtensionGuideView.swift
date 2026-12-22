@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SafariExtensionGuideView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var settings: SafariExtensionSettings = SafariExtensionSettingsStore.shared.load()
+    @State private var settings: SafariExtensionSettings
     private let store: SafariExtensionSettingsStore
 
     init(store: SafariExtensionSettingsStore = .shared) {

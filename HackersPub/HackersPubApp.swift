@@ -13,11 +13,8 @@ import SwiftUI
 struct HackersPubApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var authManager = AuthManager.shared
-    @State private var navigationCoordinator = NavigationCoordinator()
     @State private var notificationReadState = NotificationReadState()
     @State private var fontSettings = FontSettingsManager.shared
-    @State private var externalURLRouter = ExternalURLRouter.shared
-    @State private var browserSheetPresentation = BrowserSheetPresentationAdapter(router: .shared)
 
     init() {
         #if DEBUG
@@ -34,41 +31,11 @@ struct HackersPubApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SentryTracedView("Home") {
-                #if DEBUG
-                    E2EPreparationGate { ContentView() }
-                #else
-                    ContentView()
-                #endif
-            }
+            SceneRoot { ContentView() }
                 .environment(authManager)
-                .environment(navigationCoordinator)
                 .environment(notificationReadState)
-                .environment(externalURLRouter)
                 .environmentObject(fontSettings)
-                .onOpenURL { url in
-                    handleURL(url)
-                }
-                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                    guard let url = activity.webpageURL else { return }
-                    handleURL(url)
-                }
-                .background {
-                    if let presentation = browserSheetPresentation.presentation {
-                        BrowserSheetPresenter(presentation: presentation)
-                            .id(presentation.id)
-                    }
-                }
         }
-    }
-
-    private func handleURL(_ url: URL) {
-        DeepLinkNavigator.open(
-            url,
-            authManager: authManager,
-            navigationCoordinator: navigationCoordinator,
-            externalURLRouter: externalURLRouter
-        )
     }
 
     private func setupImageCache() {
@@ -108,22 +75,6 @@ struct HackersPubApp: App {
 #if DEBUG
         SentrySDK.logger.info("Hackers' Pub started")
 #endif
-    }
-}
-
-private struct BrowserSheetPresenter: View {
-    let presentation: BrowserSheetPresentation
-
-    var body: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .accessibilityHidden(true)
-            .sheet(
-                item: presentation.destinationBinding,
-                onDismiss: presentation.onDismiss
-            ) { destination in
-                InAppBrowserSheetView(url: destination.url)
-            }
     }
 }
 
