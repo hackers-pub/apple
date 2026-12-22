@@ -20,6 +20,9 @@ struct HackersPubApp: App {
         #if DEBUG
             E2ELaunchConfiguration.installAtLaunch()
         #endif
+        // This finds out whether the app was just installed, so it must run before anything below
+        // creates files. SwiftUI may read the state property above only later.
+        _ = AuthManager.shared
         setupSentry()
         UserDefaults.standard.register(defaults: [
             "markdownMaxLength": 300
@@ -133,6 +136,8 @@ enum NavigationRootError: Identifiable, Equatable {
     case signInVerificationFailed
     case signInVerificationAlreadySignedIn
     case signInVerificationSessionChanged
+    /// This device did not ask for the link, so the person decides.
+    case signInVerificationUnrequested(token: String, code: String)
     case activityPubRequiresSignIn(url: String)
     case activityPubResolutionFailed(url: String)
     case activityPubNetworkError(pageURL: String, activityPubURL: String?)
@@ -145,6 +150,8 @@ enum NavigationRootError: Identifiable, Equatable {
             return "signInVerificationAlreadySignedIn"
         case .signInVerificationSessionChanged:
             return "signInVerificationSessionChanged"
+        case .signInVerificationUnrequested:
+            return "signInVerificationUnrequested"
         case let .activityPubRequiresSignIn(url):
             return "activityPubRequiresSignIn:\(url)"
         case let .activityPubResolutionFailed(url):
@@ -167,6 +174,11 @@ enum NavigationRootError: Identifiable, Equatable {
             return NSLocalizedString(
                 "signIn.verificationSessionChanged.title",
                 comment: "Changed-session verification link title"
+            )
+        case .signInVerificationUnrequested:
+            return NSLocalizedString(
+                "signIn.verificationUnrequested.title",
+                comment: "Title of the question before using a sign-in link this device did not request"
             )
         case .activityPubRequiresSignIn:
             return NSLocalizedString(
@@ -202,6 +214,11 @@ enum NavigationRootError: Identifiable, Equatable {
             return NSLocalizedString(
                 "signIn.verificationSessionChanged.message",
                 comment: "Changed-session verification link message"
+            )
+        case .signInVerificationUnrequested:
+            return NSLocalizedString(
+                "signIn.verificationUnrequested.message",
+                comment: "Warning before using a sign-in link this device did not request"
             )
         case .activityPubRequiresSignIn:
             return NSLocalizedString(
@@ -304,6 +321,20 @@ class NavigationCoordinator {
 
     func navigateToNewsStory(id: String, on tab: AppTab = .news) {
         append(.newsStory(id: id), to: tab, requested: true)
+    }
+
+    /// Opens a screen on the current tab.
+    func push(_ destination: NavigationDestination) {
+        append(destination, to: currentTab)
+    }
+
+    /// Forgets every open screen and every request. The tab itself stays.
+    func reset() {
+        cancelPostRoute()
+        paths = [:]
+        requestedSearch = nil
+        rootError = nil
+        hasRequestedTab = false
     }
 
     func popToRoot() {

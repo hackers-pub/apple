@@ -112,6 +112,7 @@ struct DeepLinkNavigatorCancellationTests {
         let task = try #require(
             DeepLinkNavigator.open(
                 .postURL(url.absoluteString),
+                source: .system,
                 authManager: PostNavigationAuthenticationStub(),
                 navigationCoordinator: coordinator,
                 externalURLRouter: router,
@@ -137,6 +138,7 @@ struct DeepLinkNavigatorCancellationTests {
         ) { authManager, coordinator, router in
             DeepLinkNavigator.open(
                 .profile(handle: "bob@hackers.pub"),
+                source: .system,
                 authManager: authManager,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router
@@ -152,6 +154,7 @@ struct DeepLinkNavigatorCancellationTests {
         ) { authManager, coordinator, router in
             DeepLinkNavigator.open(
                 .newsStory(id: "story-1"),
+                source: .system,
                 authManager: authManager,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router
@@ -167,6 +170,7 @@ struct DeepLinkNavigatorCancellationTests {
         ) { authManager, coordinator, router in
             let task = DeepLinkNavigator.open(
                 .tagSearch("swift"),
+                source: .system,
                 authManager: authManager,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router
@@ -185,6 +189,7 @@ struct DeepLinkNavigatorCancellationTests {
         ) { authManager, coordinator, router in
             DeepLinkNavigator.open(
                 .signInVerification(token: "magic-token", code: "magic-code"),
+                source: .system,
                 authManager: authManager,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router
@@ -201,6 +206,7 @@ struct DeepLinkNavigatorCancellationTests {
         ) { authManager, coordinator, router in
             let task = DeepLinkNavigator.open(
                 .signInVerification(token: "stale-token", code: "stale-code"),
+                source: .system,
                 authManager: authManager,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router
@@ -222,6 +228,7 @@ struct DeepLinkNavigatorCancellationTests {
         ) { authManager, coordinator, router in
             DeepLinkNavigator.open(
                 fallbackURL,
+                source: .system,
                 authManager: authManager,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router,
@@ -252,6 +259,7 @@ struct DeepLinkNavigatorCancellationTests {
         let postTask = try #require(
             DeepLinkNavigator.open(
                 .postURL("https://hackers.pub/@alice/123"),
+                source: .system,
                 authManager: authentication,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router,
@@ -275,6 +283,7 @@ struct DeepLinkNavigatorCancellationTests {
         for ignoredURL in ignoredURLs {
             let task = DeepLinkNavigator.open(
                 ignoredURL,
+                source: .system,
                 authManager: authentication,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router,
@@ -313,6 +322,7 @@ struct DeepLinkNavigatorCancellationTests {
         let postTask = try #require(
             DeepLinkNavigator.open(
                 .postURL("https://hackers.pub/@alice/123"),
+                source: .system,
                 authManager: authentication,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router,

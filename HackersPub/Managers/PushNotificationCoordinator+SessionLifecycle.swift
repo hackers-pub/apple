@@ -1,23 +1,21 @@
 import Foundation
 import os
 
+typealias PushTargetRemoval = @MainActor (_ timeout: Duration) async -> Void
+
 /// The push side of the session lifecycle, invoked by `AuthManager` around sign-out and local
 /// session invalidation.
 @MainActor
 protocol PushSessionLifecycleHandling: AnyObject {
-    /// Best-effort removal of this device's push target while `sessionToken` is still the live
-    /// credential. Must return within `timeout`.
-    func unregisterBeforeSignOut(sessionToken: String, timeout: Duration) async
+    /// Call this while the session is still live. The result removes this device's push target from
+    /// the server, may run after the session has ended here, and returns within its timeout.
+    func prepareTargetRemoval(sessionToken: String) -> PushTargetRemoval
     /// The local session ended (explicit sign-out, server invalidation, or replayed cleanup).
     /// Must be idempotent.
     func sessionEnded() async
 }
 
 extension PushNotificationCoordinator: PushSessionLifecycleHandling {
-    func unregisterBeforeSignOut(sessionToken: String, timeout: Duration) async {
-        await unregisterCurrentDevice(sessionToken: sessionToken, timeout: timeout)
-    }
-
     func sessionEnded() async {
         await sessionDidChange(nil)
         await clearLocalState()
@@ -27,6 +25,10 @@ extension PushNotificationCoordinator: PushSessionLifecycleHandling {
     /// Blocks new registrations for the ending session and drains in-flight registrations for it
     /// before unregistering, all within `timeout`. Replacement sessions remain independent.
     func unregisterCurrentDevice(sessionToken: String, timeout: Duration) async {
+        await prepareTargetRemoval(sessionToken: sessionToken)(timeout)
+    }
+
+    func prepareTargetRemoval(sessionToken: String) -> PushTargetRemoval {
         let fingerprint = Self.sessionFingerprint(sessionToken)
         endingSessionFingerprints.insert(fingerprint)
 
@@ -39,6 +41,23 @@ extension PushNotificationCoordinator: PushSessionLifecycleHandling {
         for key in matchingInFlight.keys where !tokens.contains(key.token) {
             tokens.append(key.token)
         }
+        // The local cleanup forgets the device token, so keep it here.
+        return { [tokens] timeout in
+            await self.removeTargets(
+                tokens: tokens,
+                sessionToken: sessionToken,
+                inFlightTasks: inFlightTasks,
+                timeout: timeout
+            )
+        }
+    }
+
+    private func removeTargets(
+        tokens: [String],
+        sessionToken: String,
+        inFlightTasks: [Task<Void, Never>],
+        timeout: Duration
+    ) async {
         guard !tokens.isEmpty else { return }
 
         let registrar = registrar

@@ -153,6 +153,45 @@ struct PushNotificationTapRoutingTests {
         #expect(probe.foregroundCount == 2)
     }
 
+    @Test func aPushThatArrivesWhileTheListIsVisibleTellsTheList() {
+        let coordinator = makeCoordinator()
+        let probe = ForegroundPushProbe()
+        coordinator.currentAccountNodeID = { sessionA.accountID }
+        coordinator.isNotificationsVisible = { probe.isNotificationsVisible }
+        let observer = NotificationCenter.default.addObserver(
+            forName: .pushArrivedWhileNotificationsVisible,
+            object: coordinator,
+            queue: nil
+        ) { _ in
+            MainActor.assumeIsolated { probe.foregroundCount += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        _ = coordinator.foregroundPresentationOptions(for: replyPayload(account: sessionA.accountID))
+        #expect(probe.foregroundCount == 0)
+
+        probe.isNotificationsVisible = true
+        _ = coordinator.foregroundPresentationOptions(for: replyPayload(account: sessionB.accountID))
+        #expect(probe.foregroundCount == 0)
+        _ = coordinator.foregroundPresentationOptions(for: replyPayload(account: sessionA.accountID))
+        #expect(probe.foregroundCount == 1)
+    }
+
+    @Test func aTapWaitsUntilTheAccountIsKnown() {
+        let coordinator = makeCoordinator()
+        coordinator.receiveNotificationResponse(replyPayload(account: sessionA.accountID))
+        let authManager = AuthManager(authenticatedSessionToken: sessionA.sessionToken) { _ in
+            throw CancellationError()
+        }
+
+        #expect(!coordinator.dispatchPendingRoute(
+            authManager: authManager,
+            sceneID: "scene",
+            navigationCoordinator: NavigationCoordinator()
+        ))
+        #expect(coordinator.pendingPayload != nil)
+    }
+
     @Test func foregroundPushForThePreviousAccountIsSuppressed() {
         let coordinator = makeCoordinator()
         coordinator.currentAccountNodeID = { sessionB.accountID }

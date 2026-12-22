@@ -30,8 +30,8 @@ struct ViewerProfileButton: View {
     var body: some View {
         switch ViewerProfileButtonPresentation.resolve(
             isAuthenticated: authManager.isAuthenticated,
-            handle: authManager.currentAccount?.handle,
-            avatarURL: authManager.currentAccount?.actor.avatarUrl
+            handle: authManager.accountIdentity?.handle,
+            avatarURL: authManager.accountIdentity?.avatarURL?.absoluteString
         ) {
         case .hidden:
             EmptyView()

@@ -26,6 +26,12 @@ final class SceneState {
         focus()
     }
 
+    /// Leaves nothing of the previous account on screen.
+    func reset() {
+        navigation.reset()
+        externalURLRouter.closeAll()
+    }
+
     /// Call when the user turns to this window.
     func focus() {
         directory.didFocus(self)
@@ -44,12 +50,16 @@ final class SceneDirectory {
     /// The most recently focused scene is last.
     private var entries: [Entry] = []
 
+    var scenes: [SceneState] {
+        entries.compactMap(\.scene)
+    }
+
     private var visibleScenes: [SceneState] {
-        entries.compactMap(\.scene).filter { !$0.isInBackground }
+        scenes.filter { !$0.isInBackground }
     }
 
     var frontmost: SceneState? {
-        visibleScenes.last ?? entries.last { $0.scene != nil }?.scene
+        visibleScenes.last ?? scenes.last
     }
 
     var isNotificationsListVisible: Bool {

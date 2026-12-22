@@ -3,6 +3,7 @@
 @preconcurrency import Apollo
 import ApolloAPI
 import Foundation
+import Network
 import SentrySwift
 import UIKit
 
@@ -14,7 +15,8 @@ enum AuthSessionInvalidationPolicy {
         httpStatusCode: Int?
     ) -> Bool {
         if let httpStatusCode {
-            return httpStatusCode == 401 || httpStatusCode == 403
+            // The server never answers 403 for an expired session, but a firewall may.
+            return httpStatusCode == 401
         }
 
         return hasResponseData && viewerIsNil && !graphQLErrorsPresent
@@ -116,6 +118,7 @@ struct AuthMonitoringIdentity: Equatable {
 class AuthManager {
     static let shared = AuthManager()
     static let passkeyPageSize: Int32 = 50
+    private static let requestTimeout: TimeInterval = 15
 
     let client: ApolloClient
     let passkeyAuthorizer: any PasskeyAuthorizing
@@ -124,6 +127,11 @@ class AuthManager {
     private let setMonitoringIdentity: (AuthMonitoringIdentity?) -> Void
     /// Forgets what the previous account shared, saved and followed.
     private let resetViewerState: @MainActor () -> Void
+    private let purgeSteps: [SessionPurgeStep]
+    private let identityStore: AccountIdentityStore?
+    let challengeStore: SignInChallengeStore?
+    /// Set on a fresh install until the Keychain holds nothing from an earlier one.
+    private var pendingCredentialReset: InstallationRecord?
     private let credentialOperationLane = SessionCredentialOperationLane()
     /// Push target cleanup around sign-out; `nil` in tests that do not exercise push.
     private let pushLifecycle: (any PushSessionLifecycleHandling)?
@@ -132,6 +140,19 @@ class AuthManager {
 
     private(set) var sessionToken: String?
     private(set) var currentAccount: HackersPub.ViewerQuery.Data.Viewer?
+    private var storedIdentity: CachedAccountIdentity?
+    /// The session that is being ended or replaced. Nobody counts as its account any more.
+    private var endingSession: AuthSessionIdentity?
+    /// Who is signed in. At launch this is known before currentAccount, which needs the network. It is
+    /// nil from the moment sign-out or an account switch starts.
+    var accountIdentity: CachedAccountIdentity? {
+        endingSession == sessionIdentity ? nil : sessionAccount
+    }
+
+    private var sessionAccount: CachedAccountIdentity? {
+        currentAccount.map(CachedAccountIdentity.init) ?? storedIdentity
+    }
+
     private(set) var passkeys: [PasskeyInfo] = []
     private(set) var passkeysLoadError: String?
     private(set) var passkeyListLoadState: PasskeyListLoadState = .idle
@@ -147,10 +168,16 @@ class AuthManager {
     var passkeyPageLoader: PasskeyPageLoader?
     private(set) var sessionGeneration: UInt64 = 0
     private(set) var isAuthenticated = false
+    /// Until the stored session has been read. It does not wait for the network.
     private(set) var isLoading = true
+    /// The session a viewer request is running for.
+    private var viewerRequestSession: AuthSessionIdentity?
+    private var needsViewerRetry = false
     private var needsProtectedDataRetry = false
 
     private convenience init() {
+        // This must come before anything that creates files, such as the Apollo cache.
+        let credentialReset = Self.launchCredentialReset()
         self.init(
             client: apolloClient,
             sessionCredentialStore: Self.launchCredentialStore,
@@ -163,9 +190,16 @@ class AuthManager {
                 })
             },
             pushLifecycle: PushNotificationCoordinator.shared,
-            resetViewerState: Self.resetSharedViewerState
+            resetViewerState: Self.resetSharedViewerState,
+            purgeSteps: SessionPurgeStep.all,
+            identityStore: Self.launchIdentityStore,
+            challengeStore: SignInChallengeStore(),
+            pendingCredentialReset: credentialReset
         )
         observeProtectedDataAvailability()
+        Task {
+            await observeConnectivity(NWPathMonitor().map { $0.status == .satisfied })
+        }
         Task {
             await loadSession()
         }
@@ -174,6 +208,24 @@ class AuthManager {
     static func resetSharedViewerState() {
         PostInteractionStore.shared.reset()
         ActorRelationshipCoordinator.shared.reset()
+    }
+
+    private static func launchCredentialReset() -> InstallationRecord? {
+        #if DEBUG
+            // Such a launch does not use the Keychain.
+            guard E2ELaunchConfiguration.current == nil else { return nil }
+        #endif
+        let record = InstallationRecord.app
+        return record.needsCredentialReset() ? record : nil
+    }
+
+    private static var launchIdentityStore: AccountIdentityStore {
+        #if DEBUG
+            if E2ELaunchConfiguration.current != nil {
+                return AccountIdentityStore(key: "auth.accountIdentity.e2e")
+            }
+        #endif
+        return AccountIdentityStore()
     }
 
     private static var launchCredentialStore: any SessionCredentialStore {
@@ -198,7 +250,11 @@ class AuthManager {
         setMonitoringIdentity: @escaping (AuthMonitoringIdentity?) -> Void = { _ in },
         pushLifecycle: (any PushSessionLifecycleHandling)? = nil,
         pushUnregisterTimeout: Duration = .seconds(3),
-        resetViewerState: @escaping @MainActor () -> Void = {}
+        resetViewerState: @escaping @MainActor () -> Void = {},
+        purgeSteps: [SessionPurgeStep] = [],
+        identityStore: AccountIdentityStore? = nil,
+        challengeStore: SignInChallengeStore? = nil,
+        pendingCredentialReset: InstallationRecord? = nil
     ) {
         self.client = client
         self.passkeyAuthorizer = passkeyAuthorizer
@@ -208,6 +264,10 @@ class AuthManager {
         self.pushLifecycle = pushLifecycle
         self.pushUnregisterTimeout = pushUnregisterTimeout
         self.resetViewerState = resetViewerState
+        self.purgeSteps = purgeSteps
+        self.identityStore = identityStore
+        self.challengeStore = challengeStore
+        self.pendingCredentialReset = pendingCredentialReset
     }
 
     init(
@@ -221,6 +281,9 @@ class AuthManager {
         sessionInvalidationStore = UserDefaultsSessionInvalidationStore.shared
         setMonitoringIdentity = { _ in }
         resetViewerState = {}
+        purgeSteps = []
+        identityStore = nil
+        challengeStore = nil
         pushLifecycle = nil
         pushUnregisterTimeout = .seconds(3)
         sessionToken = authenticatedSessionToken
@@ -249,6 +312,11 @@ class AuthManager {
 
         // Try to load token from keychain
         do {
+            if let installation = pendingCredentialReset {
+                try await sessionCredentialStore.delete(key: "sessionToken")
+                guard ownsSessionIdentity(identityAtStart) else { return }
+                finishCredentialReset(installation)
+            }
             let token = try await sessionCredentialStore.get(key: "sessionToken")
             guard ownsSessionIdentity(identityAtStart) else { return }
 
@@ -290,6 +358,8 @@ class AuthManager {
                         return
                     }
                     guard ownsSessionIdentity(identityAtStart) else { return }
+                    await purge(tokenFingerprint: pendingMarker.tokenFingerprint)
+                    guard ownsSessionIdentity(identityAtStart) else { return }
                 }
 
                 await sessionInvalidationStore.clearPending(pendingMarker)
@@ -305,9 +375,8 @@ class AuthManager {
 
             if let token {
                 installSessionToken(token)
-
-                // Try to verify the session by fetching viewer
-                // If this fails due to network, we'll stay authenticated
+                // Show the app now. Without a network the session stays, and the viewer is asked again later.
+                isLoading = false
                 await fetchViewer()
             }
         } catch let error as KeychainError where error.isProtectedDataUnavailable {
@@ -337,15 +406,52 @@ class AuthManager {
             return
         }
 
+        viewerRequestSession = expectedIdentity
+        await requestViewer(expectedIdentity: expectedIdentity)
+        guard viewerRequestSession == expectedIdentity else { return }
+        viewerRequestSession = nil
+        if needsViewerRetry {
+            needsViewerRetry = false
+            await retryViewerIfNeeded()
+        }
+    }
+
+    /// Asks again who is signed in after the first attempt failed.
+    func retryViewerIfNeeded() async {
+        guard sessionToken != nil, currentAccount == nil else { return }
+        guard viewerRequestSession != sessionIdentity else {
+            // The running request may have started without a network, so repeat it if it fails.
+            needsViewerRetry = true
+            return
+        }
+        await fetchViewer()
+    }
+
+    /// Returns when the statuses end.
+    func observeConnectivity(_ isConnected: some AsyncSequence<Bool, Never>) async {
+        var wasConnected = true
+        for await isConnected in isConnected {
+            if isConnected, !wasConnected {
+                await retryViewerIfNeeded()
+            }
+            wasConnected = isConnected
+        }
+    }
+
+    private func requestViewer(expectedIdentity: AuthSessionIdentity) async {
         do {
             var requestConfiguration = client.defaultRequestConfiguration
+            requestConfiguration.requestTimeout = Self.requestTimeout
             // The viewer response includes private email addresses.
             requestConfiguration.writeResultsToCache = false
-            let response = try await client.fetch(
-                query: HackersPub.ViewerQuery(),
-                cachePolicy: .networkOnly,
-                requestConfiguration: requestConfiguration
-            )
+            let binding = AuthRequestCredentialBinding(sessionToken: expectedIdentity.token)
+            let response = try await AuthRequestCredentialBinding.$current.withValue(binding) {
+                try await client.fetch(
+                    query: HackersPub.ViewerQuery(),
+                    cachePolicy: .networkOnly,
+                    requestConfiguration: requestConfiguration
+                )
+            }
             guard ownsSessionIdentity(expectedIdentity) else { return }
             let graphQLErrorsPresent = !(response.errors?.isEmpty ?? true)
             let viewer = response.data?.viewer
@@ -363,6 +469,9 @@ class AuthManager {
             if let viewer {
                 currentAccount = viewer
                 isAuthenticated = true
+                if let token = expectedIdentity.token {
+                    identityStore?.save(CachedAccountIdentity(viewer), token: token)
+                }
                 let verifiedEmails = viewer.emails?.filter { $0.verified != nil } ?? []
                 let email = (verifiedEmails.first(where: \.primary) ?? verifiedEmails.first)?.email
                 setMonitoringIdentity(AuthMonitoringIdentity(uuid: viewer.uuid, email: email))
@@ -391,25 +500,38 @@ class AuthManager {
         }
     }
 
+    /// Ends the session on this device first, so that neither a slow network nor quitting the app can
+    /// leave the person signed in, and then tells the server.
     func signOut() async {
         cancelActivePasskeySignInCommit()
         let identityAtStart = reserveSessionReplacement()
-        // Try to revoke the session on the server
-        if let token = identityAtStart.token {
-            // The push target is session-bound on the server, but unregister it while this token is
-            // still the live credential so a failed revoke does not leave the device subscribed.
-            await unregisterPushTargetBeforeSignOut(sessionToken: token)
-            do {
-                _ = try await client.perform(
-                    mutation: HackersPub.RevokeSessionMutation(sessionId: token)
-                )
-            } catch {
-                // Even if revocation fails, we still clear local state
-                print("Error revoking session: \(error)")
-            }
+        guard let token = identityAtStart.token else {
+            await invalidateLocalSession(expectedIdentity: identityAtStart)
+            return
         }
 
+        let removePushTarget = pushLifecycle?.prepareTargetRemoval(sessionToken: token)
         await invalidateLocalSession(expectedIdentity: identityAtStart)
+
+        await AuthRequestCredentialBinding.$endedSessionToken.withValue(token) {
+            // The push target belongs to the session on the server. Remove it separately, so that a
+            // failed revocation does not leave the device subscribed.
+            if let removePushTarget {
+                await self.run(removePushTarget)
+            }
+            do {
+                var requestConfiguration = client.defaultRequestConfiguration
+                requestConfiguration.requestTimeout = Self.requestTimeout
+                _ = try await client.perform(
+                    mutation: HackersPub.RevokeSessionMutation(sessionId: token),
+                    requestConfiguration: requestConfiguration
+                )
+            } catch {
+                #if DEBUG
+                    NSLog("Error revoking session: \(String(describing: error))")
+                #endif
+            }
+        }
     }
 
     func invalidateLocalSession() async {
@@ -418,6 +540,7 @@ class AuthManager {
 
     func invalidateLocalSession(expectedIdentity: AuthSessionIdentity) async {
         guard ownsSessionIdentity(expectedIdentity) else { return }
+        endingSession = expectedIdentity
         cancelActivePasskeySignInCommit()
         let marker = SessionInvalidationMarker(token: expectedIdentity.token)
         await sessionInvalidationStore.markPending(marker)
@@ -435,14 +558,12 @@ class AuthManager {
         }
     }
 
-    private func unregisterPushTargetBeforeSignOut(sessionToken: String) async {
-        guard let pushLifecycle else { return }
+    private func run(_ removePushTarget: @escaping PushTargetRemoval) async {
         let timeout = pushUnregisterTimeout
         let work = Task { @MainActor in
-            await pushLifecycle.unregisterBeforeSignOut(sessionToken: sessionToken, timeout: timeout)
+            await removePushTarget(timeout)
         }
-        // The handler enforces its own timeout; this bound guarantees sign-out proceeds even if a
-        // handler does not.
+        // The removal enforces its own timeout. This bound holds even if it does not.
         if await !BoundedTaskWait().wait(for: work, timeout: timeout) {
             work.cancel()
         }
@@ -464,6 +585,7 @@ class AuthManager {
         }
         sessionToken = nil
         currentAccount = nil
+        storedIdentity = nil
         setMonitoringIdentity(nil)
         passkeys = []
         passkeysLoadError = nil
@@ -485,8 +607,10 @@ class AuthManager {
         // Replaying the durable cleanup of a logout that already happened changes no in-memory
         // session, so it must not reject attempts that started after that logout. Only an explicit
         // logout or invalidation of a live session invalidates in-flight attempts.
+        let endedAccount = sessionAccount
         applyLoggedOutState(invalidatesInFlightAttempts: !isCleanupReplay || sessionToken != nil)
         let cleanupIdentity = sessionIdentity
+        await purge(tokenFingerprint: marker.tokenFingerprint, account: endedAccount)
         // Credential deletion and cache invalidation are independent cleanup steps: a failed
         // keychain delete must not leave the previous account's normalized cache behind.
         var credentialError: (any Error)?
@@ -520,6 +644,20 @@ class AuthManager {
         return true
     }
 
+    private func purge(tokenFingerprint: String?, account: CachedAccountIdentity? = nil) async {
+        let account = account ?? identityStore?.identity(tokenFingerprint: tokenFingerprint)
+        for step in purgeSteps {
+            await step.run(account)
+        }
+        // Last, because a repeated cleanup needs to know the account.
+        identityStore?.remove(tokenFingerprint: tokenFingerprint)
+    }
+
+    private func finishCredentialReset(_ installation: InstallationRecord) {
+        installation.finishCredentialReset()
+        pendingCredentialReset = nil
+    }
+
     private func noteUnfinishedSessionCleanup(credentialError: (any Error)?, cacheError: (any Error)?) {
         let keychainError = credentialError as? KeychainError
         needsProtectedDataRetry = keychainError?.isProtectedDataUnavailable == true
@@ -531,16 +669,34 @@ class AuthManager {
 
     func persistAndInstallSession(_ id: String) async throws {
         let replacementIdentity = reserveSessionReplacement()
+        let previousToken = replacementIdentity.token
+        if previousToken != nil, previousToken != id {
+            endingSession = replacementIdentity
+        }
+        defer {
+            // If the switch failed, the previous account is still signed in.
+            if endingSession == replacementIdentity { endingSession = nil }
+        }
         // A pending marker means the previous account's cleanup is unfinished. Clear its cache
         // before the new credential becomes durable: relaunch treats a non-matching credential
         // as newer and keeps the cache.
         let markerBeforePersist = await sessionInvalidationStore.pendingMarker()
         guard ownsSessionIdentity(replacementIdentity) else { return }
-        if markerBeforePersist != nil {
+        if markerBeforePersist != nil || (previousToken != nil && previousToken != id) {
             try await client.clearCache()
+            guard ownsSessionIdentity(replacementIdentity) else { return }
+            await purge(
+                tokenFingerprint: markerBeforePersist?.tokenFingerprint
+                    ?? SessionInvalidationMarker.fingerprint(for: previousToken),
+                account: previousToken == nil ? nil : sessionAccount
+            )
             guard ownsSessionIdentity(replacementIdentity) else { return }
         }
         guard try await persistSession(id, expectedIdentity: replacementIdentity) else { return }
+        if let pendingCredentialReset {
+            // The new credential replaced whatever an earlier install had left.
+            finishCredentialReset(pendingCredentialReset)
+        }
         let markerToClear = await sessionInvalidationStore.pendingMarker()
         guard ownsSessionIdentity(replacementIdentity) else {
             try await discardPersistedSession(matching: id)
@@ -687,6 +843,10 @@ class AuthManager {
         sessionToken = token
         if isNewSession {
             setMonitoringIdentity(nil)
+            currentAccount = nil
+            storedIdentity = identityStore?.identity(
+                tokenFingerprint: SessionInvalidationMarker.fingerprint(for: token)
+            )
             // Also covers what a guest or a late response of the previous session left behind.
             resetViewerState()
         }
@@ -793,8 +953,8 @@ private final class BoundedTaskWait {
     }
 }
 
-private extension AuthManager {
-    func observeProtectedDataAvailability() {
+extension AuthManager {
+    private func observeProtectedDataAvailability() {
         let notificationCenter = NotificationCenter.default
         let retry: @Sendable (Notification) -> Void = { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -815,6 +975,7 @@ private extension AuthManager {
         )
     }
 
+    /// Call when the app becomes active or protected data becomes available.
     func retryPendingSessionLoad() async {
         guard !isLoading else {
             return
@@ -826,9 +987,11 @@ private extension AuthManager {
             return
         }
 
-        guard needsProtectedDataRetry,
-              UIApplication.shared.isProtectedDataAvailable
-        else { return }
+        guard needsProtectedDataRetry else {
+            await retryViewerIfNeeded()
+            return
+        }
+        guard UIApplication.shared.isProtectedDataAvailable else { return }
         await loadSession()
     }
 }

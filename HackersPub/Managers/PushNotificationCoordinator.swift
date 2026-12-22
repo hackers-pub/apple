@@ -269,6 +269,14 @@ final class PushNotificationCoordinator: NSObject {
     }
 }
 
+extension Notification.Name {
+    /// Posted on the main actor when a push for the signed-in account arrives while a window shows the
+    /// notifications list. The list should load what is new.
+    static let pushArrivedWhileNotificationsVisible = Notification.Name(
+        "pub.hackers.pushArrivedWhileNotificationsVisible"
+    )
+}
+
 // MARK: - Taps
 
 extension PushNotificationCoordinator {
@@ -313,9 +321,11 @@ extension PushNotificationCoordinator {
         navigationCoordinator: NavigationCoordinator
     ) -> Bool {
         dispatchPendingRoute(
-            authLoaded: !authManager.isLoading,
+            // The route depends on whether the push was meant for the signed-in account.
+            authLoaded: !authManager.isLoading
+                && (!authManager.isAuthenticated || authManager.accountIdentity != nil),
             signedIn: authManager.isAuthenticated,
-            currentAccountNodeID: authManager.currentAccount?.id,
+            currentAccountNodeID: authManager.accountIdentity?.id,
             sceneID: sceneID,
             navigationCoordinator: navigationCoordinator
         )
@@ -337,7 +347,9 @@ extension PushNotificationCoordinator {
     func foregroundPresentationOptions(for payload: PushNotificationPayload) -> UNNotificationPresentationOptions {
         guard let accountNodeID = payload.accountNodeID, accountNodeID == currentAccountNodeID() else { return [] }
         onForegroundNotification()
-        return isNotificationsVisible() ? [.list] : [.banner, .list, .sound]
+        guard isNotificationsVisible() else { return [.banner, .list, .sound] }
+        NotificationCenter.default.post(name: .pushArrivedWhileNotificationsVisible, object: self)
+        return [.list]
     }
 }
 

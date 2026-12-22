@@ -22,14 +22,12 @@ struct AuthSessionInvalidationPolicyTests {
                 httpStatusCode: 401
             )
         )
-        #expect(
-            AuthSessionInvalidationPolicy.shouldClearLocalSession(
-                hasResponseData: false,
-                viewerIsNil: false,
-                graphQLErrorsPresent: false,
-                httpStatusCode: 403
-            )
-        )
+        #expect(!AuthSessionInvalidationPolicy.shouldClearLocalSession(
+            hasResponseData: false,
+            viewerIsNil: false,
+            graphQLErrorsPresent: false,
+            httpStatusCode: 403
+        ))
         #expect(!AuthSessionInvalidationPolicy.shouldClearLocalSession(
             hasResponseData: false,
             viewerIsNil: false,

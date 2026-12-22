@@ -3,6 +3,7 @@ import Apollo
 import ApolloAPI
 import Foundation
 @testable import HackersPub
+import Observation
 import Security
 import Testing
 
@@ -557,8 +558,6 @@ struct AuthManagerSessionInvalidationTests {
         let signOut = Task { @MainActor in
             await manager.signOut()
         }
-        await transport.waitForRevoke()
-        await transport.releaseRevoke()
         await invalidations.waitForSuspendedMark(after: signOutMarkSuspensionCount)
         let signOutMarker = await invalidations.pendingMarker()
         #expect(signOutMarker != staleMarker)
@@ -569,6 +568,8 @@ struct AuthManagerSessionInvalidationTests {
 
         await invalidations.releaseSuspendedMark()
         await staleInvalidation.value
+        await transport.waitForRevoke()
+        await transport.releaseRevoke()
         await signOut.value
 
         #expect(manager.sessionToken == nil)
@@ -602,9 +603,10 @@ struct AuthManagerSessionInvalidationTests {
         let signOut = Task { @MainActor in
             await manager.signOut()
         }
-        await transport.waitForRevoke()
+        await waitUntilSignedOut(manager)
         await credentials.releaseSuspendedSave()
         try await replacement.value
+        await transport.waitForRevoke()
         await transport.releaseRevoke()
         await signOut.value
 
@@ -639,13 +641,14 @@ struct AuthManagerSessionInvalidationTests {
         let signOut = Task { @MainActor in
             await manager.signOut()
         }
-        await transport.waitForRevoke()
+        await waitUntilSignedOut(manager)
         let replacementC = Task { @MainActor in
             try await manager.persistAndInstallSession("token-c")
         }
         await credentials.releaseSuspendedSave()
         try await replacementB.value
         try await replacementC.value
+        await transport.waitForRevoke()
         await transport.releaseRevoke()
         await signOut.value
 
@@ -940,6 +943,13 @@ struct AuthManagerSessionInvalidationTests {
 
         #expect(marker?.isLegacy == true)
         #expect(marker?.matches(token: "old-token") == false)
+    }
+
+    @MainActor
+    private func waitUntilSignedOut(_ manager: AuthManager) async {
+        for await isAuthenticated in Observations({ manager.isAuthenticated }) where !isAuthenticated {
+            return
+        }
     }
 
     @MainActor

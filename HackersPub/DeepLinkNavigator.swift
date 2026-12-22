@@ -1,5 +1,14 @@
 import Foundation
 
+/// Where a link came from.
+enum DeepLinkSource {
+    /// The system handed it to the app, for example from Mail.
+    case system
+    /// It was tapped in the app, in text that anyone may have written. It opens on the current tab and
+    /// can never sign in.
+    case content
+}
+
 @MainActor
 enum DeepLinkNavigator {
     @MainActor
@@ -59,6 +68,7 @@ enum DeepLinkNavigator {
     @discardableResult
     static func open(
         _ url: URL,
+        source: DeepLinkSource = .content,
         authManager: any DeepLinkAuthenticating,
         navigationCoordinator: NavigationCoordinator,
         externalURLRouter: ExternalURLRouter,
@@ -77,6 +87,7 @@ enum DeepLinkNavigator {
 
         return open(
             route,
+            source: source,
             authManager: authManager,
             navigationCoordinator: navigationCoordinator,
             externalURLRouter: externalURLRouter,
@@ -87,6 +98,7 @@ enum DeepLinkNavigator {
     @discardableResult
     static func open(
         _ route: HackersPubDeepLinkRoute,
+        source: DeepLinkSource = .content,
         authManager: any DeepLinkAuthenticating,
         navigationCoordinator: NavigationCoordinator,
         externalURLRouter: ExternalURLRouter,
@@ -98,6 +110,7 @@ enum DeepLinkNavigator {
             navigationCoordinator.cancelPostRoute()
             openProfile(
                 handle,
+                source: source,
                 authManager: authManager,
                 navigationCoordinator: navigationCoordinator
             )
@@ -105,6 +118,7 @@ enum DeepLinkNavigator {
         case let .postURL(urlString):
             return openPost(
                 urlString,
+                source: source,
                 authManager: authManager,
                 navigationCoordinator: navigationCoordinator,
                 externalURLRouter: externalURLRouter,
@@ -120,9 +134,19 @@ enum DeepLinkNavigator {
             )
         case let .newsStory(id):
             navigationCoordinator.cancelPostRoute()
-            navigationCoordinator.navigateToNewsStory(id: id)
+            switch source {
+            case .system:
+                navigationCoordinator.navigateToNewsStory(id: id)
+            case .content:
+                pushOnCurrentTab(
+                    .newsStory(id: id),
+                    authManager: authManager,
+                    navigationCoordinator: navigationCoordinator
+                )
+            }
             return nil
         case let .signInVerification(token, code):
+            guard source == .system else { return nil }
             navigationCoordinator.cancelPostRoute()
             return openSignInVerification(
                 token: token,
@@ -139,28 +163,56 @@ enum DeepLinkNavigator {
 
     private static func openProfile(
         _ handle: String,
+        source: DeepLinkSource,
         authManager: any DeepLinkAuthenticating,
         navigationCoordinator: NavigationCoordinator
     ) {
+        guard source == .system else {
+            pushOnCurrentTab(
+                .profile(handle: handle),
+                authManager: authManager,
+                navigationCoordinator: navigationCoordinator
+            )
+            return
+        }
         navigationCoordinator.navigateToProfile(
             handle: handle,
             on: authManager.isAuthenticated ? .timeline : .local
         )
     }
 
+    private static func pushOnCurrentTab(
+        _ destination: NavigationDestination,
+        authManager: any DeepLinkAuthenticating,
+        navigationCoordinator: NavigationCoordinator
+    ) {
+        navigationCoordinator.setCurrentTab(
+            AppTabSelectionPolicy.normalized(
+                navigationCoordinator.currentTab,
+                isAuthenticated: authManager.isAuthenticated
+            )
+        )
+        navigationCoordinator.push(destination)
+    }
+
     private static func openPost(
         _ urlString: String,
+        source: DeepLinkSource,
         authManager: any DeepLinkAuthenticating,
         navigationCoordinator: NavigationCoordinator,
         externalURLRouter: ExternalURLRouter,
         dependencies: PostDependencies?
     ) -> Task<Void, Never> {
-        let initialTab = AppTabSelectionPolicy.defaultTab(
-            isAuthenticated: authManager.isAuthenticated
-        )
         let dependencies = dependencies ?? .live(externalURLRouter: externalURLRouter)
         let routeGeneration = navigationCoordinator.beginPostRoute()
-        navigationCoordinator.setCurrentTab(initialTab, requested: true)
+        navigationCoordinator.setResolvingActivityPubRoute(true, for: routeGeneration)
+        if source == .system {
+            navigationCoordinator.setCurrentTab(
+                AppTabSelectionPolicy.defaultTab(isAuthenticated: authManager.isAuthenticated),
+                requested: true
+            )
+        }
+        let tabAtStart = navigationCoordinator.currentTab
 
         let task = Task {
             await Task.yield()
@@ -174,6 +226,16 @@ enum DeepLinkNavigator {
                             !Task.isCancelled,
                             navigationCoordinator.ownsPostRoute(routeGeneration)
                         else { return }
+                        guard source == .system else {
+                            // Someone who has moved on to another tab does not want the post there.
+                            guard navigationCoordinator.currentTab == tabAtStart else { return }
+                            pushOnCurrentTab(
+                                .post(id: postID),
+                                authManager: authManager,
+                                navigationCoordinator: navigationCoordinator
+                            )
+                            return
+                        }
                         let destination = AppTabSelectionPolicy.normalized(
                             navigationCoordinator.currentTab,
                             isAuthenticated: authManager.isAuthenticated
@@ -285,21 +347,58 @@ enum DeepLinkNavigator {
         authManager: any DeepLinkAuthenticating,
         navigationCoordinator: NavigationCoordinator
     ) -> Task<Void, Never>? {
-        let expectedSession = authManager.sessionIdentity
-        let destination = AppTabSelectionPolicy.signInVerificationDestination(
-            isAuthenticated: authManager.isAuthenticated,
-            currentTab: navigationCoordinator.currentTab
-        )
-        navigationCoordinator.setCurrentTab(destination, requested: true)
+        guard authManager.isLoading else {
+            return offerSignIn(
+                token: token,
+                code: code,
+                authManager: authManager,
+                navigationCoordinator: navigationCoordinator
+            )
+        }
+        // The link may have launched the app, before it knows whether someone is signed in.
+        return Task {
+            await waitForSessionLoad(authManager: authManager)
+            await offerSignIn(
+                token: token,
+                code: code,
+                authManager: authManager,
+                navigationCoordinator: navigationCoordinator
+            )?.value
+        }
+    }
 
-        guard expectedSession.permitsChallengeMutation(
-            current: authManager.sessionIdentity,
-            isAuthenticated: authManager.isAuthenticated
-        ) else {
+    private static func offerSignIn(
+        token: String,
+        code: String,
+        authManager: any DeepLinkAuthenticating,
+        navigationCoordinator: NavigationCoordinator
+    ) -> Task<Void, Never>? {
+        selectSignInDestination(authManager: authManager, navigationCoordinator: navigationCoordinator)
+        guard !authManager.isAuthenticated, authManager.sessionIdentity.token == nil else {
             navigationCoordinator.presentRootError(.signInVerificationAlreadySignedIn)
             return nil
         }
+        guard authManager.isRequestedChallenge(token: token) else {
+            navigationCoordinator.presentRootError(.signInVerificationUnrequested(token: token, code: code))
+            return nil
+        }
+        return completeSignIn(
+            token: token,
+            code: code,
+            authManager: authManager,
+            navigationCoordinator: navigationCoordinator
+        )
+    }
 
+    /// Call this directly only when the person has agreed to use the link.
+    @discardableResult
+    static func completeSignIn(
+        token: String,
+        code: String,
+        authManager: any DeepLinkAuthenticating,
+        navigationCoordinator: NavigationCoordinator
+    ) -> Task<Void, Never> {
+        let expectedSession = authManager.sessionIdentity
         return Task {
             do {
                 try await authManager.completeLoginChallenge(
@@ -307,23 +406,24 @@ enum DeepLinkNavigator {
                     code: code,
                     expectedSession: expectedSession
                 )
-                await MainActor.run {
-                    let destination = AppTabSelectionPolicy.signInVerificationDestination(
-                        isAuthenticated: authManager.isAuthenticated,
-                        currentTab: navigationCoordinator.currentTab
-                    )
-                    navigationCoordinator.setCurrentTab(destination, requested: true)
-                }
+                selectSignInDestination(authManager: authManager, navigationCoordinator: navigationCoordinator)
             } catch AuthError.sessionChanged {
-                await MainActor.run {
-                    navigationCoordinator.presentRootError(.signInVerificationSessionChanged)
-                }
+                navigationCoordinator.presentRootError(.signInVerificationSessionChanged)
             } catch {
-                await MainActor.run {
-                    navigationCoordinator.presentRootError(.signInVerificationFailed)
-                }
+                navigationCoordinator.presentRootError(.signInVerificationFailed)
             }
         }
+    }
+
+    private static func selectSignInDestination(
+        authManager: any DeepLinkAuthenticating,
+        navigationCoordinator: NavigationCoordinator
+    ) {
+        let destination = AppTabSelectionPolicy.signInVerificationDestination(
+            isAuthenticated: authManager.isAuthenticated,
+            currentTab: navigationCoordinator.currentTab
+        )
+        navigationCoordinator.setCurrentTab(destination, requested: true)
     }
 
     private static func openFallbackURL(

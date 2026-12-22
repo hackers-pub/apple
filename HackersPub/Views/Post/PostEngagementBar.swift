@@ -163,7 +163,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
         PostActionTargets(
             post: post,
             isAuthenticated: isAuthenticated,
-            viewerHandle: authManager.currentAccount?.handle
+            viewerHandle: authManager.accountIdentity?.handle
         )
     }
 

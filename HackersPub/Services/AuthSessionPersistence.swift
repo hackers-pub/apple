@@ -30,7 +30,7 @@ struct SessionInvalidationMarker: Equatable, Sendable {
         !isLegacy && tokenFingerprint == Self.fingerprint(for: token)
     }
 
-    private static func fingerprint(for token: String?) -> String? {
+    static func fingerprint(for token: String?) -> String? {
         guard let token else { return nil }
         return SHA256.hash(data: Data(token.utf8))
             .map { String(format: "%02x", $0) }

@@ -17,40 +17,19 @@ extension AuthManager {
         }
 
         if let challenge = loginResult.asLoginChallenge {
+            challengeStore?.remember(token: challenge.token)
             return challenge.token
         } else if loginResult.asAccountNotFoundError != nil {
             throw AuthError.accountNotFound
+        } else if let error = loginResult.asLoginRateLimitedError {
+            throw AuthError.rateLimited(retryAfter: error.retryAfter)
+        } else if loginResult.asEmailLoginUnavailableError != nil {
+            throw AuthError.emailLoginUnavailable
+        } else if loginResult.asLoginEmailDeliveryFailedError != nil {
+            throw AuthError.emailDeliveryFailed
         } else {
             throw AuthError.loginFailed
         }
-    }
-
-    func completeLoginChallenge(token: String, code: String) async throws {
-        let response: GraphQLResponse<HackersPub.CompleteLoginChallengeMutation>
-        do {
-            response = try await client.perform(
-                mutation: HackersPub.CompleteLoginChallengeMutation(
-                    token: token,
-                    code: code
-                )
-            )
-        } catch {
-            #if DEBUG
-                NSLog("CompleteLoginChallenge transport/client error: \(String(describing: error))")
-            #endif
-            throw error
-        }
-
-        #if DEBUG
-            if let errors = response.errors, !errors.isEmpty {
-                for error in errors {
-                    NSLog("CompleteLoginChallenge GraphQL error: \(error.message ?? "<no message>")")
-                }
-            }
-        #endif
-
-        let sessionID = try loginChallengeSessionID(from: response.data?.completeLoginChallenge)
-        try await persistAndInstallSession(sessionID)
     }
 
     func loginChallengeSessionID(
@@ -110,10 +89,21 @@ extension AuthManager {
     }
 
     func registerPasskey(name: String) async throws {
-        if currentAccount == nil {
+        try await boundToCurrentSession { try await self.performPasskeyRegistration(name: name) }
+    }
+
+    /// Requests made inside fail if another account signs in before they leave.
+    private func boundToCurrentSession<Result>(
+        _ operation: @MainActor () async throws -> Result
+    ) async rethrows -> Result {
+        try await AuthRequestCredentialBinding.$current.withValue(.currentSession(of: self), operation: operation)
+    }
+
+    private func performPasskeyRegistration(name: String) async throws {
+        if accountIdentity == nil {
             await fetchViewer()
         }
-        guard let accountId = currentAccount?.id else {
+        guard let accountId = accountIdentity?.id else {
             throw AuthError.passkeyFailed
         }
 
@@ -142,9 +132,9 @@ extension AuthManager {
     }
 
     func revokePasskey(id: String) async throws {
-        let response = try await client.perform(
-            mutation: HackersPub.RevokePasskeyMutation(passkeyId: id)
-        )
+        let response = try await boundToCurrentSession {
+            try await client.perform(mutation: HackersPub.RevokePasskeyMutation(passkeyId: id))
+        }
         guard response.data?.revokePasskey == id else {
             throw AuthError.passkeyFailed
         }
@@ -166,7 +156,10 @@ extension AuthManager {
                     if let passkeyPageLoader = self.passkeyPageLoader {
                         return try await passkeyPageLoader(cursor)
                     }
-                    return try await self.fetchPasskeyPage(after: cursor)
+                    let binding = AuthRequestCredentialBinding(sessionToken: sessionAtLoadStart)
+                    return try await AuthRequestCredentialBinding.$current.withValue(binding) {
+                        try await self.fetchPasskeyPage(after: cursor)
+                    }
                 }
             )
             if case let .loaded(loadedPasskeys) = result {
@@ -207,7 +200,7 @@ extension AuthManager {
     }
 }
 
-enum AuthError: LocalizedError {
+enum AuthError: LocalizedError, Equatable {
     case loginFailed
     case accountNotFound
     case verificationFailed
@@ -215,6 +208,10 @@ enum AuthError: LocalizedError {
     case passkeyFailed
     case passkeySignInInProgress
     case sessionChanged
+    /// retryAfter is in seconds.
+    case rateLimited(retryAfter: Int)
+    case emailLoginUnavailable
+    case emailDeliveryFailed
 
     var localizationKey: String {
         switch self {
@@ -232,10 +229,26 @@ enum AuthError: LocalizedError {
             "passkey.error.requestInProgress"
         case .sessionChanged:
             "signIn.verificationSessionChanged.message"
+        case .rateLimited:
+            "signIn.error.rateLimited"
+        case .emailLoginUnavailable:
+            "signIn.error.emailLoginUnavailable"
+        case .emailDeliveryFailed:
+            "signIn.error.emailDeliveryFailed"
         }
     }
 
     var errorDescription: String? {
-        NSLocalizedString(localizationKey, comment: "Authentication error")
+        let message = NSLocalizedString(localizationKey, comment: "Authentication error")
+        guard case let .rateLimited(retryAfter) = self else { return message }
+        let wait = Duration.seconds(max(1, retryAfter)).formatted(
+            .units(
+                allowed: [.hours, .minutes, .seconds],
+                width: .wide,
+                maximumUnitCount: 1,
+                fractionalPart: .hide(rounded: .up)
+            )
+        )
+        return String(format: message, wait)
     }
 }

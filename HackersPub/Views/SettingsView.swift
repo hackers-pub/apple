@@ -251,8 +251,9 @@ struct SettingsView: View {
                         },
                         onSignOut: {
                             Task {
-                                await authManager.signOut()
+                                // The server part of signing out can take a while.
                                 dismiss()
+                                await authManager.signOut()
                             }
                         }
                     )

@@ -10,10 +10,16 @@ private final class DeepLinkAuthenticationSpy: DeepLinkAuthenticating {
     private(set) var receivedExpectedSession: AuthSessionIdentity?
     private(set) var installedSessionIDs: [String] = []
     var sessionToInstallDuringCompletion: AuthSessionIdentity?
+    var isLoading = false
+    var requestedToken: String? = "magic-token"
 
     init(isAuthenticated: Bool, sessionIdentity: AuthSessionIdentity) {
         self.isAuthenticated = isAuthenticated
         self.sessionIdentity = sessionIdentity
+    }
+
+    func isRequestedChallenge(token: String) -> Bool {
+        token == requestedToken
     }
 
     func completeLoginChallenge(
@@ -108,6 +114,7 @@ struct SignInVerificationNavigationPolicyTests {
 
         let task = DeepLinkNavigator.open(
             .signInVerification(token: "stale-token", code: "stale-code"),
+            source: .system,
             authManager: authentication,
             navigationCoordinator: coordinator,
             externalURLRouter: .shared
@@ -134,6 +141,7 @@ struct SignInVerificationNavigationPolicyTests {
 
         let task = DeepLinkNavigator.open(
             .signInVerification(token: "magic-token", code: "magic-code"),
+            source: .system,
             authManager: authentication,
             navigationCoordinator: coordinator,
             externalURLRouter: .shared
@@ -145,6 +153,58 @@ struct SignInVerificationNavigationPolicyTests {
         #expect(authentication.installedSessionIDs == ["magic-link-session"])
         #expect(authentication.sessionIdentity.token == "magic-link-session")
         #expect(coordinator.rootError == nil)
+    }
+
+    @Test @MainActor func aLinkThisDeviceDidNotRequestAsksFirst() async {
+        let authentication = DeepLinkAuthenticationSpy(
+            isAuthenticated: false,
+            sessionIdentity: AuthSessionIdentity(token: nil, generation: 3)
+        )
+        let coordinator = NavigationCoordinator()
+
+        let task = DeepLinkNavigator.open(
+            .signInVerification(token: "attackers-token", code: "code"),
+            source: .system,
+            authManager: authentication,
+            navigationCoordinator: coordinator,
+            externalURLRouter: .shared
+        )
+
+        #expect(task == nil)
+        #expect(authentication.completionInvocationCount == 0)
+        #expect(coordinator.rootError == .signInVerificationUnrequested(token: "attackers-token", code: "code"))
+
+        await DeepLinkNavigator.completeSignIn(
+            token: "attackers-token",
+            code: "code",
+            authManager: authentication,
+            navigationCoordinator: coordinator
+        ).value
+        #expect(authentication.installedSessionIDs == ["magic-link-session"])
+    }
+
+    @Test @MainActor func aLinkThatLaunchesTheAppWaitsForTheStoredSession() async {
+        let authentication = DeepLinkAuthenticationSpy(
+            isAuthenticated: false,
+            sessionIdentity: AuthSessionIdentity(token: nil, generation: 0)
+        )
+        authentication.isLoading = true
+        let coordinator = NavigationCoordinator()
+
+        let task = DeepLinkNavigator.open(
+            .signInVerification(token: "magic-token", code: "magic-code"),
+            source: .system,
+            authManager: authentication,
+            navigationCoordinator: coordinator,
+            externalURLRouter: .shared
+        )
+        authentication.sessionIdentity = AuthSessionIdentity(token: "stored", generation: 1)
+        authentication.isAuthenticated = true
+        authentication.isLoading = false
+        await task?.value
+
+        #expect(authentication.completionInvocationCount == 0)
+        #expect(coordinator.rootError == .signInVerificationAlreadySignedIn)
     }
 
     @Test @MainActor func sessionInstalledDuringChallengeCannotBeOverwrittenByTheDeepLink() async {
@@ -160,6 +220,7 @@ struct SignInVerificationNavigationPolicyTests {
 
         let task = DeepLinkNavigator.open(
             .signInVerification(token: "magic-token", code: "magic-code"),
+            source: .system,
             authManager: authentication,
             navigationCoordinator: coordinator,
             externalURLRouter: .shared

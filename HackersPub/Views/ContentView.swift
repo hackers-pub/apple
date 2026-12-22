@@ -237,6 +237,9 @@ struct ContentView: View {
         .onChange(of: authManager.isLoading) { _, _ in
             dispatchPendingPushRoute()
         }
+        .onChange(of: authManager.accountIdentity?.id) { _, _ in
+            dispatchPendingPushRoute()
+        }
         .onChange(of: sceneState.id) { _, _ in
             dispatchPendingPushRoute()
         }
@@ -481,6 +484,10 @@ struct ContentView: View {
         .onChange(of: authManager.isAuthenticated) { _, isAuth in
             synchronizeTabCustomizationScope(isAuthenticated: isAuth)
             if !isAuth {
+                showingComposeView = false
+                searchText = ""
+                searchSubmitRequest = nil
+                routerSearchRequest = nil
                 Task {
                     await notificationFeedController.load(for: nil, readState: notificationReadState)
                 }
@@ -625,6 +632,19 @@ struct ContentView: View {
             Button(NSLocalizedString("common.cancel", comment: "Cancel button"), role: .cancel) {
                 rootNoticePresentation.dismiss()
             }
+        case let .signInVerificationUnrequested(token, code):
+            Button(NSLocalizedString("tab.signIn", comment: "Sign in button")) {
+                rootNoticePresentation.dismiss()
+                DeepLinkNavigator.completeSignIn(
+                    token: token,
+                    code: code,
+                    authManager: authManager,
+                    navigationCoordinator: navigationCoordinator
+                )
+            }
+            Button(NSLocalizedString("common.cancel", comment: "Cancel button"), role: .cancel) {
+                rootNoticePresentation.dismiss()
+            }
         case .signInVerificationFailed, .signInVerificationAlreadySignedIn, .signInVerificationSessionChanged, nil:
             Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
                 rootNoticePresentation.dismiss()
@@ -662,7 +682,7 @@ struct ContentView: View {
         let readState = notificationReadState
         let authManager = authManager
         pushCoordinator.currentAccountNodeID = {
-            authManager.isAuthenticated ? authManager.currentAccount?.id : nil
+            authManager.isAuthenticated ? authManager.accountIdentity?.id : nil
         }
         pushCoordinator.onForegroundNotification = {
             Task { @MainActor in
@@ -801,8 +821,8 @@ private struct ActivityPubResolutionBanner: View {
 
             Text(
                 NSLocalizedString(
-                    "activityPub.open.loading",
-                    comment: "Opening ActivityPub page loading message"
+                    "link.opening",
+                    comment: "Shown while a link is being opened"
                 )
             )
             .font(.subheadline)

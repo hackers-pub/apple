@@ -38,6 +38,11 @@ struct SceneRoot<Content: View>: View {
             .environment(scene)
             .environment(scene.navigation)
             .environment(scene.externalURLRouter)
+            .environment(\.inAppLinkOpener, SceneLinkOpener(
+                authManager: authManager,
+                navigationCoordinator: scene.navigation,
+                externalURLRouter: scene.externalURLRouter
+            ))
             .background {
                 if let presentation = BrowserSheetPresentationAdapter(router: scene.externalURLRouter).presentation {
                     BrowserSheetPresenter(presentation: presentation)
@@ -49,6 +54,7 @@ struct SceneRoot<Content: View>: View {
     private func handleURL(_ url: URL) {
         DeepLinkNavigator.open(
             url,
+            source: .system,
             authManager: authManager,
             navigationCoordinator: scene.navigation,
             externalURLRouter: scene.externalURLRouter

@@ -16,6 +16,9 @@ protocol DeepLinkAuthenticating: AnyObject {
     var isLoading: Bool { get }
     var sessionIdentity: AuthSessionIdentity { get }
 
+    /// Whether this device asked for the sign-in link with this token.
+    func isRequestedChallenge(token: String) -> Bool
+
     func completeLoginChallenge(
         token: String,
         code: String,
@@ -25,6 +28,10 @@ protocol DeepLinkAuthenticating: AnyObject {
 
 extension DeepLinkAuthenticating {
     var isLoading: Bool {
+        false
+    }
+
+    func isRequestedChallenge(token _: String) -> Bool {
         false
     }
 }

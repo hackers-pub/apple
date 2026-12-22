@@ -10,7 +10,7 @@ struct NotificationReadSession: Hashable {
 @MainActor
 func currentNotificationReadSession(for authManager: AuthManager) -> NotificationReadSession? {
     guard authManager.isAuthenticated,
-          let accountID = authManager.currentAccount?.id,
+          let accountID = authManager.accountIdentity?.id,
           let sessionToken = authManager.sessionToken
     else {
         return nil

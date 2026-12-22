@@ -11,6 +11,9 @@ struct AuthRequestCredentialBinding: Sendable {
     let validate: @Sendable (_ liveToken: String?) throws -> Void
 
     @TaskLocal static var current: AuthRequestCredentialBinding?
+
+    /// The credential for closing a session on the server after it has ended on this device.
+    @TaskLocal static var endedSessionToken: String?
 }
 
 /// Authorization interceptor that adds auth token to GraphQL requests
@@ -34,7 +37,11 @@ struct AuthInterceptor: GraphQLInterceptor {
 
         // Get token from AuthManager on main actor. A bound request carries exactly the token that
         // was validated, so a session switch after this read cannot swap its credential.
-        let token = await sessionToken()
+        let token = if let endedToken = AuthRequestCredentialBinding.endedSessionToken {
+            endedToken
+        } else {
+            await sessionToken()
+        }
         if let binding = AuthRequestCredentialBinding.current {
             try binding.validate(token)
         }

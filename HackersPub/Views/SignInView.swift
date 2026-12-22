@@ -1,123 +1,191 @@
 import SwiftUI
 
 struct SignInView: View {
+    private enum Field {
+        case username
+        case code
+    }
+
+    private static let formMaximumWidth: CGFloat = 440
+    /// The server accepts one request a minute for an account.
+    private static let resendDelay: Duration = .seconds(60)
+
     @Environment(AuthManager.self) private var authManager
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var username = ""
     @State private var verificationCode = ""
+    /// Set once a code has been requested, which moves the form to its second step.
     @State private var loginToken: String?
+    @State private var canResend = false
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var passkeySignInTaskOwner = PasskeyTaskOwner()
-
-    private enum LoginState {
-        case enterUsername
-        case enterCode
-    }
-
-    @State private var loginState: LoginState = .enterUsername
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 24) {
-                Image("Logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 120, height: 120)
+            ScrollView {
+                VStack(spacing: 24) {
+                    Image(.logo)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 120, height: 120)
+                        .accessibilityHidden(true)
 
-                Text(NSLocalizedString("signIn.title", comment: "App title on sign in screen"))
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
+                    Text(NSLocalizedString("signIn.title", comment: "App title on sign in screen"))
+                        .font(.largeTitle)
+                        .bold()
 
-                if loginState == .enterUsername {
-                    VStack(spacing: 16) {
-                        TextField(NSLocalizedString("signIn.username", comment: "Username field placeholder"), text: $username)
-                            .textFieldStyle(.roundedBorder)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .disabled(isLoading)
-
-                        Button {
-                            Task {
-                                await sendSignInLink()
-                            }
-                        } label: {
-                            if isLoading {
-                                ProgressView()
-                                    .frame(maxWidth: .infinity)
-                            } else {
-                                Text(NSLocalizedString("signIn.sendLink", comment: "Send sign-in link button"))
-                                    .frame(maxWidth: .infinity)
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!SignInFlowPolicy.canRequestSignInLink(username: username) || isLoading)
-
-                        Button {
-                            startPasskeySignIn()
-                        } label: {
-                            Label(
-                                NSLocalizedString("signIn.passkey", comment: "Sign in with passkey button"),
-                                systemImage: "person.badge.key"
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(isLoading)
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
                     }
-                } else {
-                    VStack(spacing: 16) {
-                        Text(NSLocalizedString("signIn.checkEmail", comment: "Check email instruction"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
 
-                        TextField(NSLocalizedString("signIn.verificationCode", comment: "Verification code field"), text: $verificationCode)
-                            .textFieldStyle(.roundedBorder)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .disabled(isLoading)
-
-                        Button {
-                            Task {
-                                await verifyCode()
-                            }
-                        } label: {
-                            if isLoading {
-                                ProgressView()
-                                    .frame(maxWidth: .infinity)
-                            } else {
-                                Text(NSLocalizedString("signIn.verify", comment: "Verify button"))
-                                    .frame(maxWidth: .infinity)
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(verificationCode.isEmpty || isLoading)
-
-                        Button(NSLocalizedString("signIn.useDifferentUsername", comment: "Use different username button")) {
-                            loginState = .enterUsername
-                            verificationCode = ""
-                            loginToken = nil
-                            errorMessage = nil
-                        }
-                        .foregroundStyle(.secondary)
+                    if loginToken == nil {
+                        usernameStep
+                    } else {
+                        codeStep
                     }
                 }
-
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                }
+                .frame(maxWidth: Self.formMaximumWidth)
+                .padding()
+                .frame(maxWidth: .infinity)
             }
-            .padding()
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(NSLocalizedString("nav.signIn", comment: "Sign in navigation title"))
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: username) { _, _ in
                 errorMessage = nil
             }
             .onDisappear {
                 cancelPasskeySignIn()
             }
+            .task(id: loginToken) {
+                canResend = false
+                guard loginToken != nil else { return }
+                try? await Task.sleep(for: Self.resendDelay)
+                guard !Task.isCancelled else { return }
+                canResend = true
+            }
         }
+    }
+
+    /// Puts the button beside its field on a phone on its side, where the keyboard leaves room for
+    /// one line only. The button is then no taller than the field, which is all that scrolls into view.
+    private var entryLayout: AnyLayout {
+        verticalSizeClass == .compact
+            ? AnyLayout(HStackLayout(spacing: 12))
+            : AnyLayout(VStackLayout(spacing: 16))
+    }
+
+    private var entryButtonSize: ControlSize {
+        verticalSizeClass == .compact ? .regular : .large
+    }
+
+    private var usernameStep: some View {
+        VStack(spacing: 16) {
+            entryLayout {
+                TextField(NSLocalizedString("signIn.username", comment: "Username field placeholder"), text: $username)
+                    .textFieldStyle(.roundedBorder)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.send)
+                    .focused($focusedField, equals: .username)
+                    .disabled(isLoading)
+                    .onSubmit(requestCode)
+
+                Button(action: requestCode) {
+                    buttonLabel(NSLocalizedString("signIn.sendLink", comment: "Send sign-in link button"))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(entryButtonSize)
+                .disabled(!SignInFlowPolicy.canRequestSignInLink(username: username) || isLoading)
+            }
+
+            Button {
+                startPasskeySignIn()
+            } label: {
+                Label(
+                    NSLocalizedString("signIn.passkey", comment: "Sign in with passkey button"),
+                    systemImage: "person.badge.key"
+                )
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(isLoading)
+        }
+        .controlSize(.large)
+    }
+
+    private var codeStep: some View {
+        VStack(spacing: 16) {
+            Text(NSLocalizedString("signIn.checkEmail", comment: "Check email instruction"))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            entryLayout {
+                TextField(
+                    NSLocalizedString("signIn.verificationCode", comment: "Verification code field"),
+                    text: $verificationCode
+                )
+                .textFieldStyle(.roundedBorder)
+                .textContentType(.oneTimeCode)
+                .keyboardType(.asciiCapable)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .focused($focusedField, equals: .code)
+                .disabled(isLoading)
+                .onSubmit(verify)
+
+                Button(action: verify) {
+                    buttonLabel(NSLocalizedString("signIn.verify", comment: "Verify button"))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(entryButtonSize)
+                .disabled(SignInFlowPolicy.normalizedCode(verificationCode).isEmpty || isLoading)
+            }
+
+            Button(
+                NSLocalizedString("signIn.resend", comment: "Button that sends another sign-in code"),
+                action: requestCode
+            )
+            .disabled(!canResend || isLoading)
+
+            Button(NSLocalizedString("signIn.useDifferentUsername", comment: "Use different username button")) {
+                verificationCode = ""
+                loginToken = nil
+                errorMessage = nil
+            }
+            .disabled(isLoading)
+        }
+        .controlSize(.large)
+    }
+
+    @ViewBuilder
+    private func buttonLabel(_ title: String) -> some View {
+        if isLoading {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+        } else {
+            Text(title)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func requestCode() {
+        guard !isLoading else { return }
+        Task { await sendSignInLink() }
+    }
+
+    private func verify() {
+        guard !isLoading else { return }
+        Task { await verifyCode() }
     }
 
     private func startPasskeySignIn() {
@@ -139,26 +207,20 @@ struct SignInView: View {
         defer { isLoading = false }
 
         do {
-            let verifyUrl = "\(AppOrigin.current.baseURL.absoluteString)/sign/in/{token}?code={code}"
-
-            let token = try await authManager.loginByUsername(
+            loginToken = try await authManager.loginByUsername(
                 username: username,
-                verifyUrl: verifyUrl
+                verifyUrl: "\(AppOrigin.current.baseURL.absoluteString)/sign/in/{token}?code={code}"
             )
-
-            loginToken = token
-            loginState = .enterCode
-        } catch let error as AuthError {
-            errorMessage = error.localizedDescription
+            verificationCode = ""
+            focusedField = .code
         } catch {
-            #if DEBUG
-                NSLog("SignIn sendSignInLink unexpected error: \(String(describing: error))")
-            #endif
-            errorMessage = NSLocalizedString("signIn.unexpectedError", comment: "Unexpected error message")
+            show(error)
         }
     }
 
     private func verifyCode() async {
+        let code = SignInFlowPolicy.normalizedCode(verificationCode)
+        guard !code.isEmpty else { return }
         guard case let .verify(token) = SignInFlowPolicy.verificationAction(loginToken: loginToken) else {
             recoverFromMissingVerificationSession()
             return
@@ -169,20 +231,23 @@ struct SignInView: View {
         defer { isLoading = false }
 
         do {
-            try await authManager.completeLoginChallenge(token: token, code: verificationCode)
-            // Auth state will update automatically via @Observable
-        } catch let error as AuthError {
-            errorMessage = error.localizedDescription
+            // The signed-in interface replaces this view on success.
+            try await authManager.completeLoginChallenge(
+                token: token,
+                code: code,
+                expectedSession: authManager.sessionIdentity
+            )
         } catch {
-            #if DEBUG
-                NSLog("SignIn verifyCode unexpected error: \(String(describing: error))")
-            #endif
-            errorMessage = NSLocalizedString("signIn.unexpectedError", comment: "Unexpected error message")
+            show(error)
         }
     }
 
+    private func show(_ error: any Error) {
+        errorMessage = (error as? AuthError)?.localizedDescription
+            ?? UserFacingErrorMapper.map(error, context: .signIn).localizedDescription
+    }
+
     private func recoverFromMissingVerificationSession() {
-        loginState = .enterUsername
         loginToken = nil
         verificationCode = ""
         errorMessage = NSLocalizedString(
@@ -199,17 +264,12 @@ struct SignInView: View {
 
         do {
             try await authManager.signInWithPasskey()
-        } catch let error as AuthError {
-            guard !Task.isCancelled else { return }
-            errorMessage = error.localizedDescription
         } catch {
-            guard !Task.isCancelled,
-                  PasskeyAuthorizationErrorPolicy.shouldPresent(error)
-            else { return }
+            guard !Task.isCancelled, PasskeyAuthorizationErrorPolicy.shouldPresent(error) else { return }
             if let error = error as? PasskeyServiceError {
                 errorMessage = error.localizedDescription
             } else {
-                errorMessage = NSLocalizedString("signIn.unexpectedError", comment: "Unexpected error message")
+                show(error)
             }
         }
     }

@@ -708,6 +708,20 @@
 "paging.loading" = "Loading more";
 /* Button below a list whose automatic loading paused */
 "paging.loadMore" = "Load More";
+/* Shown above the tab bar while a link is being opened */
+"link.opening" = "Opening link…";
+/* Button that sends another sign-in code */
+"signIn.resend" = "Send Another Code";
+/* Question before using a sign-in link this device did not request */
+"signIn.verificationUnrequested.title" = "Use This Sign-In Link?";
+/* Warning before using a sign-in link this device did not request */
+"signIn.verificationUnrequested.message" = "You didn't request this link on this device. If someone else sent it to you, you could end up signed in to their account.";
+/* Sign-in throttled; %@ is a duration such as "30 seconds" */
+"signIn.error.rateLimited" = "Too many sign-in requests. Please try again in %@.";
+/* The account has no usable email address */
+"signIn.error.emailLoginUnavailable" = "This account can't sign in by email. Use a passkey instead.";
+/* The email provider did not accept the message */
+"signIn.error.emailDeliveryFailed" = "The sign-in email couldn't be sent. Please try again.";
 /* Cancel a pending follow request */
 "sneakpeek.action.cancelRequest" = "Cancel Follow Request";
 /* Title and VoiceOver label for an image's alt text */

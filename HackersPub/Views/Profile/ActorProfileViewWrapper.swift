@@ -23,7 +23,7 @@ struct ActorProfileViewWrapper: View {
     private var destinationContext: ActorProfileDestinationContext {
         ActorProfileDestinationContext(
             handle: handle,
-            accountID: authManager.currentAccount?.id
+            accountID: authManager.accountIdentity?.id
         )
     }
 

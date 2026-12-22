@@ -708,6 +708,20 @@
 "paging.loading" = "더 불러오는 중";
 /* Button below a list whose automatic loading paused */
 "paging.loadMore" = "더 불러오기";
+/* Shown above the tab bar while a link is being opened */
+"link.opening" = "링크를 여는 중…";
+/* Button that sends another sign-in code */
+"signIn.resend" = "코드 다시 보내기";
+/* Question before using a sign-in link this device did not request */
+"signIn.verificationUnrequested.title" = "이 로그인 링크를 사용하시겠습니까?";
+/* Warning before using a sign-in link this device did not request */
+"signIn.verificationUnrequested.message" = "이 기기에서 요청하지 않은 링크입니다. 다른 사람이 보낸 링크라면 그 사람의 계정으로 로그인될 수 있습니다.";
+/* Sign-in throttled; %@ is a duration such as "30 seconds" */
+"signIn.error.rateLimited" = "로그인 요청이 너무 많습니다. %@ 후에 다시 시도해 주세요.";
+/* The account has no usable email address */
+"signIn.error.emailLoginUnavailable" = "이 계정은 이메일로 로그인할 수 없습니다. 패스키를 사용해 주세요.";
+/* The email provider did not accept the message */
+"signIn.error.emailDeliveryFailed" = "로그인 이메일을 보내지 못했습니다. 다시 시도해 주세요.";
 /* Cancel a pending follow request */
 "sneakpeek.action.cancelRequest" = "팔로우 요청 취소";
 /* Title and VoiceOver label for an image's alt text */

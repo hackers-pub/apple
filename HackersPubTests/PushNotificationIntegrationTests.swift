@@ -58,10 +58,10 @@ struct PushNotificationIntegrationTests {
         #expect(await registrar.sent.count == 1)
     }
 
-    @Test func unregisterBeforeSignOutUsesTheEndingSessionCredential() async {
+    @Test func unregisteringUsesTheEndingSessionCredential() async {
         let coordinator = await registeredCoordinator()
 
-        await coordinator.unregisterBeforeSignOut(sessionToken: "token-a", timeout: .seconds(1))
+        await coordinator.unregisterCurrentDevice(sessionToken: "token-a", timeout: .seconds(1))
 
         #expect(await registrar.unregistered == ["abcdef"])
         #expect(await registrar.refusedRequests == 0)

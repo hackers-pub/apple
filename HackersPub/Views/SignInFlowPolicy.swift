@@ -14,6 +14,11 @@ enum SignInFlowPolicy {
         !trimmedUsername(username).isEmpty
     }
 
+    /// The server compares codes in upper case.
+    static func normalizedCode(_ code: String) -> String {
+        code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    }
+
     static func verificationAction(loginToken: String?) -> SignInVerificationAction {
         guard let loginToken, !loginToken.isEmpty else {
             return .restart

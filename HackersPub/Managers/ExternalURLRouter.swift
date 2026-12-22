@@ -166,6 +166,10 @@ final class ExternalURLRouter {
         }
     }
 
+    func closeAll() {
+        browserPresentation = BrowserPresentationCoordinator()
+    }
+
     func dismissed(presentationID: UUID) {
         browserPresentation.dismissed(presentationID: presentationID)
     }

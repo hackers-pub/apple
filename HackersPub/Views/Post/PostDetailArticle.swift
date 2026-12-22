@@ -98,7 +98,7 @@ struct PostDetailArticle: View {
         let targets = PostActionTargets(
             post: post,
             isAuthenticated: authManager.isAuthenticated,
-            viewerHandle: authManager.currentAccount?.handle
+            viewerHandle: authManager.accountIdentity?.handle
         )
         guard let article, let sourceID = article.sourceId, targets.deletablePostID != nil else { return nil }
         return ArticleEditSeed(

@@ -80,6 +80,7 @@ struct DeepLinkNavigatorLifecycleTests {
             #expect(
                 DeepLinkNavigator.open(
                     url,
+                    source: .system,
                     authManager: authentication,
                     navigationCoordinator: coordinator,
                     externalURLRouter: router,
@@ -93,6 +94,7 @@ struct DeepLinkNavigatorLifecycleTests {
         #expect(
             DeepLinkNavigator.open(
                 webURL,
+                source: .system,
                 authManager: authentication,
                 navigationCoordinator: coordinator,
                 externalURLRouter: router,
@@ -146,6 +148,7 @@ struct DeepLinkNavigatorLifecycleTests {
         let task = try #require(
             DeepLinkNavigator.open(
                 .postURL("https://hackers.pub/@alice/123"),
+                source: .system,
                 authManager: authentication,
                 navigationCoordinator: coordinator,
                 externalURLRouter: ExternalURLRouter(),

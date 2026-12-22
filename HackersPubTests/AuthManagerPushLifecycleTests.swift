@@ -27,21 +27,25 @@ final class FakePushSessionLifecycle: PushSessionLifecycleHandling {
     var hangsUnregister = false
     weak var manager: AuthManager?
     private(set) var unregisterTokens: [String] = []
-    private(set) var liveTokensAtUnregister: [String?] = []
+    private(set) var liveTokensAtPreparation: [String?] = []
+    private(set) var credentialsAtUnregister: [String?] = []
     private(set) var sessionEndedCount = 0
 
     init(log: PushLifecycleEventLog) {
         self.log = log
     }
 
-    func unregisterBeforeSignOut(sessionToken: String, timeout _: Duration) async {
-        unregisterTokens.append(sessionToken)
-        liveTokensAtUnregister.append(manager?.sessionToken)
-        log.append("unregister:\(sessionToken)")
-        if hangsUnregister {
-            // Deliberately ignores the timeout; AuthManager must still bound the wait.
-            try? await Task.sleep(for: .seconds(30))
-            log.append("unregister-cancelled")
+    func prepareTargetRemoval(sessionToken: String) -> PushTargetRemoval {
+        liveTokensAtPreparation.append(manager?.sessionToken)
+        return { _ in
+            self.unregisterTokens.append(sessionToken)
+            self.credentialsAtUnregister.append(AuthRequestCredentialBinding.endedSessionToken)
+            self.log.append("unregister:\(sessionToken)")
+            if self.hangsUnregister {
+                // Deliberately ignores the timeout; AuthManager must still bound the wait.
+                try? await Task.sleep(for: .seconds(30))
+                self.log.append("unregister-cancelled")
+            }
         }
     }
 
@@ -151,7 +155,7 @@ struct AuthManagerPushLifecycleTests {
         return manager
     }
 
-    @Test func signOutUnregistersWithTheLiveOldTokenBeforeRevoking() async {
+    @Test func signOutEndsTheSessionHereAndThenUnregistersAndRevokesWithItsToken() async {
         let credentials = TestSessionCredentialStore(values: ["sessionToken": "old-token"])
         await credentials.allowDeletes()
         let push = FakePushSessionLifecycle(log: log)
@@ -160,8 +164,9 @@ struct AuthManagerPushLifecycleTests {
 
         await manager.signOut()
 
-        #expect(log.events == ["unregister:old-token", "revoke:old-token", "ended"])
-        #expect(push.liveTokensAtUnregister == ["old-token"])
+        #expect(log.events == ["ended", "unregister:old-token", "revoke:old-token"])
+        #expect(push.liveTokensAtPreparation == ["old-token"])
+        #expect(push.credentialsAtUnregister == ["old-token"])
         #expect(manager.sessionToken == nil)
         #expect(!manager.isAuthenticated)
         #expect(await credentials.value(for: "sessionToken") == nil)
@@ -179,9 +184,8 @@ struct AuthManagerPushLifecycleTests {
         await manager.signOut()
 
         #expect(ContinuousClock.now - started < .seconds(10))
-        #expect(log.events.first == "unregister:old-token")
+        #expect(log.events.starts(with: ["ended", "unregister:old-token"]))
         #expect(log.events.contains("revoke:old-token"))
-        #expect(log.events.last == "ended" || log.events.last == "unregister-cancelled")
         #expect(push.sessionEndedCount == 1)
         #expect(manager.sessionToken == nil)
         #expect(await credentials.value(for: "sessionToken") == nil)
@@ -237,7 +241,7 @@ struct AuthManagerPushLifecycleTests {
         #expect(relaunched.sessionToken == nil)
     }
 
-    @Test func aReplacementSessionDuringSignOutSkipsTheLocalPushCleanup() async throws {
+    @Test func aReplacementSessionDuringSignOutKeepsItsOwnState() async throws {
         let credentials = TestSessionCredentialStore(values: ["sessionToken": "old-token"])
         await credentials.allowDeletes()
         let push = FakePushSessionLifecycle(log: log)
@@ -253,7 +257,8 @@ struct AuthManagerPushLifecycleTests {
         await signOut.value
 
         #expect(push.unregisterTokens == ["old-token"])
-        #expect(push.sessionEndedCount == 0)
+        #expect(push.sessionEndedCount == 1)
+        #expect(log.events.first == "ended")
         #expect(manager.sessionToken == "new-token")
     }
 }

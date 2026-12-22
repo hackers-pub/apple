@@ -2,6 +2,10 @@
 import Foundation
 
 extension AuthManager: DeepLinkAuthenticating {
+    func isRequestedChallenge(token: String) -> Bool {
+        challengeStore?.contains(token: token) ?? false
+    }
+
     func completeLoginChallenge(
         token: String,
         code: String,
@@ -23,6 +27,7 @@ extension AuthManager: DeepLinkAuthenticating {
             expectedSession: expectedSession,
             operations: operations
         )
+        challengeStore?.clear()
     }
 
     private func performLoginChallengeMutation(
