@@ -734,6 +734,20 @@
 "media.action.openVideo" = "Open Video";
 /* Button that opens an attachment that is not an image or video */
 "media.action.openFile" = "Open Attachment";
+/* Shown while the server translates an article */
+"article.translation.inProgress" = "Translating…";
+/* Translation refused */
+"article.translation.error.disabled" = "The author has turned off translation for this article.";
+/* Translation refused */
+"article.translation.error.sameLanguage" = "This article is already in that language.";
+/* Translation refused */
+"article.translation.error.unsupported" = "Translation into this language is not available.";
+/* Guest asked for a missing translation */
+"article.translation.error.signIn" = "This translation does not exist yet. Sign in to request it.";
+/* The server gave up */
+"article.translation.error.failed" = "The article could not be translated. Try again later.";
+/* Still running after ten minutes */
+"article.translation.error.takingLong" = "The translation is taking longer than usual. Check again later.";
 /* Floating button above a timeline; shows posts published since the feed was loaded */
 "timeline.newPosts" = "New Posts";
 /* Tag on a profile: the viewer asked to follow and awaits approval */

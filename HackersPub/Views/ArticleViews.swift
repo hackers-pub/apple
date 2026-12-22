@@ -2,7 +2,7 @@
 import Foundation
 import SwiftUI
 
-struct ArticleTOCItem: Identifiable, Hashable {
+struct ArticleTOCItem: Identifiable, Hashable, Sendable {
     let id: String
     let title: String
     let level: Int
@@ -125,7 +125,7 @@ struct ArticleTOCPanel: View {
 
     var body: some View {
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(NSLocalizedString("article.toc", comment: "Article table of contents"))
                     .font(.headline)
 
@@ -139,7 +139,8 @@ struct ArticleTOCPanel: View {
                             .foregroundStyle(.blue)
                             .lineLimit(2)
                             .padding(.leading, CGFloat(max(0, item.level - 1)) * 12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                 }
@@ -161,9 +162,13 @@ struct ArticleContentPane: View {
     let media: [MediaItem]
     let onAnchorSelected: (String) -> Void
 
+    var contents: ArticleTOCPanel {
+        ArticleTOCPanel(items: toc, onSelect: onAnchorSelected)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ArticleTOCPanel(items: toc, onSelect: onAnchorSelected)
+            contents
 
             ArticleContentDocumentView(html: html, media: media, anchorIDs: Set(toc.flatMap(\.allIDs)))
         }

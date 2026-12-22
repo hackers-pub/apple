@@ -734,6 +734,20 @@
 "media.action.openVideo" = "동영상 열기";
 /* Button that opens an attachment that is not an image or video */
 "media.action.openFile" = "첨부 파일 열기";
+/* Shown while the server translates an article */
+"article.translation.inProgress" = "번역 중…";
+/* Translation refused */
+"article.translation.error.disabled" = "작성자가 이 게시글의 번역을 허용하지 않았습니다.";
+/* Translation refused */
+"article.translation.error.sameLanguage" = "이미 해당 언어로 작성된 게시글입니다.";
+/* Translation refused */
+"article.translation.error.unsupported" = "이 언어로는 번역할 수 없습니다.";
+/* Guest asked for a missing translation */
+"article.translation.error.signIn" = "아직 번역이 없습니다. 번역을 요청하려면 로그인해 주세요.";
+/* The server gave up */
+"article.translation.error.failed" = "게시글을 번역하지 못했습니다. 나중에 다시 시도해 주세요.";
+/* Still running after ten minutes */
+"article.translation.error.takingLong" = "번역이 평소보다 오래 걸리고 있습니다. 나중에 다시 확인해 주세요.";
 /* Floating button above a timeline; shows posts published since the feed was loaded */
 "timeline.newPosts" = "새 게시물";
 /* Tag on a profile: the viewer asked to follow and awaits approval */

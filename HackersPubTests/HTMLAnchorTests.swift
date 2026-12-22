@@ -24,71 +24,101 @@ struct HTMLAnchorTests {
         #expect(HTMLAnchorLadder.layout([]).steps.isEmpty)
     }
 
-    @Test
-    func contentsEntriesScrollToTheirHeadings() async throws {
-        let html = (0 ..< 12).map { index in
-            "<h2 id=\"s\(index)\">Heading \(index)</h2>" + String(repeating: "<p>Text</p>", count: 30)
-        }.joined()
-        let toc = (0 ..< 12).map { ArticleTOCItem(id: "s\($0)", title: "Heading \($0)", level: 1, children: []) }
-        var proxy: ScrollViewProxy?
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func contentsFootnotesAndBackLinksLandOnTheirTargets(_ direction: LayoutDirection) async throws {
+        let article = try await ArticlePage(direction: direction)
+        defer { article.host.close() }
+
+        for index in [7, 2, 11] {
+            try article.selectContentsEntry(index)
+            try await article.expectTop(of: "s\(index)")
+        }
+        // Down to the note and back up to where it was cited.
+        try await article.follow(linkID: "ref")
+        try await article.expectTop(of: "fn1")
+        try await article.follow(linkID: "back")
+        try await article.expectTop(of: "ref")
+    }
+}
+
+@MainActor
+private final class ContentBox {
+    var pane: ArticleContentPane?
+}
+
+/// A long article in a scroll view, wired as on the detail screen.
+@MainActor
+private struct ArticlePage {
+    let host: RendererViewHost
+    private let webView: WKWebView
+    private let scrollView: UIScrollView
+    private let content: ContentBox
+
+    init(direction: LayoutDirection) async throws {
+        let isRightToLeft = direction == .rightToLeft
+        let heading = isRightToLeft ? "כותרת" : "Heading"
+        let text = isRightToLeft ? "טקסט של המאמר" : "Text of the article"
+        let html = "<p>\(text)<a href=\"#fn1\" id=\"ref\">1</a></p>"
+            + (0 ..< 14).map { index in
+                "<h2 id=\"s\(index)\">\(heading) \(index)</h2>" + String(repeating: "<p>\(text)</p>", count: 30)
+            }.joined()
+            + "<ol><li id=\"fn1\">\(text) <a href=\"#ref\" id=\"back\">↩</a></li></ol>"
+            + String(repeating: "<p>\(text)</p>", count: 60)
+        let toc = (0 ..< 14).map {
+            ArticleTOCItem(id: "s\($0)", title: "\(heading) \($0)", level: 1, children: [])
+        }
+        let content = ContentBox()
         let host = RendererViewHost(
             rendererEnvironment(
-                ScrollViewReader { reader in
+                ScrollViewReader { proxy in
                     ScrollView {
-                        ArticleContentPane(html: html, toc: toc, media: [], onAnchorSelected: { _ in })
+                        let pane = ArticleContentPane(html: html, toc: toc, media: []) { id in
+                            proxy.scrollTo(id, anchor: .top)
+                        }
+                        pane.onAppear { content.pane = pane }
                     }
-                    .onAppear { proxy = reader }
-                },
+                }
+                .environment(\.layoutDirection, direction),
                 navigationCoordinator: NavigationCoordinator(),
                 externalURLRouter: ExternalURLRouter()
             )
         )
-        defer { host.close() }
         let webView = try await host.firstSubview(ofType: WKWebView.self)
-        try await waitForRenderer(attempts: 500) { webView.bounds.height > 2000 }
+        try await waitForRenderer(attempts: 500) { webView.bounds.height > 5000 }
         try await Task.sleep(for: .milliseconds(200))
         host.layout()
 
-        for id in ["s7", "s2"] {
-            let top = try #require(
-                try await webView.evaluateJavaScript("document.getElementById('\(id)').getBoundingClientRect().top")
-                    as? Double
-            )
-            try #require(proxy).scrollTo(id, anchor: .top)
-            let scrollView = try #require(enclosingScrollView(of: webView))
-            let expected = webView.convert(CGPoint(x: 0, y: top), to: scrollView).y
-            try await waitForRenderer {
+        self.host = host
+        self.content = content
+        self.webView = webView
+        scrollView = try #require(
+            sequence(first: webView as UIView, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first
+        )
+    }
+
+    /// Runs the action of the entry's button. SwiftUI offers no way to tap it here.
+    func selectContentsEntry(_ index: Int) throws {
+        let contents = try #require(content.pane).contents
+        contents.onSelect(contents.items[index].id)
+    }
+
+    func follow(linkID: String) async throws {
+        _ = try await webView.evaluateJavaScript("document.getElementById('\(linkID)').click()")
+    }
+
+    func expectTop(of elementID: String) async throws {
+        let top = try #require(
+            try await webView.evaluateJavaScript("document.getElementById('\(elementID)').getBoundingClientRect().top")
+                as? Double
+        )
+        let expected = webView.convert(CGPoint(x: 0, y: top), to: scrollView).y
+        do {
+            try await waitForRenderer(attempts: 400) {
                 host.layout()
                 return abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top - expected) < 2
             }
+        } catch {
+            Issue.record("\(elementID): offset \(scrollView.contentOffset.y), expected top \(expected)")
         }
-    }
-
-    @Test
-    func footnoteLinksScrollTheSurroundingScrollView() async throws {
-        let html = "<p><a href=\"#fn1\" id=\"ref\">1</a></p>" + String(repeating: "<p>Text</p>", count: 120)
-            + "<ol><li id=\"fn1\">Note</li></ol>" + String(repeating: "<p>Text</p>", count: 60)
-        let host = RendererViewHost(
-            rendererEnvironment(
-                ScrollView { PostContentDetailView(html: html, media: []) },
-                navigationCoordinator: NavigationCoordinator(),
-                externalURLRouter: ExternalURLRouter()
-            )
-        )
-        defer { host.close() }
-        let webView = try await host.firstSubview(ofType: WKWebView.self)
-        try await waitForRenderer(attempts: 500) { webView.bounds.height > 2000 }
-        let scrollView = try #require(enclosingScrollView(of: webView))
-        let start = scrollView.contentOffset.y
-
-        _ = try await webView.evaluateJavaScript("document.getElementById('ref').click()")
-
-        try await waitForRenderer(attempts: 500) { scrollView.contentOffset.y > start + 1000 }
-        let text = try await webView.evaluateJavaScript("document.getElementById('fn1').textContent") as? String
-        #expect(text == "Note")
-    }
-
-    private func enclosingScrollView(of webView: WKWebView) -> UIScrollView? {
-        sequence(first: webView as UIView, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first
     }
 }
