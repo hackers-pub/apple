@@ -31,15 +31,15 @@ private struct ActorRelationshipTagsView: View {
 }
 
 private struct ActorProfileActionMenu: View {
-    let state: ActorRelationshipState
+    let relationship: ActorRelationshipSnapshot
     let isPerformingAction: Bool
-    let onAction: (ActorRelationshipAction) -> Void
+    let onAction: (RelationshipAction) -> Void
     let reportActionTitle: String
     let onReport: () -> Void
 
     var body: some View {
         Menu {
-            if state.followsViewer {
+            if relationship.followsViewer {
                 Button {
                     onAction(.removeFollower)
                 } label: {
@@ -48,14 +48,14 @@ private struct ActorProfileActionMenu: View {
                 .disabled(isPerformingAction)
             }
 
-            Button(role: state.viewerBlocks ? nil : .destructive) {
-                onAction(state.viewerBlocks ? .unblock : .block)
+            Button(role: relationship.viewerBlocks ? nil : .destructive) {
+                onAction(relationship.viewerBlocks ? .unblock : .block)
             } label: {
                 Label(
-                    state.viewerBlocks
+                    relationship.viewerBlocks
                         ? NSLocalizedString("profile.action.unblock", comment: "Unblock actor")
                         : NSLocalizedString("profile.action.block", comment: "Block actor"),
-                    systemImage: state.viewerBlocks ? "nosign" : "hand.raised"
+                    systemImage: relationship.viewerBlocks ? "nosign" : "hand.raised"
                 )
             }
             .disabled(isPerformingAction)
@@ -113,321 +113,103 @@ enum ActorProfileTab: String, CaseIterable, Identifiable {
     }
 }
 
-private struct ActorProfilePostListView<Post: PostProtocol & ReactionCapablePostProtocol>: View
-where Post.SharedPostType: ReactionCapablePostProtocol {
-    let posts: [Post]
-    let pageState: ActorProfileTabPageState
-    let emptyTitle: String
-    let onRetry: () -> Void
-    let onLoadNewer: () -> Void
-    let onLoadMore: () -> Void
+private struct ActorProfileRelationshipButton: View {
+    let action: RelationshipAction
+    let isPerformingAction: Bool
+    let perform: (RelationshipAction) -> Void
 
     var body: some View {
-        if pageState.isLoading && posts.isEmpty {
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding()
-        } else if let errorMessage = pageState.errorMessage, posts.isEmpty {
-            VStack(spacing: 12) {
-                ContentUnavailableView(
-                    NSLocalizedString("common.error", comment: "Error title"),
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage)
-                )
-
-                Button(NSLocalizedString("common.retry", comment: "Retry button")) {
-                    onRetry()
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding()
-        } else if pageState.hasLoaded && posts.isEmpty {
-            ContentUnavailableView(emptyTitle, systemImage: "doc.text")
-                .padding()
-        } else if posts.isEmpty {
-            VStack(spacing: 12) {
+        Button {
+            perform(action)
+        } label: {
+            if isPerformingAction {
                 ProgressView()
-                Button(NSLocalizedString("common.retry", comment: "Retry button")) {
-                    onRetry()
-                }
-                .buttonStyle(.borderedProminent)
+            } else {
+                Text(title)
             }
-            .frame(maxWidth: .infinity)
-            .padding()
-        } else {
-            LazyVStack(spacing: 0) {
-                if pageState.hasPreviousPage && !posts.isEmpty {
-                    LoadNewerItemsRow(isLoading: pageState.isLoading) {
-                        onLoadNewer()
-                    }
-                    Divider()
-                }
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(action == .unfollow ? .red : nil)
+        .frame(width: 200)
+        .disabled(isPerformingAction)
+    }
 
-                ForEach(posts, id: \.id) { post in
-                    PostView(
-                        post: post,
-                        showAuthor: true,
-                        disableNavigation: false,
-                        enableSneakPeek: true,
-                        contentRenderMode: .lightweightText
-                    )
+    private var title: String {
+        switch action {
+        case .unfollow:
+            NSLocalizedString("profile.action.unfollow", comment: "Unfollow actor")
+        case .cancelRequest:
+            NSLocalizedString("profile.action.cancelRequest", comment: "Cancel a pending follow request")
+        case .follow, .block, .unblock, .removeFollower:
+            NSLocalizedString("profile.action.follow", comment: "Follow actor")
+        }
+    }
+}
+
+/// The posts of one tab, as items of the profile's scroll view.
+private struct ActorProfilePostList: View {
+    let model: ActorProfileModel
+    let tab: ActorProfileTab
+
+    private var loader: PagedLoader<String> {
+        model.rows(for: tab).loader
+    }
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            let posts = model.visiblePosts(for: tab)
+            if posts.isEmpty, loader.phase == .exhausted {
+                ContentUnavailableView(tab.emptyTitle, systemImage: "doc.text")
                     .padding()
-                    .onAppear {
-                        if post.id == posts.last?.id && pageState.hasNextPage && !pageState.isLoading {
-                            onLoadMore()
+            } else if posts.isEmpty, case let .failed(.first, error) = loader.phase {
+                LoadFailureView(message: error.localizedDescription, retry: loader.retry)
+                    .padding()
+            } else {
+                if posts.isEmpty, loader.phase == .idle || loader.phase == .loading(.first) {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                } else if let error = loader.refreshError {
+                    RefreshErrorBanner(error: error) {
+                        Task {
+                            await model.refresh(tab)
                         }
                     }
-
-                    Divider()
                 }
-
-                if pageState.isLoading {
-                    HStack {
-                        Spacer()
-                        ProgressView()
-                        Spacer()
-                    }
-                    .padding()
-                }
+                PostRowsView(posts: posts, loader: loader)
             }
+        }
+        .task {
+            await model.rows(for: tab).loadIfNeeded()
         }
     }
 }
 
 struct ActorProfileView: View {
-    let actor: HackersPub.ActorByHandleQuery.Data.ActorByHandle
-
-    @Environment(AuthManager.self) private var authManager
-
-    @State var actorData: HackersPub.ActorByHandleQuery.Data.ActorByHandle
-    @State var selectedTab: ActorProfileTab = .posts
-    @State var posts: [HackersPub.PostFields] = []
-    @State var notes: [HackersPub.PostFields] = []
-    @State var articles: [HackersPub.PostFields] = []
-    @State var postsPageState = ActorProfileTabPageState()
-    @State var notesPageState = ActorProfileTabPageState()
-    @State var articlesPageState = ActorProfileTabPageState()
-    @State var profilePostsRequestCoordinator: ActorProfilePostRequestCoordinator
-    @State var notesRequestCoordinator: ActorProfileTabRequestCoordinator
-    @State var articlesRequestCoordinator: ActorProfileTabRequestCoordinator
-    @State private var notesLoadTask: Task<Void, Never>?
-    @State private var articlesLoadTask: Task<Void, Never>?
-    @State private var localRelationshipState: ActorRelationshipState?
-    @State private var relationshipActionCoordinator = ProfileRelationshipActionCoordinator()
-    @State private var relationshipActionTask: Task<Void, Never>?
-    @State private(set) var relationshipMutationGeneration: UInt64 = 0
-    @State private var relationshipRetryGeneration: UInt64 = 0
-    @State private var relationshipActionErrorMessage: String?
-    @State private var failedRelationshipRetry: ActorProfileRelationshipRetry?
+    @State private var model: ActorProfileModel
+    @State private var selectedTab: ActorProfileTab = .posts
     @State private var editableProfileAccount: EditableProfileAccount?
     @State private var reportTarget: ReportContentTarget?
-    @State private var deletedPostIDs: Set<String> = []
+    @Environment(AuthManager.self) private var authManager
 
-    init(actor: HackersPub.ActorByHandleQuery.Data.ActorByHandle) {
-        self.actor = actor
-        _actorData = State(initialValue: actor)
-        _posts = State(initialValue: actor.posts.edges.map(\.node.fragments.postFields))
-        _postsPageState = State(initialValue: ActorProfileTabPageState(
-            hasLoaded: true,
-            isLoading: false,
-            hasPreviousPage: actor.posts.pageInfo.hasPreviousPage,
-            hasNextPage: actor.posts.pageInfo.hasNextPage,
-            startCursor: actor.posts.pageInfo.startCursor,
-            endCursor: actor.posts.pageInfo.endCursor,
-            errorMessage: nil
-        ))
-        _profilePostsRequestCoordinator = State(initialValue: ActorProfilePostRequestCoordinator(
-            profileID: actor.id,
-            hasLoadedInitial: true
-        ))
-        _notesRequestCoordinator = State(initialValue: ActorProfileTabRequestCoordinator(actorID: actor.id))
-        _articlesRequestCoordinator = State(initialValue: ActorProfileTabRequestCoordinator(actorID: actor.id))
+    /// Give the view the actor's ID as its identity: the model belongs to one actor.
+    init(actor: ProfileActor) {
+        _model = State(initialValue: ActorProfileModel(actor: actor))
     }
 
-    private var relationshipState: ActorRelationshipState {
-        if let localRelationshipState, localRelationshipState.actorId == actorData.id {
-            return localRelationshipState
-        }
-        return ActorRelationshipState(actor: actorData)
-    }
-
-    private var isPerformingAction: Bool {
-        relationshipActionCoordinator.isPerformingAction
-    }
-
-    private var failedRelationshipRetryAction: ActorRelationshipAction? {
-        failedRelationshipRetry?.actionIfCurrent(
-            actorID: actorData.id,
-            generation: relationshipRetryGeneration
-        )
-    }
-
-    private var selectedTabTaskID: String {
-        "\(actor.id)|\(selectedTab.rawValue)"
+    private var actor: ProfileActor {
+        model.actor
     }
 
     private var canShowRelationshipControls: Bool {
-        authManager.isAuthenticated && !relationshipState.isViewer
-    }
-
-    private var followButtonTitle: String {
-        relationshipState.viewerFollows
-            ? NSLocalizedString("profile.action.unfollow", comment: "Unfollow actor")
-            : NSLocalizedString("profile.action.follow", comment: "Follow actor")
-    }
-
-    @ViewBuilder
-    private var profileTabContent: some View {
-        switch selectedTab {
-        case .posts:
-            ActorProfilePostListView(
-                posts: posts,
-                pageState: postsPageState,
-                emptyTitle: ActorProfileTab.posts.emptyTitle,
-                onRetry: {
-                    Task {
-                        await refreshProfile()
-                    }
-                },
-                onLoadNewer: {
-                    Task {
-                        await loadNewerPosts()
-                    }
-                },
-                onLoadMore: {
-                    Task {
-                        await loadMorePosts()
-                    }
-                }
-            )
-        case .notes:
-            ActorProfilePostListView(
-                posts: notes,
-                pageState: notesPageState,
-                emptyTitle: ActorProfileTab.notes.emptyTitle,
-                onRetry: {
-                    cancelNotesLoad()
-                    notesLoadTask = Task {
-                        await refreshNotes()
-                    }
-                },
-                onLoadNewer: {
-                    cancelNotesLoad()
-                    notesLoadTask = Task {
-                        await loadNewerNotes()
-                    }
-                },
-                onLoadMore: {
-                    cancelNotesLoad()
-                    notesLoadTask = Task {
-                        await loadMoreNotes()
-                    }
-                }
-            )
-        case .articles:
-            ActorProfilePostListView(
-                posts: articles,
-                pageState: articlesPageState,
-                emptyTitle: ActorProfileTab.articles.emptyTitle,
-                onRetry: {
-                    cancelArticlesLoad()
-                    articlesLoadTask = Task {
-                        await refreshArticles()
-                    }
-                },
-                onLoadNewer: {
-                    cancelArticlesLoad()
-                    articlesLoadTask = Task {
-                        await loadNewerArticles()
-                    }
-                },
-                onLoadMore: {
-                    cancelArticlesLoad()
-                    articlesLoadTask = Task {
-                        await loadMoreArticles()
-                    }
-                }
-            )
-        }
+        authManager.isAuthenticated && !actor.isViewer
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                VStack(spacing: 16) {
-                    KFImage(URL(string: actorData.avatarUrl))
-                        .placeholder {
-                            Color.gray.opacity(0.2)
-                        }
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 100, height: 100)
-                        .clipShape(Circle())
-
-                    VStack(spacing: 8) {
-                        if let name = actorData.name {
-                            HTMLTextView(html: name, font: .title)
-                        }
-
-                        HStack(spacing: 8) {
-                            Text(actorData.handle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-
-                            if canShowRelationshipControls && (relationshipState.followsViewer || relationshipState.viewerBlocks) {
-                                ActorRelationshipTagsView(
-                                    followsViewer: relationshipState.followsViewer,
-                                    viewerBlocks: relationshipState.viewerBlocks
-                                )
-                            }
-                        }
-                    }
-
-                    if relationshipState.isViewer {
-                        Button {
-                            presentProfileEditor()
-                        } label: {
-                            Label(NSLocalizedString("profile.edit.title", comment: "Edit profile button"), systemImage: "pencil")
-                        }
-                        .buttonStyle(.borderedProminent)
-                    } else if canShowRelationshipControls && !relationshipState.viewerBlocks {
-                        if relationshipState.viewerFollows {
-                            Button {
-                                performRelationshipAction(.unfollow)
-                            } label: {
-                                if isPerformingAction {
-                                    ProgressView()
-                                } else {
-                                    Text(followButtonTitle)
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.red)
-                            .foregroundStyle(.white)
-                            .frame(width: 200)
-                            .disabled(isPerformingAction)
-                        } else {
-                            Button {
-                                performRelationshipAction(.follow)
-                            } label: {
-                                if isPerformingAction {
-                                    ProgressView()
-                                } else {
-                                    Text(followButtonTitle)
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .frame(width: 200)
-                            .disabled(isPerformingAction)
-                        }
-                    }
-
-                    if let bio = actorData.bio {
-                        ProfileBioContentView(html: bio)
-                            .padding(.horizontal)
-                    }
-                }
-                .padding()
+                header
+                    .padding()
 
                 Divider()
 
@@ -440,34 +222,20 @@ struct ActorProfileView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 12)
 
-                profileTabContent
+                ActorProfilePostList(model: model, tab: selectedTab)
+                    .id(selectedTab)
             }
-        }
-        .task(id: selectedTabTaskID) {
-            await loadSelectedTabIfNeeded()
-        }
-        .onChange(of: selectedTab) { previousTab, _ in
-            switch previousTab {
-            case .posts:
-                break
-            case .notes:
-                cancelNotesLoad()
-            case .articles:
-                cancelArticlesLoad()
-            }
-            notesPageState.errorMessage = nil
-            articlesPageState.errorMessage = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
-            handlePostContentNotification(notification)
+            model.visibility.handlePostContentNotification(notification)
         }
         .toolbar {
             if canShowRelationshipControls {
                 ToolbarItem(placement: .topBarTrailing) {
                     ActorProfileActionMenu(
-                        state: relationshipState,
-                        isPerformingAction: isPerformingAction,
-                        onAction: performRelationshipAction,
+                        relationship: model.relationship.snapshot,
+                        isPerformingAction: model.relationship.isPerformingAction,
+                        onAction: perform,
                         reportActionTitle: ReportL10n.reportActorAction,
                         onReport: {
                             reportTarget = ReportContentTarget(id: actor.id, kind: .actor, handle: actor.handle)
@@ -479,38 +247,29 @@ struct ActorProfileView: View {
         .alert(
             NSLocalizedString("actorRelation.error.title", comment: "Actor relation action error title"),
             isPresented: Binding(
-                get: {
-                    relationshipActionErrorMessage != nil
-                        && failedRelationshipRetryAction != nil
-                },
+                get: { model.relationshipFailure != nil },
                 set: { isPresented in
                     if !isPresented {
-                        relationshipActionErrorMessage = nil
-                        failedRelationshipRetry = nil
+                        model.relationshipFailure = nil
                     }
                 }
-            )
-        ) {
-            if let failedRelationshipRetryAction {
+            ),
+            presenting: model.relationshipFailure
+        ) { failure in
+            if failure.error.isRetryable {
                 Button(NSLocalizedString("common.retry", comment: "Retry button")) {
-                    let action = failedRelationshipRetryAction
-                    relationshipActionErrorMessage = nil
-                    failedRelationshipRetry = nil
-                    performRelationshipAction(action)
+                    perform(failure.action)
                 }
             }
-            Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
-                relationshipActionErrorMessage = nil
-                failedRelationshipRetry = nil
-            }
-        } message: {
-            Text(relationshipActionErrorMessage ?? "")
+            Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {}
+        } message: { failure in
+            Text(failure.error.localizedDescription)
         }
         .sheet(item: $editableProfileAccount) { item in
             NavigationStack {
                 EditProfileView(account: item.account) {
                     Task {
-                        await refreshProfile()
+                        await model.refresh(selectedTab)
                     }
                 }
             }
@@ -519,102 +278,66 @@ struct ActorProfileView: View {
             ReportContentSheet(target: target)
         }
         .refreshable {
-            await refreshProfile()
-        }
-        .task(id: actor.id) {
-            activateProfileIfNeeded()
+            await model.refresh(selectedTab)
         }
         .toolbar(.hidden, for: .tabBar)
     }
 
-    @MainActor
-    private func cancelNotesLoad() {
-        notesLoadTask?.cancel()
-        notesLoadTask = nil
-        notesRequestCoordinator.cancelActive()
-        notesPageState.isLoading = false
-    }
-
-    @MainActor
-    private func cancelArticlesLoad() {
-        articlesLoadTask?.cancel()
-        articlesLoadTask = nil
-        articlesRequestCoordinator.cancelActive()
-        articlesPageState.isLoading = false
-    }
-
-    @MainActor
-    private func handlePostContentNotification(_ notification: Notification) {
-        guard case let .postDeleted(postID)? = PostContentEventCenter.event(from: notification) else {
-            return
-        }
-        deletedPostIDs.insert(postID)
-        posts = filteringDeletedPosts(posts)
-        notes = filteringDeletedPosts(notes)
-        articles = filteringDeletedPosts(articles)
-    }
-
-    func filteringDeletedPosts<Post: PostProtocol>(_ posts: [Post]) -> [Post] {
-        ActorProfilePostDeletionFence.filter(posts, deletedPostIDs: deletedPostIDs)
-    }
-
-    func applyRefreshedActor(
-        _ refreshedActor: HackersPub.ActorByHandleQuery.Data.ActorByHandle,
-        generationAtStart: UInt64
-    ) {
-        actorData = refreshedActor
-        localRelationshipState = ActorProfileRelationshipRefreshPolicy.retainedOverlay(
-            localRelationshipState,
-            generationAtStart: generationAtStart,
-            currentGeneration: relationshipMutationGeneration,
-            isPerformingAction: relationshipActionCoordinator.isPerformingAction
-        )
-    }
-
-    private func performRelationshipAction(_ action: ActorRelationshipAction) {
-        guard canShowRelationshipControls else { return }
-        relationshipMutationGeneration &+= 1
-        let request = relationshipActionCoordinator.begin(
-            action: action,
-            actorID: relationshipState.actorId
-        )
-        let retryGeneration = relationshipRetryGeneration
-        failedRelationshipRetry = nil
-
-        relationshipActionTask?.cancel()
-        relationshipActionTask = Task {
-            do {
-                try Task.checkCancellation()
-                let receipt = try await ActorRelationshipService.perform(
-                    action: action,
-                    actorId: request.actorID
-                )
-                try Task.checkCancellation()
-                guard let updatedRelationship = relationshipActionCoordinator.apply(
-                    receipt,
-                    for: request,
-                    to: relationshipState
-                ) else {
-                    return
+    private var header: some View {
+        VStack(spacing: 16) {
+            KFImage(URL(string: actor.avatarUrl))
+                .placeholder {
+                    Color.gray.opacity(0.2)
                 }
-                relationshipMutationGeneration &+= 1
-                localRelationshipState = updatedRelationship
-            } catch is CancellationError {
-                _ = relationshipActionCoordinator.finishFailure(for: request)
-            } catch {
-                guard relationshipActionCoordinator.finishFailure(for: request),
-                      request.actorID == actorData.id,
-                      retryGeneration == relationshipRetryGeneration
-                else {
-                    return
+                .resizable()
+                .scaledToFill()
+                .frame(width: 100, height: 100)
+                .clipShape(Circle())
+
+            VStack(spacing: 8) {
+                if let name = actor.name {
+                    HTMLTextView(html: name, font: .title)
                 }
-                failedRelationshipRetry = ActorProfileRelationshipRetry(
-                    action: action,
-                    actorID: request.actorID,
-                    generation: retryGeneration
-                )
-                relationshipActionErrorMessage = error.localizedDescription
+
+                HStack(spacing: 8) {
+                    Text(actor.handle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    if canShowRelationshipControls {
+                        ActorRelationshipTagsView(
+                            followsViewer: model.relationship.snapshot.followsViewer,
+                            viewerBlocks: model.relationship.snapshot.viewerBlocks
+                        )
+                    }
+                }
             }
+
+            if actor.isViewer {
+                Button {
+                    presentProfileEditor()
+                } label: {
+                    Label(NSLocalizedString("profile.edit.title", comment: "Edit profile button"), systemImage: "pencil")
+                }
+                .buttonStyle(.borderedProminent)
+            } else if canShowRelationshipControls, !model.relationship.snapshot.viewerBlocks {
+                ActorProfileRelationshipButton(
+                    action: model.relationship.snapshot.primaryAction,
+                    isPerformingAction: model.relationship.isPerformingAction,
+                    perform: perform
+                )
+            }
+
+            if let bio = actor.bio {
+                ProfileBioContentView(html: bio)
+                    .padding(.horizontal)
+            }
+        }
+    }
+
+    private func perform(_ action: RelationshipAction) {
+        Task {
+            await model.perform(action)
         }
     }
 
@@ -626,48 +349,5 @@ struct ActorProfileView: View {
             guard let account = authManager.currentAccount else { return }
             editableProfileAccount = EditableProfileAccount(account: account)
         }
-    }
-
-    private func activateProfileIfNeeded() {
-        guard profilePostsRequestCoordinator.activate(
-            profileID: actor.id,
-            hasLoadedInitial: true
-        ) else {
-            return
-        }
-        resetTabs(for: actor)
-    }
-
-    private func resetTabs(for actor: HackersPub.ActorByHandleQuery.Data.ActorByHandle) {
-        relationshipActionCoordinator.invalidate()
-        relationshipActionTask?.cancel()
-        relationshipActionTask = nil
-        relationshipRetryGeneration &+= 1
-        localRelationshipState = nil
-        failedRelationshipRetry = nil
-        relationshipActionErrorMessage = nil
-        notesLoadTask?.cancel()
-        notesLoadTask = nil
-        articlesLoadTask?.cancel()
-        articlesLoadTask = nil
-        notesRequestCoordinator.reset(actorID: actor.id)
-        articlesRequestCoordinator.reset(actorID: actor.id)
-        deletedPostIDs.removeAll()
-        actorData = actor
-        selectedTab = .posts
-        posts = actor.posts.edges.map(\.node.fragments.postFields)
-        postsPageState = ActorProfileTabPageState(
-            hasLoaded: true,
-            isLoading: false,
-            hasPreviousPage: actor.posts.pageInfo.hasPreviousPage,
-            hasNextPage: actor.posts.pageInfo.hasNextPage,
-            startCursor: actor.posts.pageInfo.startCursor,
-            endCursor: actor.posts.pageInfo.endCursor,
-            errorMessage: nil
-        )
-        notes = []
-        notesPageState = ActorProfileTabPageState()
-        articles = []
-        articlesPageState = ActorProfileTabPageState()
     }
 }

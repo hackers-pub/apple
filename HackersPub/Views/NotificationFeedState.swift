@@ -1,81 +1,39 @@
 import Foundation
 
-/// A page from the server-ordered notification connection. The connection is
-/// newest first, so `endCursor` is the only cursor used to continue toward
-/// older notifications.
+/// A page from the server-ordered notification connection, newest first. Both
+/// older pages and gaps continue from `endCursor`.
 struct NotificationFeedPage<Item> {
     let items: [Item]
-    let startCursor: String?
     let endCursor: String?
     let hasNextPage: Bool
 }
 
-enum NotificationFeedRequestKind: Equatable {
-    case latest
-    case gap
-    case older
+struct NotificationGapRequest: Equatable {
+    let cursor: String
+    fileprivate let id: UInt64
 }
 
-/// Notifications only advance toward older rows with an `after` cursor.
-/// Keeping this as a single-case enum makes an unreachable backward branch
-/// impossible to represent in the feed coordinator.
-enum NotificationFeedCursorDirection: Equatable {
-    case after
-}
-
-struct NotificationFeedRequest: Equatable {
-    let kind: NotificationFeedRequestKind
-    let cursor: String?
-    let direction: NotificationFeedCursorDirection
-
-    fileprivate let epoch: Int
-    fileprivate let requestID: Int
-    fileprivate let gapEpoch: Int
-}
-
-enum NotificationFeedResult<Item> {
-    case success(NotificationFeedPage<Item>)
-    case failure(String)
-    case cancelled
-}
-
-/// Owns the independent request slots for the notifications feed.
-///
-/// A latest request always starts from the first page. Gap completion follows
-/// that page's `endCursor` and never blocks a later latest request. Server
-/// pages are merged by notification identity instead of overlap position so
-/// aggregated notifications can move without dropping rows below them.
+/// The rows of the notification list and the gaps between them. Paging toward
+/// older rows belongs to `PagedLoader`; only gaps are requested from here.
 struct NotificationFeedState<Item> {
-    struct PendingGap: Equatable {
+    private struct PendingGap: Equatable {
         let cursor: String
-        var insertionIndex: Int
+        let insertionIndex: Int
     }
 
     private let itemID: (Item) -> String
+    private var pendingGaps: [PendingGap] = []
+    private var activeGapRequestID: UInt64?
+    private var lastGapRequestID: UInt64 = 0
 
     private(set) var items: [Item] = []
-    private(set) var startCursor: String?
-    private(set) var endCursor: String?
-    private(set) var hasNextPage = false
-    private(set) var errorMessage: String?
-    private(set) var isLatestLoading = false
-    private(set) var isGapLoading = false
-    private(set) var isOlderLoading = false
-
-    private var pendingGaps: [PendingGap] = []
-    private var epoch = 0
-    private var latestRequestID = 0
-    private var gapRequestID = 0
-    private var olderRequestID = 0
-    private var gapEpoch = 0
-    private var hasQueuedLatestRequest = false
 
     init(id: @escaping (Item) -> String) {
         itemID = id
     }
 
-    var isLoading: Bool {
-        isLatestLoading || isGapLoading || isOlderLoading
+    var isGapLoading: Bool {
+        activeGapRequestID != nil
     }
 
     var pendingGapCursor: String? {
@@ -91,201 +49,37 @@ struct NotificationFeedState<Item> {
     }
 
     mutating func reset() {
-        epoch &+= 1
-        gapEpoch &+= 1
-        latestRequestID = 0
-        gapRequestID = 0
-        olderRequestID = 0
-        hasQueuedLatestRequest = false
-        isLatestLoading = false
-        isGapLoading = false
-        isOlderLoading = false
         items = []
-        startCursor = nil
-        endCursor = nil
-        hasNextPage = false
-        clearGap()
-        errorMessage = nil
+        pendingGaps = []
+        activeGapRequestID = nil
     }
 
-    mutating func replaceInitial(with page: NotificationFeedPage<Item>) {
-        reset()
-        items = deduplicated(page.items)
-        startCursor = page.startCursor
-        endCursor = page.endCursor
-        hasNextPage = page.hasNextPage
-    }
-}
-
-extension NotificationFeedState {
-    /// Starts a first-page request. A second caller does not start another
-    /// network operation; it records one trailing request for the current
-    /// caller to perform after completion.
-    mutating func beginLatestRequest() -> NotificationFeedRequest? {
-        if isLatestLoading {
-            hasQueuedLatestRequest = true
-            return nil
-        }
-
-        return startLatestRequest()
+    mutating func beginGapRequest() -> NotificationGapRequest? {
+        guard !isGapLoading, let gap = pendingGaps.first else { return nil }
+        lastGapRequestID += 1
+        activeGapRequestID = lastGapRequestID
+        return NotificationGapRequest(cursor: gap.cursor, id: lastGapRequestID)
     }
 
-    /// Completes a latest request and returns a single queued follow-up, if a
-    /// caller asked for one while this request was running.
-    mutating func finishLatest(
-        _ request: NotificationFeedRequest,
-        with result: NotificationFeedResult<Item>
-    ) -> NotificationFeedRequest? {
-        guard isCurrentLatest(request) else { return nil }
-
-        isLatestLoading = false
-
-        switch result {
-        case let .success(page):
-            applyLatestPage(page)
-            errorMessage = nil
-        case let .failure(message):
-            errorMessage = message
-        case .cancelled:
-            // Cancellation is an expected lifecycle event. Keep visible rows
-            // and make the request immediately retryable.
-            errorMessage = nil
-        }
-
-        guard hasQueuedLatestRequest else { return nil }
-        hasQueuedLatestRequest = false
-        return startLatestRequest()
-    }
-
-    mutating func beginGapRequest() -> NotificationFeedRequest? {
-        guard !isGapLoading,
-              let firstGap = pendingGaps.first
-        else {
-            return nil
-        }
-
-        gapRequestID &+= 1
-        isGapLoading = true
-        return NotificationFeedRequest(
-            kind: .gap,
-            cursor: firstGap.cursor,
-            direction: .after,
-            epoch: epoch,
-            requestID: gapRequestID,
-            gapEpoch: gapEpoch
-        )
-    }
-
-    /// Returns false when a later latest result has invalidated this gap
-    /// request. A stale result must not rewrite the freshly merged feed.
+    /// Ends a gap request. Pass `nil` when no page arrived, which keeps the gap.
+    /// Returns false when a newer first page made the request stale.
     @discardableResult
     mutating func finishGap(
-        _ request: NotificationFeedRequest,
-        with result: NotificationFeedResult<Item>
+        _ request: NotificationGapRequest,
+        with page: NotificationFeedPage<Item>?
     ) -> Bool {
-        guard isCurrentGap(request) else { return false }
-
-        isGapLoading = false
-
-        switch result {
-        case let .success(page):
+        guard activeGapRequestID == request.id else { return false }
+        activeGapRequestID = nil
+        if let page {
             applyGapPage(page, requestedCursor: request.cursor)
-            errorMessage = nil
-        case let .failure(message):
-            errorMessage = message
-        case .cancelled:
-            errorMessage = nil
         }
-
         return true
     }
 
-    /// The bottom-of-list trigger is the reachable older-page path. It uses
-    /// the aggregate list's current end cursor and has no backward variant.
-    mutating func beginOlderRequest() -> NotificationFeedRequest? {
-        guard !isOlderLoading, hasNextPage, let cursor = endCursor else {
-            return nil
-        }
-
-        olderRequestID &+= 1
-        isOlderLoading = true
-        return NotificationFeedRequest(
-            kind: .older,
-            cursor: cursor,
-            direction: .after,
-            epoch: epoch,
-            requestID: olderRequestID,
-            gapEpoch: gapEpoch
-        )
-    }
-
-    @discardableResult
-    mutating func finishOlder(
-        _ request: NotificationFeedRequest,
-        with result: NotificationFeedResult<Item>
-    ) -> Bool {
-        guard isCurrentOlder(request) else { return false }
-
-        isOlderLoading = false
-
-        switch result {
-        case let .success(page):
-            appendPage(page)
-            errorMessage = nil
-        case let .failure(message):
-            errorMessage = message
-        case .cancelled:
-            errorMessage = nil
-        }
-
-        return true
-    }
-}
-
-private extension NotificationFeedState {
-    private mutating func startLatestRequest() -> NotificationFeedRequest {
-        invalidateOlder()
-        latestRequestID &+= 1
-        isLatestLoading = true
-        errorMessage = nil
-        return NotificationFeedRequest(
-            kind: .latest,
-            cursor: nil,
-            direction: .after,
-            epoch: epoch,
-            requestID: latestRequestID,
-            gapEpoch: gapEpoch
-        )
-    }
-
-    private func isCurrentLatest(_ request: NotificationFeedRequest) -> Bool {
-        request.kind == .latest
-            && request.epoch == epoch
-            && request.requestID == latestRequestID
-            && isLatestLoading
-    }
-
-    private func isCurrentGap(_ request: NotificationFeedRequest) -> Bool {
-        request.kind == .gap
-            && request.epoch == epoch
-            && request.requestID == gapRequestID
-            && request.gapEpoch == gapEpoch
-            && isGapLoading
-    }
-
-    private func isCurrentOlder(_ request: NotificationFeedRequest) -> Bool {
-        request.kind == .older
-            && request.epoch == epoch
-            && request.requestID == olderRequestID
-            && isOlderLoading
-    }
-
-    private mutating func applyLatestPage(_ page: NotificationFeedPage<Item>) {
-        // Invalidate older work and any in-flight gap completions before an
-        // authoritative first-page commit so late completion cannot rewrite
-        // rows, cursors, errors, or loading.
-        invalidateOlder()
-        invalidateInFlightGap()
+    /// Merges a first page and says where paging toward older rows goes on.
+    /// Gaps outside the page stay open.
+    mutating func applyLatest(_ page: NotificationFeedPage<Item>) -> PageResult<String>.Continuation {
+        activeGapRequestID = nil
 
         let incoming = deduplicated(page.items)
         let previousItems = items
@@ -295,28 +89,20 @@ private extension NotificationFeedState {
         // local tail rows in this case would preserve server-deleted rows.
         if !page.hasNextPage {
             items = incoming
-            startCursor = page.startCursor
-            endCursor = page.endCursor
-            hasNextPage = false
             pendingGaps.removeAll()
-            return
+            return .end
         }
 
         if previousItems.isEmpty {
             items = incoming
-            startCursor = page.startCursor
-            endCursor = page.endCursor
-            hasNextPage = page.hasNextPage
             pendingGaps.removeAll()
-            return
+            return page.endCursor.map { .after($0) } ?? .end
         }
 
         // Incoming order is server order. Removing all incoming identities
         // first replaces stale aggregate payloads and moves them to the
         // correct order before retaining older known rows.
         items = incoming + previousItems.filter { !incomingIDs.contains(itemID($0)) }
-        hasNextPage = hasNextPage || page.hasNextPage
-        startCursor = page.startCursor
 
         // A first-page overlap is not enough to prove continuity: an aggregate
         // may have moved to the top while unseen rows still follow the page.
@@ -352,6 +138,18 @@ private extension NotificationFeedState {
         }
 
         pendingGaps = updatedGaps
+        return .unchanged
+    }
+
+    /// Appends an older page and returns how many of its rows are new.
+    mutating func appendOlder(_ page: NotificationFeedPage<Item>) -> Int {
+        let incoming = deduplicated(page.items)
+        let replacements = Dictionary(uniqueKeysWithValues: incoming.map { (itemID($0), $0) })
+        let knownIDs = Set(items.map(itemID))
+        items = items.map { replacements[itemID($0)] ?? $0 }
+        let newItems = incoming.filter { !knownIDs.contains(itemID($0)) }
+        items += newItems
+        return newItems.count
     }
 
     private mutating func applyGapPage(
@@ -426,45 +224,8 @@ private extension NotificationFeedState {
         pendingGaps = updatedGaps
     }
 
-    private mutating func appendPage(_ page: NotificationFeedPage<Item>) {
-        let incoming = deduplicated(page.items)
-        var replacements = Dictionary(uniqueKeysWithValues: incoming.map { (itemID($0), $0) })
-        var appendedIDs = Set(items.map(itemID))
-
-        for index in items.indices {
-            let id = itemID(items[index])
-            if let replacement = replacements.removeValue(forKey: id) {
-                items[index] = replacement
-            }
-        }
-
-        for item in incoming {
-            let id = itemID(item)
-            if appendedIDs.insert(id).inserted {
-                items.append(item)
-            }
-        }
-
-        hasNextPage = page.hasNextPage
-        endCursor = page.endCursor
-    }
-
     private func deduplicated(_ candidates: [Item]) -> [Item] {
         var seen = Set<String>()
         return candidates.filter { seen.insert(itemID($0)).inserted }
-    }
-
-    private mutating func invalidateInFlightGap() {
-        gapEpoch &+= 1
-        isGapLoading = false
-    }
-
-    private mutating func invalidateOlder() {
-        olderRequestID &+= 1
-        isOlderLoading = false
-    }
-
-    private mutating func clearGap() {
-        pendingGaps.removeAll()
     }
 }

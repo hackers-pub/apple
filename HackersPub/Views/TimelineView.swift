@@ -1,32 +1,4 @@
-@preconcurrency import Apollo
 import SwiftUI
-
-struct TimelineEmptyState: View {
-    let retry: () -> Void
-    let refresh: () async -> Void
-
-    var body: some View {
-        ScrollView {
-            ContentUnavailableView {
-                Label(
-                    NSLocalizedString("timeline.empty.title", comment: "Empty timeline title"),
-                    systemImage: "text.line.first.and.arrowtriangle.forward"
-                )
-            } description: {
-                Text(NSLocalizedString("timeline.empty.description", comment: "Empty timeline description"))
-            } actions: {
-                Button(NSLocalizedString("common.retry", comment: "Retry button")) {
-                    retry()
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 48)
-        }
-        .refreshable {
-            await refresh()
-        }
-    }
-}
 
 struct LoadNewerItemsRow: View {
     let isLoading: Bool
@@ -71,9 +43,8 @@ extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge {
 struct TimelineView: View {
     @Binding var showingComposeView: Bool
     @State private var controller = TimelineFeedController<HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge>(
-        source: .publicTimeline
+        source: .publicTimeline()
     )
-    @State private var scrollPositionID: String?
     @State private var showingSettings = false
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(AuthManager.self) private var authManager
@@ -84,32 +55,18 @@ struct TimelineView: View {
 
     var body: some View {
         NavigationStack(path: navigationCoordinator.pathBinding(for: .global)) {
-            TimelineFeedContent(
-                timelineState: controller.timelineState,
-                scrollPositionID: $scrollPositionID,
+            TimelineFeedView(
+                controller: controller,
+                emptyText: .timeline,
                 edgeID: \.timelineListID,
-                edgeCursor: \.cursor,
                 post: \.node.fragments.postFields,
                 sharer: { $0.lastSharer?.fragments.actorFields },
-                added: \.added,
-                retry: { controller.retry() },
-                refresh: { await controller.refresh() },
-                loadNewer: { controller.loadNewer() },
-                loadMore: { controller.loadMore() }
+                added: \.added
             )
             .navigationTitle(NSLocalizedString("timeline.fediverse", comment: "Fediverse navigation title"))
             .navigationBarTitleDisplayMode(.inline)
-            .task {
-                await controller.supervise()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("RefreshTimeline"))) { _ in
-                controller.requestRefresh()
-            }
             .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
                 controller.handlePostContentNotification(notification)
-            }
-            .onDisappear {
-                controller.cancelAll()
             }
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -137,16 +94,7 @@ struct TimelineView: View {
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
             }
-            .navigationDestination(for: NavigationDestination.self) { destination in
-                switch destination {
-                case let .profile(handle):
-                    ActorProfileViewWrapper(handle: handle)
-                case let .post(id):
-                    PostDetailView(postId: id)
-                case let .newsStory(id):
-                    NewsStoryDetailView(storyId: id)
-                }
-            }
+            .appNavigationDestinations()
         }
     }
 }
@@ -154,9 +102,8 @@ struct TimelineView: View {
 struct PersonalTimelineView: View {
     @Binding var showingComposeView: Bool
     @State private var controller = TimelineFeedController<HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge>(
-        source: .personalTimeline
+        source: .personalTimeline()
     )
-    @State private var scrollPositionID: String?
     @State private var showingSettings = false
     @State private var showingArticleEditor = false
     @State private var showingArticleDrafts = false
@@ -168,32 +115,18 @@ struct PersonalTimelineView: View {
 
     var body: some View {
         NavigationStack(path: navigationCoordinator.pathBinding(for: .timeline)) {
-            TimelineFeedContent(
-                timelineState: controller.timelineState,
-                scrollPositionID: $scrollPositionID,
+            TimelineFeedView(
+                controller: controller,
+                emptyText: .timeline,
                 edgeID: \.timelineListID,
-                edgeCursor: \.cursor,
                 post: \.node.fragments.postFields,
                 sharer: { $0.lastSharer?.fragments.actorFields },
-                added: \.added,
-                retry: { controller.retry() },
-                refresh: { await controller.refresh() },
-                loadNewer: { controller.loadNewer() },
-                loadMore: { controller.loadMore() }
+                added: \.added
             )
             .navigationTitle(NSLocalizedString("nav.timeline", comment: "Timeline navigation title"))
             .navigationBarTitleDisplayMode(.inline)
-            .task {
-                await controller.supervise()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("RefreshTimeline"))) { _ in
-                controller.requestRefresh()
-            }
             .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
                 controller.handlePostContentNotification(notification)
-            }
-            .onDisappear {
-                controller.cancelAll()
             }
             .toolbar {
                 NotificationsCompanionToolbarItem()
@@ -244,16 +177,7 @@ struct PersonalTimelineView: View {
             .sheet(isPresented: $showingArticleDrafts) {
                 ArticleDraftListView()
             }
-            .navigationDestination(for: NavigationDestination.self) { destination in
-                switch destination {
-                case let .profile(handle):
-                    ActorProfileViewWrapper(handle: handle)
-                case let .post(id):
-                    PostDetailView(postId: id)
-                case let .newsStory(id):
-                    NewsStoryDetailView(storyId: id)
-                }
-            }
+            .appNavigationDestinations()
         }
     }
 }
@@ -261,12 +185,19 @@ struct PersonalTimelineView: View {
 struct LocalTimelineView: View {
     @Binding var showingComposeView: Bool
     @State private var controller = TimelineFeedController<HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge>(
-        source: .localTimeline
+        source: .localTimeline()
     )
-    @State private var scrollPositionID: String?
     @State private var showingSettings = false
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(AuthManager.self) private var authManager
+
+    private var initialLoadEnabled: Bool {
+        #if DEBUG
+            !UITestLaunchConfiguration.disablesRootTimelineNetwork
+        #else
+            true
+        #endif
+    }
 
     init(showingComposeView: Binding<Bool> = .constant(false)) {
         _showingComposeView = showingComposeView
@@ -274,38 +205,19 @@ struct LocalTimelineView: View {
 
     var body: some View {
         NavigationStack(path: navigationCoordinator.pathBinding(for: .local)) {
-            TimelineFeedContent(
-                timelineState: controller.timelineState,
-                scrollPositionID: $scrollPositionID,
+            TimelineFeedView(
+                controller: controller,
+                emptyText: .timeline,
                 edgeID: \.timelineListID,
-                edgeCursor: \.cursor,
                 post: \.node.fragments.postFields,
                 sharer: { $0.lastSharer?.fragments.actorFields },
                 added: \.added,
-                retry: { controller.retry() },
-                refresh: { await controller.refresh() },
-                loadNewer: { controller.loadNewer() },
-                loadMore: { controller.loadMore() }
+                initialLoadEnabled: initialLoadEnabled
             )
             .navigationTitle(NSLocalizedString("timeline.hackersPub", comment: "Hackers' Pub navigation title"))
             .navigationBarTitleDisplayMode(.inline)
-            .task {
-                #if DEBUG
-                    await controller.supervise(
-                        initialLoadEnabled: !UITestLaunchConfiguration.disablesRootTimelineNetwork
-                    )
-                #else
-                    await controller.supervise()
-                #endif
-            }
-            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("RefreshTimeline"))) { _ in
-                controller.requestRefresh()
-            }
             .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
                 controller.handlePostContentNotification(notification)
-            }
-            .onDisappear {
-                controller.cancelAll()
             }
             .toolbar {
                 ToolbarItem(placement: .navigation) {
@@ -333,16 +245,7 @@ struct LocalTimelineView: View {
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
             }
-            .navigationDestination(for: NavigationDestination.self) { destination in
-                switch destination {
-                case let .profile(handle):
-                    ActorProfileViewWrapper(handle: handle)
-                case let .post(id):
-                    PostDetailView(postId: id)
-                case let .newsStory(id):
-                    NewsStoryDetailView(storyId: id)
-                }
-            }
+            .appNavigationDestinations()
         }
     }
 }

@@ -20,6 +20,8 @@ struct SearchResults {
     var posts: [SearchResultType] = []
     var sectionFailures: [SearchResultSection: String] = [:]
     var errorMessage: String?
+    /// `nil` when there are no more posts.
+    var nextPostsCursor: String?
 
     var isEmpty: Bool {
         directActors.isEmpty && relatedActors.isEmpty && posts.isEmpty
@@ -34,6 +36,7 @@ struct SearchResults {
 }
 
 typealias SearchSessionRequest = @MainActor (String) async throws -> SearchResults
+typealias SearchMorePostsRequest = @MainActor (_ query: String, _ cursor: String) async throws -> SearchPostPage
 
 struct SearchSubmitRequest: Equatable {
     let id: Int
@@ -89,18 +92,33 @@ struct SearchRouterRequestCoordinator {
 @Observable
 @MainActor
 final class SearchSession {
-    private let request: SearchSessionRequest
-    private let debounce: Duration
-    private let onSuccessfulExplicitSearch: SearchSuccessfulExplicitSearch
-    private var searchTask: Task<Void, Never>?
-    private var requestGeneration = 0
-    private var currentIntent: SearchRequestIntent = .automatic
-    private var inputQueryToIgnoreAfterRecentSelection: String?
+    @ObservationIgnored private let request: SearchSessionRequest
+    @ObservationIgnored private let morePosts: SearchMorePostsRequest
+    @ObservationIgnored private let debounce: Duration
+    @ObservationIgnored private let onSuccessfulExplicitSearch: SearchSuccessfulExplicitSearch
+    @ObservationIgnored private var currentDelay = Duration.zero
+    @ObservationIgnored private var currentIntent: SearchRequestIntent = .automatic
+    @ObservationIgnored private var inputQueryToIgnoreAfterRecentSelection: String?
+    /// The first page is the whole search; later pages hold only posts. Starting
+    /// another search resets it, which drops late responses.
+    @ObservationIgnored private(set) lazy var loader = PagedLoader<String>(context: .search) { [weak self] page in
+        guard let self else { throw CancellationError() }
+        return switch page {
+        case .first: try await search()
+        case let .after(cursor): try await loadPosts(after: cursor)
+        }
+    }
 
     private(set) var currentQuery = ""
     private(set) var results = SearchResults()
-    private(set) var isLoading = false
-    private(set) var errorMessage: String?
+
+    var isLoading: Bool {
+        loader.phase == .loading(.first)
+    }
+
+    var errorMessage: String? {
+        loader.refreshError?.localizedDescription ?? results.errorMessage
+    }
 
     var directActors: [SearchResultType] {
         results.directActors
@@ -120,10 +138,12 @@ final class SearchSession {
 
     init(
         request: @escaping SearchSessionRequest,
+        morePosts: @escaping SearchMorePostsRequest = { _, _ in SearchPostPage(matches: []) },
         debounce: Duration = .milliseconds(500),
         onSuccessfulExplicitSearch: @escaping SearchSuccessfulExplicitSearch = { _ in }
     ) {
         self.request = request
+        self.morePosts = morePosts
         self.debounce = debounce
         self.onSuccessfulExplicitSearch = onSuccessfulExplicitSearch
     }
@@ -153,91 +173,66 @@ final class SearchSession {
         start(currentQuery, delay: .zero, intent: currentIntent)
     }
 
+    /// Finished results stay, with every loaded page, so that coming back from a
+    /// post does not lose the reader's place.
     func viewDidAppear(query rawQuery: String) {
         let query = normalizedQuery(rawQuery)
-        guard !query.isEmpty, query != currentQuery || !isLoading else { return }
+        guard !query.isEmpty else { return }
+        let isCurrent = isLoading || (loader.hasLoaded && loader.refreshError == nil)
+        guard query != currentQuery || !isCurrent else { return }
         start(query, delay: debounce, intent: .automatic)
     }
 
     func viewDidDisappear() {
-        requestGeneration &+= 1
-        searchTask?.cancel()
-        searchTask = nil
-        isLoading = false
+        if isLoading {
+            loader.reset()
+        }
         inputQueryToIgnoreAfterRecentSelection = nil
     }
 
-    func removePosts(withRowIDs rowIDs: [String]) {
-        guard !rowIDs.isEmpty else { return }
-
-        requestGeneration &+= 1
-        searchTask?.cancel()
-        searchTask = nil
-        isLoading = false
-        results.posts.removeAll { rowIDs.contains($0.id) }
-    }
-
     private func start(_ rawQuery: String, delay: Duration, intent: SearchRequestIntent) {
-        let query = normalizedQuery(rawQuery)
-        requestGeneration &+= 1
-        let generation = requestGeneration
-
-        searchTask?.cancel()
-        searchTask = nil
-        currentQuery = query
+        loader.reset()
+        currentQuery = normalizedQuery(rawQuery)
         currentIntent = intent
-        errorMessage = nil
+        currentDelay = delay
         results.errorMessage = nil
         results.sectionFailures = [:]
 
-        guard !query.isEmpty else {
+        guard !currentQuery.isEmpty else {
             results = SearchResults()
-            isLoading = false
             return
         }
+        // Immediate, so that the list shows its spinner without a gap.
+        Task.immediate { await loader.refresh() }
+    }
 
-        isLoading = true
-        searchTask = Task { [request] in
-            do {
-                try await Task.sleep(for: delay)
-                let results = try await request(query)
-                apply(results, query: query, intent: intent, for: generation)
-            } catch is CancellationError {
-                finishCancellation(for: generation)
-            } catch {
-                finishFailure(error, for: generation)
+    private func search() async throws -> PageResult<String> {
+        let query = currentQuery
+        let intent = currentIntent
+        try await Task.sleep(for: currentDelay)
+        let results = try await request(query)
+        return PageResult(next: results.nextPostsCursor, hasMore: true) { [weak self] in
+            self?.results = results
+            if intent == .explicit, !results.isEmpty {
+                self?.onSuccessfulExplicitSearch(query)
             }
+            // Accounts count: a search without posts is not an empty page to skip.
+            let total = results.posts.count + results.directActors.count + results.relatedActors.count
+            return .init(inserted: total, total: total)
         }
     }
 
-    private func apply(
-        _ incomingResults: SearchResults,
-        query: String,
-        intent: SearchRequestIntent,
-        for generation: Int
-    ) {
-        guard generation == requestGeneration else { return }
-        results = incomingResults
-        isLoading = false
-        errorMessage = incomingResults.errorMessage
-        searchTask = nil
-
-        if intent == .explicit, !incomingResults.isEmpty {
-            onSuccessfulExplicitSearch(query)
+    private func loadPosts(after cursor: String) async throws -> PageResult<String> {
+        let page = try await morePosts(currentQuery, cursor)
+        return PageResult(next: page.endCursor, hasMore: page.hasNextPage) { [weak self] in
+            guard let self else { return .init(inserted: 0, total: 0) }
+            var known = Set(results.posts.compactMap(\.postID))
+            let new = page.matches.map(\.result).filter { result in
+                result.postID.map { known.insert($0).inserted } ?? false
+            }
+            results.posts += new
+            return .init(inserted: new.count, total: results.posts.count)
         }
-    }
-
-    private func finishCancellation(for generation: Int) {
-        guard generation == requestGeneration else { return }
-        isLoading = false
-        searchTask = nil
-    }
-
-    private func finishFailure(_ error: any Error, for generation: Int) {
-        guard generation == requestGeneration else { return }
-        isLoading = false
-        errorMessage = error.localizedDescription
-        searchTask = nil
     }
 
     func failureMessage(for section: SearchResultSection) -> String? {

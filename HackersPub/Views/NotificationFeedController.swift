@@ -1,28 +1,50 @@
-@preconcurrency import Apollo
+import Apollo
 import Foundation
 import Observation
 
+/// Whether one of the two notification lists, the tab or the iPad companion
+/// column, is what the reader is looking at. Both share one controller, and
+/// SwiftUI also builds the tab while another tab is selected.
+enum NotificationListPresence {
+    static func isActive(
+        isOnScreen: Bool,
+        isPrimary: Bool,
+        currentTab: AppTab,
+        isAppActive: Bool
+    ) -> Bool {
+        isOnScreen && isAppActive && isPrimary == (currentTab == .notifications)
+    }
+}
+
+/// The notification list of the signed-in account.
 @MainActor
 @Observable
 final class NotificationFeedController {
+    private struct Owner {
+        let session: NotificationReadSession
+        let readState: NotificationReadState
+    }
+
     private var feedState = NotificationFeedState<NotificationEdge>(id: { $0.node.id })
-    private(set) var loadedSession: NotificationReadSession?
-    @ObservationIgnored private var initialLoadTask: Task<Void, Never>?
+    private(set) var gapError: UserFacingError?
+    @ObservationIgnored private var owner: Owner?
+    @ObservationIgnored private let fetchPage: NotificationsPageFetcher
+    @ObservationIgnored private(set) lazy var loader = PagedLoader<String>(context: .notifications) {
+        [weak self] request in
+        guard let self else { throw CancellationError() }
+        return try await loadPage(request)
+    }
+
+    init(fetchPage: @escaping NotificationsPageFetcher = fetchNotificationsPage) {
+        self.fetchPage = fetchPage
+    }
+
+    var loadedSession: NotificationReadSession? {
+        owner?.session
+    }
 
     var notifications: [NotificationEdge] {
         feedState.items
-    }
-
-    var isLoading: Bool {
-        feedState.isLoading
-    }
-
-    var errorMessage: String? {
-        feedState.errorMessage
-    }
-
-    var hasNextPage: Bool {
-        feedState.hasNextPage
     }
 
     var pendingGapInsertionIndex: Int? {
@@ -33,276 +55,124 @@ final class NotificationFeedController {
         feedState.isGapLoading
     }
 
+    /// Call when the session changes and when a list appears or disappears. A
+    /// list that is not on screen drops another account's rows but requests
+    /// nothing: the unread badge has its own request.
+    func listDidChange(
+        session: NotificationReadSession?,
+        isActive: Bool,
+        readState: NotificationReadState
+    ) async {
+        if loadedSession != session {
+            reset()
+        }
+        if isActive {
+            await load(for: session, readState: readState)
+        }
+    }
+
+    /// Loads the first page once per session.
     func load(
         for session: NotificationReadSession?,
         readState: NotificationReadState
     ) async {
-        guard let session else {
-            reset(for: nil)
-            return
-        }
-        if loadedSession == session {
-            await initialLoadTask?.value
-            return
-        }
-
-        // Claim the session before suspension so primary and companion tasks
-        // cannot both start the initial request.
-        reset(for: session)
-        let task = Task { [weak self] in
-            guard let self else { return }
-            await fetchNotifications(for: session, readState: readState)
-            if loadedSession == session {
-                initialLoadTask = nil
-            }
-        }
-        initialLoadTask = task
-        await task.value
+        guard loadedSession != session else { return }
+        reset()
+        guard let session else { return }
+        owner = Owner(session: session, readState: readState)
+        await loader.refresh()
     }
 
-    func refresh(
-        for session: NotificationReadSession?,
-        readState: NotificationReadState
-    ) async {
-        guard loadedSession == session, let session else { return }
-
-        // A refresh is always a new first-page request. It does not consume a
-        // pending gap cursor, so new notifications remain reachable while the
-        // middle gap is being filled.
-        await fetchNotifications(for: session, readState: readState, cachePolicy: .networkOnly)
+    func refresh() async {
+        guard owner != nil else { return }
+        if loader.phase == .loading(.first) {
+            // That response may predate what this refresh is for.
+            await loader.refresh()
+        }
+        await loader.refresh()
     }
 
-    func loadOlder(
-        for session: NotificationReadSession?,
-        readState: NotificationReadState
-    ) async {
-        guard let session,
-              loadedSession == session,
-              let feedRequest = feedState.beginOlderRequest(),
-              let cursor = feedRequest.cursor,
-              let request = beginListRequest(for: session, readState: readState)
-        else {
-            return
-        }
-
+    func loadGap() async {
+        guard let owner, let request = feedState.beginGapRequest() else { return }
+        gapError = nil
+        let unread = owner.readState.beginUnreadRequest(for: owner.session)
         do {
-            let response = try await apolloClient.fetch(
-                query: HackersPub.NotificationsQuery(after: .some(cursor), before: nil, first: 20, last: nil),
-                cachePolicy: .networkOnly
-            )
-            guard isCurrent(request) else {
-                _ = feedState.finishOlder(feedRequest, with: .cancelled)
-                return
+            let response = try await fetchPage(request.cursor, .networkOnly)
+            guard response.accountID == owner.session.accountID else {
+                throw ServiceResponseError.unexpectedResponse
             }
-
-            let viewer = try notificationsViewer(from: response, for: request)
-            guard isCurrent(request) else {
-                _ = feedState.finishOlder(feedRequest, with: .cancelled)
-                return
+            if feedState.finishGap(request, with: response.page), let unread {
+                owner.readState.applyUnreadCount(response.unreadCount, for: unread)
             }
-
-            if feedState.finishOlder(
-                feedRequest,
-                with: .success(notificationPage(from: viewer.notifications))
-            ) {
-                _ = readState.applyUnreadCount(viewer.unreadNotificationsCount, for: request.unreadRequest)
-            }
-        } catch is CancellationError {
-            _ = feedState.finishOlder(feedRequest, with: .cancelled)
         } catch {
-            _ = feedState.finishOlder(feedRequest, with: .failure(error.localizedDescription))
+            guard feedState.finishGap(request, with: nil),
+                  !UserFacingErrorMapper.isCancellation(error)
+            else { return }
+            gapError = UserFacingErrorMapper.map(error, context: .notifications)
         }
     }
 
-    func loadGap(
-        for session: NotificationReadSession?,
+    /// Marks everything up to the newest notification as read, if the reader can
+    /// see that notification. The server order is newest first, so the first row
+    /// is the only safe boundary.
+    func markNewestAsRead(
+        visibleRowIDs: Set<String>,
+        isActive: Bool,
+        session: NotificationReadSession?,
         readState: NotificationReadState
     ) async {
-        guard let session,
-              loadedSession == session,
-              let feedRequest = feedState.beginGapRequest(),
-              let cursor = feedRequest.cursor,
-              let request = beginListRequest(for: session, readState: readState)
-        else {
-            return
-        }
-
-        do {
-            let response = try await apolloClient.fetch(
-                query: HackersPub.NotificationsQuery(after: .some(cursor), before: nil, first: 20, last: nil),
-                cachePolicy: .networkOnly
-            )
-            guard isCurrent(request) else {
-                _ = feedState.finishGap(feedRequest, with: .cancelled)
-                return
-            }
-
-            let viewer = try notificationsViewer(from: response, for: request)
-            guard isCurrent(request) else {
-                _ = feedState.finishGap(feedRequest, with: .cancelled)
-                return
-            }
-
-            if feedState.finishGap(
-                feedRequest,
-                with: .success(notificationPage(from: viewer.notifications))
-            ) {
-                _ = readState.applyUnreadCount(viewer.unreadNotificationsCount, for: request.unreadRequest)
-            }
-        } catch is CancellationError {
-            _ = feedState.finishGap(feedRequest, with: .cancelled)
-        } catch {
-            _ = feedState.finishGap(feedRequest, with: .failure(error.localizedDescription))
-        }
+        guard isActive,
+              let session, session == loadedSession,
+              let newest = notifications.first?.node,
+              visibleRowIDs.contains(newest.id)
+        else { return }
+        // A cancelled view task must not abandon a mark that was already sent.
+        await Task {
+            _ = await readState.markDisplayedNotificationsAsRead(upTo: newest.uuid, for: session)
+        }.value
     }
 
-    func retry(
-        for session: NotificationReadSession?,
-        readState: NotificationReadState
-    ) async {
-        if feedState.hasPendingGap {
-            await loadGap(for: session, readState: readState)
-        } else {
-            await refresh(for: session, readState: readState)
-        }
-    }
-
-    func queueVisibleNotificationForRead(
-        _ notificationUUID: String,
-        for session: NotificationReadSession?,
-        readState: NotificationReadState
-    ) {
-        // `Account.notifications` is server-ordered newest first, so the first
-        // rendered UUID is the safe read-through boundary for `upTo`.
-        guard notificationUUID == notifications.first?.node.uuid,
-              let session,
-              session == loadedSession
-        else {
-            return
-        }
-
-        Task {
-            _ = await readState.markDisplayedNotificationsAsRead(
-                upTo: notificationUUID,
-                for: session
-            )
-        }
-    }
-
-    func retryMarkingVisibleNotificationsAsRead(
-        for session: NotificationReadSession?,
-        readState: NotificationReadState
-    ) {
-        guard let notificationUUID = notifications.first?.node.uuid else { return }
-        queueVisibleNotificationForRead(notificationUUID, for: session, readState: readState)
-    }
-}
-
-private extension NotificationFeedController {
-    func reset(for session: NotificationReadSession?) {
-        initialLoadTask?.cancel()
-        initialLoadTask = nil
+    private func reset() {
+        owner = nil
+        gapError = nil
         feedState.reset()
-        loadedSession = session
+        loader.reset()
     }
 
-    func beginListRequest(
-        for session: NotificationReadSession,
-        readState: NotificationReadState
-    ) -> NotificationListRequest? {
-        guard loadedSession == session,
-              let unreadRequest = readState.beginUnreadRequest(for: session)
-        else {
-            return nil
+    private func loadPage(_ request: PageRequest<String>) async throws -> PageResult<String> {
+        guard let owner else { throw CancellationError() }
+        let cursor: String? = if case let .after(cursor) = request { cursor } else { nil }
+        let unread = owner.readState.beginUnreadRequest(for: owner.session)
+        let response = try await fetchPage(cursor, loader.hasLoaded ? .networkOnly : .networkFirst)
+        guard response.accountID == owner.session.accountID else {
+            throw ServiceResponseError.unexpectedResponse
         }
 
-        return NotificationListRequest(session: session, unreadRequest: unreadRequest)
-    }
-
-    func isCurrent(_ request: NotificationListRequest) -> Bool {
-        !Task.isCancelled && request.session == loadedSession
-    }
-
-    func notificationsViewer(
-        from response: GraphQLResponse<HackersPub.NotificationsQuery>,
-        for request: NotificationListRequest
-    ) throws -> HackersPub.NotificationsQuery.Data.Viewer {
-        if let error = response.errors?.first {
-            throw NotificationsLoadError.graphQLError(error.message ?? "")
-        }
-        guard let viewer = response.data?.viewer,
-              viewer.id == request.session.accountID
-        else {
-            throw NotificationsLoadError.missingViewer
-        }
-        return viewer
-    }
-
-    func fetchNotifications(
-        for session: NotificationReadSession,
-        readState: NotificationReadState,
-        cachePolicy: CachePolicy.Query.SingleResponse = .networkFirst
-    ) async {
-        guard loadedSession == session,
-              var feedRequest = feedState.beginLatestRequest()
-        else {
-            return
-        }
-
-        while true {
-            guard let request = beginListRequest(for: session, readState: readState) else {
-                _ = feedState.finishLatest(feedRequest, with: .cancelled)
-                return
-            }
-
-            do {
-                let response = try await apolloClient.fetch(
-                    query: HackersPub.NotificationsQuery(after: nil, before: nil, first: 20, last: nil),
-                    cachePolicy: cachePolicy
-                )
-                guard isCurrent(request) else {
-                    _ = feedState.finishLatest(feedRequest, with: .cancelled)
-                    return
-                }
-
-                let viewer = try notificationsViewer(from: response, for: request)
-                guard isCurrent(request) else {
-                    _ = feedState.finishLatest(feedRequest, with: .cancelled)
-                    return
-                }
-
-                let nextRequest = feedState.finishLatest(
-                    feedRequest,
-                    with: .success(notificationPage(from: viewer.notifications))
-                )
-                _ = readState.applyUnreadCount(viewer.unreadNotificationsCount, for: request.unreadRequest)
-                guard let nextRequest else { return }
-                feedRequest = nextRequest
-            } catch is CancellationError {
-                guard let nextRequest = feedState.finishLatest(feedRequest, with: .cancelled) else {
-                    return
-                }
-                feedRequest = nextRequest
-            } catch {
-                guard let nextRequest = feedState.finishLatest(
-                    feedRequest,
-                    with: .failure(error.localizedDescription)
-                ) else {
-                    return
-                }
-                feedRequest = nextRequest
+        let applyUnreadCount = {
+            if let unread {
+                owner.readState.applyUnreadCount(response.unreadCount, for: unread)
             }
         }
-    }
-
-    func notificationPage(
-        from connection: HackersPub.NotificationsQuery.Data.Viewer.Notifications
-    ) -> NotificationFeedPage<NotificationEdge> {
-        NotificationFeedPage(
-            items: connection.edges,
-            startCursor: connection.pageInfo.startCursor,
-            endCursor: connection.pageInfo.endCursor,
-            hasNextPage: connection.pageInfo.hasNextPage
-        )
+        switch request {
+        case .first:
+            // The state merges in `apply`, so the continuation is computed on a copy.
+            var merged = feedState
+            let continuation = merged.applyLatest(response.page)
+            return PageResult(continuation: continuation) { [weak self] in
+                applyUnreadCount()
+                guard let self else { return .init(inserted: 0, total: 0) }
+                let previousCount = notifications.count
+                _ = feedState.applyLatest(response.page)
+                gapError = nil
+                return .init(inserted: max(0, notifications.count - previousCount), total: notifications.count)
+            }
+        case .after:
+            return PageResult(next: response.page.endCursor, hasMore: response.page.hasNextPage) { [weak self] in
+                applyUnreadCount()
+                guard let self else { return .init(inserted: 0, total: 0) }
+                let inserted = feedState.appendOlder(response.page)
+                return .init(inserted: inserted, total: notifications.count)
+            }
+        }
     }
 }

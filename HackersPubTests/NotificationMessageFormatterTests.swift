@@ -222,96 +222,6 @@ struct NotificationMessageFormatterTests {
         #expect(threeMore.accessibilityText == "Ada and 2+ others shared your note")
     }
 
-    @Test("L5: every notification kind formats manyPlus cleanly in English and Korean")
-    func everyNotificationKindFormatsManyPlusInBothLocales() throws {
-        let root = URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let enTable = try #require(
-            NSDictionary(contentsOf: root.appending(path: "HackersPub/en.lproj/Localizable.strings"))
-                as? [String: String]
-        )
-        let koTable = try #require(
-            NSDictionary(contentsOf: root.appending(path: "HackersPub/ko.lproj/Localizable.strings"))
-                as? [String: String]
-        )
-
-        let actors = ["Ada", "Grace", "Linus", "Margaret", "Ken"]
-        for kind in NotificationMessageKind.allCases {
-            let enMessage = NotificationMessageFormatter.format(
-                actorNames: actors,
-                kind: kind,
-                hasMoreActors: true,
-                localized: { enTable[$0] ?? $0 }
-            )
-            #expect(enMessage.html.contains("4+ others"))
-            #expect(enMessage.accessibilityText.contains("4+ others"))
-            #expect(!enMessage.accessibilityText.contains("%"))
-            #expect(!enMessage.accessibilityText.hasPrefix("notifications.message."))
-
-            let koMessage = NotificationMessageFormatter.format(
-                actorNames: actors,
-                kind: kind,
-                hasMoreActors: true,
-                localized: { koTable[$0] ?? $0 }
-            )
-            #expect(koMessage.html.contains("외 4명 이상"))
-            #expect(koMessage.accessibilityText.contains("외 4명 이상"))
-            #expect(!koMessage.accessibilityText.contains("%"))
-            #expect(!koMessage.accessibilityText.contains("명님"))
-            #expect(!koMessage.accessibilityText.hasPrefix("notifications.message."))
-        }
-    }
-
-    @Test("L5: NotificationRowView passes actors.pageInfo.hasNextPage to NotificationMessageFormatter")
-    func notificationRowPassesPageInfoHasNextPage() throws {
-        let root = URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appending(path: "HackersPub/Views/NotificationRowView.swift"),
-            encoding: .utf8
-        )
-        #expect(source.contains("hasMoreActors: notification.actors.pageInfo.hasNextPage"))
-    }
-
-    @Test("Every server-defined notification type has its intended native presentation")
-    func notificationRowCoversNewTypesWithIntendedPresentations() throws {
-        let root = URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appending(path: "HackersPub/Views/NotificationRowView.swift"),
-            encoding: .utf8
-        )
-        let expectedPresentations = [
-            ("asPollEndedNotification", "chart.bar", ".indigo", ".pollEnded"),
-            ("asSharedPostUpdatedNotification", "arrow.2.squarepath", ".blue", ".sharedPostUpdated"),
-            ("asQuotedPostUpdatedNotification", "quote.bubble", ".orange", ".quotedPostUpdated"),
-            ("asOrganizationInvitationNotification", "building.2", ".blue", ".organizationInvitation"),
-            (
-                "asOrganizationConversionRequestNotification",
-                "arrow.triangle.2.circlepath",
-                ".purple",
-                ".organizationConversionRequest"
-            ),
-        ]
-
-        for (accessor, icon, color, kind) in expectedPresentations {
-            let accessorRange = try #require(source.range(of: accessor))
-            let nextBranchRange = source.range(
-                of: "} else",
-                range: accessorRange.upperBound..<source.endIndex
-            )
-            let branchEnd = nextBranchRange?.lowerBound ?? source.endIndex
-            let branch = source[accessorRange.lowerBound..<branchEnd]
-
-            #expect(branch.contains("icon: \"\(icon)\""))
-            #expect(branch.contains("color: \(color)"))
-            #expect(branch.contains("kind: \(kind)"))
-        }
-    }
-
     @Test("SOC-11/FUN-18: malicious remote HTML names strip unsafe markup without double-escaping or corrupting VoiceOver")
     func maliciousNamesAreSafeForHTMLAndCompleteForAccessibility() {
         let maliciousName = #"<b>Ada & &amp; "Grace" 'Linus'</b>"#
@@ -497,41 +407,31 @@ struct NotificationMessageFormatterTests {
         #expect(blankHTMLMessage.accessibilityText == "@ada@example.com and :wave: Grace reacted to your note")
     }
 
-    @Test("SOC-11: both locale files contain all structured notification message keys")
-    func localeFilesContainEveryStructuredNotificationMessageKey() throws {
-        let root = URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let expectedKeys = Set(NotificationMessageKind.allCases.flatMap { kind in
-            NotificationMessageActorCount.allCases.map { count in
-                "notifications.message.\(kind.localizationComponent).\(count.localizationComponent)"
+    @Test("SOC-11: the shipped tables hold a complete sentence for every kind and actor count", arguments: ["en", "ko"])
+    func shippedTablesFormatEveryKind(language: String) throws {
+        let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
+        let table = try #require(Bundle(path: path))
+        let actors = ["Ada", "Grace", "Linus", "Margaret", "Ken"]
+        #expect(table.localizedString(forKey: "notifications.actor.unknown", value: "", table: nil) != "")
+
+        for kind in NotificationMessageKind.allCases {
+            for (count, hasMore) in [(1, false), (2, false), (5, false), (5, true)] {
+                let text = NotificationMessageFormatter.format(
+                    actorNames: Array(actors.prefix(count)),
+                    kind: kind,
+                    hasMoreActors: hasMore,
+                    localized: { table.localizedString(forKey: $0, value: nil, table: nil) }
+                ).accessibilityText
+                #expect(text.contains("Ada"))
+                #expect(!text.contains("%"))
+                #expect(!text.hasPrefix("notifications."))
+                #expect(!text.contains("명님"))
+                if count == 5 {
+                    let expected = language == "en" ? (hasMore ? "4+ others" : "4 others") : (hasMore ? "외 4명 이상" : "외 4명")
+                    #expect(text.contains(expected))
+                }
             }
-        } + ["notifications.actor.unknown"])
-
-        for locale in ["en", "ko"] {
-            let strings = try String(
-                contentsOf: root.appending(path: "HackersPub/\(locale).lproj/Localizable.strings"),
-                encoding: .utf8
-            )
-            let keys = Set(strings.matches(of: /"([^"]+)"\s*=/).map { String($0.1) })
-            #expect(expectedKeys.isSubset(of: keys))
         }
-
-        let enStrings = try String(
-            contentsOf: root.appending(path: "HackersPub/en.lproj/Localizable.strings"),
-            encoding: .utf8
-        )
-        let koStrings = try String(
-            contentsOf: root.appending(path: "HackersPub/ko.lproj/Localizable.strings"),
-            encoding: .utf8
-        )
-        let enNotificationKeys = Set(
-            enStrings.matches(of: /"(notifications\.message\.[^"]+)"\s*=/).map { String($0.1) }
-        )
-        let koNotificationKeys = Set(
-            koStrings.matches(of: /"(notifications\.message\.[^"]+)"\s*=/).map { String($0.1) }
-        )
-        #expect(enNotificationKeys == koNotificationKeys)
     }
 
     private func english(_ key: String) -> String {

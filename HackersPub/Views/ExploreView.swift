@@ -17,8 +17,9 @@ enum ExploreScope: CaseIterable, Hashable {
 struct ExploreView: View {
     @Binding var showingComposeView: Bool
     @State private var selectedScope: ExploreScope = .local
-    @State private var localTimelineStore = ExploreTimelineScopeStore<LocalExploreTimelineEdge>()
-    @State private var globalTimelineStore = ExploreTimelineScopeStore<GlobalExploreTimelineEdge>()
+    // Both scopes keep their rows and place while the other one is shown.
+    @State private var localController = TimelineFeedController(source: .localTimeline())
+    @State private var globalController = TimelineFeedController(source: .publicTimeline())
     @State private var showingSettings = false
     @State private var showingArticleEditor = false
     @State private var showingArticleDrafts = false
@@ -34,25 +35,23 @@ struct ExploreView: View {
             Group {
                 switch selectedScope {
                 case .local:
-                    ExploreTimelineContent(store: localTimelineStore, dataSource: .local) { edge in
-                        PostView(
-                            post: edge.node.fragments.postFields,
-                            timelineSharer: edge.lastSharer?.fragments.actorFields,
-                            timelineAdded: edge.added,
-                            enableSneakPeek: true,
-                            contentRenderMode: .lightweightText
-                        )
-                    }
+                    TimelineFeedView(
+                        controller: localController,
+                        emptyText: .explore,
+                        edgeID: \.timelineListID,
+                        post: \.node.fragments.postFields,
+                        sharer: { $0.lastSharer?.fragments.actorFields },
+                        added: \.added
+                    )
                 case .global:
-                    ExploreTimelineContent(store: globalTimelineStore, dataSource: .global) { edge in
-                        PostView(
-                            post: edge.node.fragments.postFields,
-                            timelineSharer: edge.lastSharer?.fragments.actorFields,
-                            timelineAdded: edge.added,
-                            enableSneakPeek: true,
-                            contentRenderMode: .lightweightText
-                        )
-                    }
+                    TimelineFeedView(
+                        controller: globalController,
+                        emptyText: .explore,
+                        edgeID: \.timelineListID,
+                        post: \.node.fragments.postFields,
+                        sharer: { $0.lastSharer?.fragments.actorFields },
+                        added: \.added
+                    )
                 }
             }
             .navigationTitle(NSLocalizedString("nav.explore", comment: "Explore navigation title"))
@@ -123,23 +122,11 @@ struct ExploreView: View {
             .sheet(isPresented: $showingArticleDrafts) {
                 ArticleDraftListView()
             }
-            .navigationDestination(for: NavigationDestination.self) { destination in
-                switch destination {
-                case let .profile(handle):
-                    ActorProfileViewWrapper(handle: handle)
-                case let .post(id):
-                    PostDetailView(postId: id)
-                case let .newsStory(id):
-                    NewsStoryDetailView(storyId: id)
-                }
-            }
+            .appNavigationDestinations()
         }
         .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
-            ExploreTimelinePostContentSync.handleNotification(
-                notification,
-                localStore: localTimelineStore,
-                globalStore: globalTimelineStore
-            )
+            localController.handlePostContentNotification(notification)
+            globalController.handlePostContentNotification(notification)
         }
     }
 }

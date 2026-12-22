@@ -724,3 +724,5 @@
 "notifications.message.translationSourceChanged.review" = "The original of an article changed. Please review its translations.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
 "notifications.message.invitationsGranted.byActor" = "%1$@ gave you %2$d invitations";
+/* Cancel a pending follow request; button on a profile */
+"profile.action.cancelRequest" = "Cancel Request";

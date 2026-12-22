@@ -78,7 +78,7 @@ struct TimelineViewTaskOwnerTests {
         owner.startRequest {
             state.secondCurrentRequestStarted += 1
         }
-        await settle()
+        await runQueuedMainActorWork()
 
         #expect(state.secondCurrentRequestStarted == 0)
 
@@ -90,16 +90,7 @@ struct TimelineViewTaskOwnerTests {
         _ condition: @MainActor () -> Bool,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async {
-        for _ in 0 ..< 100 where !condition() {
-            await Task.yield()
-        }
-        #expect(condition(), sourceLocation: sourceLocation)
-    }
-
-    private func settle() async {
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        await expectEventually(condition, sourceLocation: sourceLocation)
     }
 }
 

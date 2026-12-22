@@ -1,18 +1,10 @@
-import Foundation
 @testable import HackersPub
 import Testing
 
 struct TimelineFeedPresentationTests {
-    @Test func emptyAndErrorStatesRetainRetryAndAsyncRefreshWiring() throws {
+    @Test func phaseFollowsTheInitialRequest() {
         var state = TimelineState<Fixture>()
         #expect(TimelineFeedPresentationState(timelineState: state).phase == .empty)
-
-        let source = try timelineFeedPresentationSource()
-        let componentStart = try #require(source.range(of: "struct TimelineFeedContent<"))
-        let component = String(source[componentStart.lowerBound...])
-        #expect(component.contains("LoadFailureView(message: errorMessage, retry: retry)"))
-        #expect(component.contains("TimelineEmptyState(retry: retry, refresh: refresh)"))
-        #expect(component.contains(".refreshable {\n            await refresh()\n        }"))
 
         let initial = state.beginInitial()
         #expect(TimelineFeedPresentationState(timelineState: state).phase == .initialLoading)
@@ -106,7 +98,7 @@ struct TimelineFeedPresentationTests {
         )
     }
 
-    @Test func failedLoadMoreDoesNotAutoLoopOnCanLoadMoreTransitionOrBounce() throws {
+    @Test func failedLoadMoreDoesNotAutoLoopOnCanLoadMoreTransitionOrBounce() {
         var trigger = TimelineLoadMoreTriggerState()
 
         let initialTriggered = trigger.rowDidAppear(rowID: "row-20", lastRowID: "row-20", canLoadMore: true, failedRequestKind: nil)
@@ -138,12 +130,6 @@ struct TimelineFeedPresentationTests {
             failedRequestKind: .initial
         )
         #expect(triggeredAfterInitialPartial)
-
-        let source = try timelineFeedPresentationSource()
-        let componentStart = try #require(source.range(of: "struct TimelineFeedContent<"))
-        let component = String(source[componentStart.lowerBound...])
-        #expect(component.contains(".onDisappear {"))
-        #expect(component.contains(".onChange(of: timelineState.canLoadMore)"))
     }
 
     // F12: an empty feed fetching past a fully filtered first page shows loading, not the empty state.
@@ -173,16 +159,6 @@ struct TimelineFeedPresentationTests {
             hasNextPage: true,
             startCursor: "old",
             endCursor: "old"
-        )
-    }
-
-    private func timelineFeedPresentationSource() throws -> String {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: repositoryRoot.appending(path: "HackersPub/Views/TimelineFeedPresentation.swift"),
-            encoding: .utf8
         )
     }
 }

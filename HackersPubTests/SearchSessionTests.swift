@@ -15,10 +15,10 @@ struct SearchSessionTests {
         await requests.waitForRequestCount(2)
 
         requests.succeed(request: 1, with: .resolvedPost(id: "new", url: "https://example.com/new"))
-        await Task.yield()
+        await expectEventually { session.posts.map(\.id) == ["resolved-post-new"] }
 
         requests.succeed(request: 0, with: .resolvedPost(id: "old", url: "https://example.com/old"))
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         #expect(session.posts.map(\.id) == ["resolved-post-new"])
         #expect(!session.isLoading)
@@ -35,9 +35,9 @@ struct SearchSessionTests {
         await requests.waitForRequestCount(2)
 
         requests.succeed(request: 1, with: .resolvedPost(id: "new", url: "https://example.com/new"))
-        await Task.yield()
+        await expectEventually { session.posts.map(\.id) == ["resolved-post-new"] }
         requests.succeed(request: 0, with: .resolvedPost(id: "old", url: "https://example.com/old"))
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         #expect(session.posts.map(\.id) == ["resolved-post-new"])
         #expect(!session.isLoading)
@@ -55,11 +55,11 @@ struct SearchSessionTests {
         await requests.waitForRequestCount(2)
 
         requests.succeed(request: 0, with: .resolvedPost(id: "old", url: "https://example.com/old"))
-        await Task.yield()
+        await runQueuedMainActorWork()
         #expect(session.isLoading)
 
         requests.succeed(request: 1, with: .resolvedPost(id: "new", url: "https://example.com/new"))
-        await Task.yield()
+        await expectEventually { session.posts.map(\.id) == ["resolved-post-new"] }
 
         #expect(session.posts.map(\.id) == ["resolved-post-new"])
         #expect(!session.isLoading)
@@ -75,33 +75,13 @@ struct SearchSessionTests {
         await requests.waitForRequestCount(2)
 
         requests.succeed(request: 1, with: .resolvedPost(id: "new", url: "https://example.com/new"))
-        await Task.yield()
+        await expectEventually { session.posts.map(\.id) == ["resolved-post-new"] }
         requests.fail(request: 0, with: SearchRequestFailure.offline)
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         #expect(session.posts.map(\.id) == ["resolved-post-new"])
         #expect(!session.isLoading)
         #expect(session.errorMessage == nil)
-    }
-
-    @Test func typedDeletionInvalidatesAnInFlightSearchBeforeItCanRestoreTheDeletedRow() async {
-        let requests = ControlledSearchRequest()
-        let session = SearchSession(request: requests.load, debounce: .zero)
-
-        session.inputChanged("stable")
-        await requests.waitForRequestCount(1)
-        requests.succeed(request: 0, with: .resolvedPost(id: "deleted", url: "https://example.com/deleted"))
-        await waitUntil { session.posts.map(\.id) == ["resolved-post-deleted"] }
-
-        session.inputChanged("refresh")
-        await requests.waitForRequestCount(2)
-        session.removePosts(withRowIDs: ["resolved-post-deleted"])
-
-        requests.succeed(request: 1, with: .resolvedPost(id: "deleted", url: "https://example.com/deleted"))
-        await Task.yield()
-
-        #expect(session.posts.isEmpty)
-        #expect(!session.isLoading)
     }
 
     @Test func disappearingSilentlyInvalidatesALateFailureBeforeTheSameQueryReappears() async {
@@ -113,7 +93,7 @@ struct SearchSessionTests {
 
         session.viewDidDisappear()
         requests.fail(request: 0, with: SearchRequestFailure.offline)
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         #expect(session.posts.isEmpty)
         #expect(!session.isLoading)
@@ -122,7 +102,7 @@ struct SearchSessionTests {
         session.viewDidAppear(query: "same")
         await requests.waitForRequestCount(2)
         requests.succeed(request: 1, with: .resolvedPost(id: "new", url: "https://example.com/new"))
-        await waitUntil { session.posts.map(\.id) == ["resolved-post-new"] }
+        await expectEventually { session.posts.map(\.id) == ["resolved-post-new"] }
 
         #expect(session.posts.map(\.id) == ["resolved-post-new"])
         #expect(session.errorMessage == nil)
@@ -135,25 +115,82 @@ struct SearchSessionTests {
         session.inputChanged("stable")
         await requests.waitForRequestCount(1)
         requests.succeed(request: 0, with: .resolvedPost(id: "stable", url: "https://example.com/stable"))
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         session.inputChanged("retry-this")
         await requests.waitForRequestCount(2)
         requests.fail(request: 1, with: SearchRequestFailure.offline)
-        await waitUntil { session.errorMessage == "offline" }
+        await expectEventually { session.errorMessage == offlineMessage }
 
         #expect(session.posts.map(\.id) == ["resolved-post-stable"])
-        #expect(session.errorMessage == "offline")
+        #expect(session.errorMessage == offlineMessage)
 
         session.retry()
         await requests.waitForRequestCount(3)
         #expect(requests.requestedQueries == ["stable", "retry-this", "retry-this"])
 
         requests.succeed(request: 2, with: .resolvedPost(id: "retried", url: "https://example.com/retried"))
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         #expect(session.posts.map(\.id) == ["resolved-post-retried"])
         #expect(session.errorMessage == nil)
+    }
+
+    @Test func morePostsAppendWithoutRepeatingKnownOnesAndRetryRepeatsTheFailedPage() async {
+        var cursors: [String] = []
+        var pages: [Result<SearchPostPage, URLError>] = [
+            .failure(URLError(.timedOut)),
+            .success(SearchPostPage(matches: [match("a"), match("b")]))
+        ]
+        let session = SearchSession(
+            request: { _ in
+                SearchResults(posts: [.resolvedPost(id: "a", url: "")], nextPostsCursor: "a-end")
+            },
+            morePosts: { query, cursor in
+                #expect(query == "swift")
+                cursors.append(cursor)
+                return try pages.removeFirst().get()
+            }
+        )
+        session.submit("swift")
+        await expectEventually { session.posts.count == 1 }
+
+        session.loader.lastRowAppeared()
+        await expectEventually { session.loader.phase != .loading(.after("a-end")) }
+        #expect(session.posts.count == 1)
+        #expect(session.errorMessage == nil, "A failed page belongs to the footer")
+        session.loader.retry()
+        await expectEventually { session.posts.map(\.postID) == ["a", "b"] }
+        #expect(cursors == ["a-end", "a-end"])
+
+        // Coming back from a post keeps every loaded page.
+        session.viewDidDisappear()
+        session.viewDidAppear(query: "swift")
+        #expect(!session.isLoading)
+        #expect(session.posts.count == 2)
+    }
+
+    @Test func deletedPostsAreHiddenInResultsThatArriveLater() {
+        let visibility = PostRowVisibility(
+            interactions: PostInteractionStore(),
+            relationships: makeVisibility().relationships
+        )
+        let result = SearchResultType.resolvedPost(id: "deleted", url: "https://example.com/deleted")
+        #expect(!visibility.isHidden(result.postRowSubject))
+        visibility.handlePostContentNotification(Notification(
+            name: .postContentDidChange,
+            object: PostContentEvent.postDeleted(postID: "deleted")
+        ))
+        #expect(visibility.isHidden(result.postRowSubject))
+        let actor = SearchActor(id: "deleted", name: nil, handle: "@actor", avatarURL: "")
+        #expect(!visibility.isHidden(SearchResultType.actor(actor).postRowSubject))
+    }
+
+    private func match(_ id: String) -> SearchPostMatch {
+        SearchPostMatch(
+            result: .resolvedPost(id: id, url: ""),
+            actor: SearchActor(id: "actor", name: nil, handle: "@actor", avatarURL: "")
+        )
     }
 
     @Test func onlyExplicitNonemptySearchesBecomeRecent() async {
@@ -168,17 +205,17 @@ struct SearchSessionTests {
         session.inputChanged("typing")
         await requests.waitForRequestCount(1)
         requests.succeed(request: 0, with: .resolvedPost(id: "typing", url: "https://example.com/typing"))
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         session.submit("empty")
         await requests.waitForRequestCount(2)
         requests.succeed(request: 1, with: SearchResults())
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         session.submit("failed")
         await requests.waitForRequestCount(3)
         requests.fail(request: 2, with: SearchRequestFailure.offline)
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         #expect(recordedQueries.isEmpty)
     }
@@ -195,17 +232,17 @@ struct SearchSessionTests {
         session.submit("  saved  ")
         await requests.waitForRequestCount(1)
         requests.succeed(request: 0, with: .resolvedPost(id: "saved", url: "https://example.com/saved"))
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         session.submit("retry")
         await requests.waitForRequestCount(2)
         requests.fail(request: 1, with: SearchRequestFailure.offline)
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         session.retry()
         await requests.waitForRequestCount(3)
         requests.succeed(request: 2, with: .resolvedPost(id: "retry", url: "https://example.com/retry"))
-        await Task.yield()
+        await runQueuedMainActorWork()
 
         #expect(recordedQueries == ["saved", "retry"])
     }
@@ -224,7 +261,7 @@ struct SearchSessionTests {
         await requests.waitForRequestCount(1)
 
         requests.succeed(request: 0, with: .resolvedPost(id: "saved", url: "https://example.com/saved"))
-        await waitUntil { recordedQueries == ["saved"] }
+        await expectEventually { recordedQueries == ["saved"] }
 
         #expect(requests.requestedQueries == ["saved"])
         #expect(recordedQueries == ["saved"])
@@ -310,7 +347,7 @@ struct SearchRouterRequestCoordinatorTests {
             initialRequest, coordinator: &coordinator, searchText: &searchText, session: session
         )
         #expect(!replayedInitialRequest)
-        await Task.yield()
+        await runQueuedMainActorWork()
         #expect(requests.requestedQueries == ["cold start"])
 
         let replacementRequest = SearchRequest(query: "cold start")
@@ -340,16 +377,6 @@ struct SearchRouterRequestCoordinatorTests {
 }
 
 @MainActor
-private func waitUntil(_ condition: () -> Bool) async {
-    for _ in 0 ..< 100 {
-        if condition() {
-            return
-        }
-        await Task.yield()
-    }
-}
-
-@MainActor
 private final class ControlledSearchRequest {
     private var continuations: [CheckedContinuation<SearchResults, any Error>] = []
     private(set) var requestedQueries: [String] = []
@@ -363,12 +390,7 @@ private final class ControlledSearchRequest {
 
     @discardableResult
     func waitForRequestCount(_ count: Int) async -> Bool {
-        for _ in 0 ..< 100 {
-            if requestedQueries.count >= count {
-                return true
-            }
-            await Task.yield()
-        }
+        await expectEventually { requestedQueries.count >= count }
         return requestedQueries.count >= count
     }
 
@@ -385,10 +407,8 @@ private final class ControlledSearchRequest {
     }
 }
 
-private enum SearchRequestFailure: LocalizedError {
-    case offline
-
-    var errorDescription: String? {
-        "offline"
-    }
+private enum SearchRequestFailure {
+    static let offline = URLError(.notConnectedToInternet)
 }
+
+@MainActor private let offlineMessage = UserFacingError(category: .offline, context: .search).localizedDescription

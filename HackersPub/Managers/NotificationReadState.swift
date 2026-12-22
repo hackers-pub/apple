@@ -212,7 +212,11 @@ final class NotificationReadState {
             unreadEpoch += 1
 
             do {
-                try await markOperation(boundary.notificationUUID)
+                // Never marks another account's notifications after a switch.
+                let binding = AuthRequestCredentialBinding(sessionToken: boundary.session.sessionToken)
+                try await AuthRequestCredentialBinding.$current.withValue(binding) {
+                    try await markOperation(boundary.notificationUUID)
+                }
                 guard isCurrentProcessing(
                     processingID: processingID,
                     boundary: boundary

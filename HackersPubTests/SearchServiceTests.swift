@@ -1,3 +1,4 @@
+import Apollo
 import Foundation
 @testable import HackersPub
 import Testing
@@ -49,6 +50,38 @@ struct SearchServiceTests {
         #expect(results.sectionFailures.isEmpty)
     }
 
+    @Test func searchReportsWhereMorePostsStartAndPagesFromThere() async throws {
+        let network = SearchNetworkSpy()
+        let service = SearchService(network: network.makeNetwork())
+        #expect(try await service.search(query: "swift").nextPostsCursor == "next")
+        _ = try await service.morePosts(query: "swift", after: "next")
+        #expect(network.postCursors == [nil, "next"])
+    }
+
+    @Test("BUG-7: every search request asks the network before the cache")
+    func liveSearchIsNetworkFirst() async throws {
+        let transport = StubNetworkTransport([
+            HackersPub.SearchPostQuery.operationName: [
+                .data(#"{"searchPost": \#(PostJSON.connection([PostJSON.note("a")], end: "a-end"))}"#)
+            ],
+            HackersPub.SearchActorsByHandleQuery.operationName: [.data(#"{"searchActorsByHandle": []}"#)],
+            HackersPub.SearchObjectQuery.operationName: [.data(#"{"searchObject": null}"#)],
+            HackersPub.PostByUrlQuery.operationName: [.data(#"{"postByUrl": null}"#)]
+        ])
+        let network = SearchNetwork.live(client: transport.makeClient(), visibility: makeVisibility())
+
+        let page = try await network.searchPosts("swift", "cursor")
+        _ = try await network.searchActors("swift")
+        _ = try await network.searchObjectURL("swift")
+        _ = try await network.resolvePostID("https://example.com")
+
+        #expect(page.matches.map(\.postID) == ["a"])
+        #expect(page.endCursor == "a-end")
+        #expect(transport.requests.count == 4)
+        #expect(transport.requests.first?.after == "cursor")
+        #expect(transport.requests.allSatisfy { $0.behavior == .NetworkFirst })
+    }
+
     @Test func objectURLUsesAtMostOnePostByURLResolution() async throws {
         let url = "https://remote.example/posts/one"
         let network = SearchNetworkSpy(objectURL: url, postID: "resolved-post")
@@ -69,7 +102,7 @@ struct SearchServiceTests {
                 handle: "@actor@example.com",
                 avatarURL: "https://example.com/avatar.png"
             ),
-            postIdentity: "shared-post"
+            postID: "shared-post"
         )
         let laterPost = SearchPostMatch(
             result: .resolvedPost(id: "rendered-later-post", url: "https://example.com/posts/later"),
@@ -79,7 +112,7 @@ struct SearchServiceTests {
                 handle: "@later@example.com",
                 avatarURL: "https://example.com/later-avatar.png"
             ),
-            postIdentity: "later-post"
+            postID: "later-post"
         )
         let network = SearchNetworkSpy(
             posts: [directPost, laterPost],
@@ -207,6 +240,7 @@ private final class SearchNetworkSpy {
     private let canSearchActors: Bool
 
     private(set) var postQueries: [String] = []
+    private(set) var postCursors: [String?] = []
     private(set) var actorQueries: [String] = []
     private(set) var objectQueries: [String] = []
     private(set) var postURLQueries: [String] = []
@@ -229,9 +263,10 @@ private final class SearchNetworkSpy {
 
     func makeNetwork() -> SearchNetwork {
         SearchNetwork(
-            searchPosts: { [unowned self] query in
+            searchPosts: { [unowned self] query, cursor in
                 self.postQueries.append(query)
-                return self.posts
+                self.postCursors.append(cursor)
+                return SearchPostPage(matches: self.posts, endCursor: "next", hasNextPage: true)
             },
             searchActors: { [unowned self] query in
                 self.actorQueries.append(query)
@@ -270,8 +305,8 @@ private final class SuspendedGuestSearchNetwork {
     func makeNetwork() -> SearchNetwork {
         // Capture strongly: a late search task must never touch a freed fixture.
         SearchNetwork(
-            searchPosts: { _ in
-                try await self.loadPosts()
+            searchPosts: { _, _ in
+                try await SearchPostPage(matches: self.loadPosts())
             },
             searchActors: { query in
                 self.actorQueries.append(query)

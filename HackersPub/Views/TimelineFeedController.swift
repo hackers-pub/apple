@@ -1,4 +1,4 @@
-@preconcurrency import Apollo
+import Apollo
 import Foundation
 import Observation
 
@@ -19,6 +19,7 @@ func isTimelineCancellation(_ error: Error) -> Bool {
 
 func applyTimelinePostContentEvent<Edge>(
     _ event: PostContentEvent,
+    host: PostContentListHost = .timeline,
     to state: inout TimelineState<Edge>,
     identity: (Edge) -> PostListItemIdentity
 ) {
@@ -28,7 +29,7 @@ func applyTimelinePostContentEvent<Edge>(
 
     let action = PostContentListEventRouter.route(
         event,
-        host: .timeline,
+        host: host,
         rows: state.edges.map(identity),
         eventGeneration: 0,
         activeGeneration: 0
@@ -46,6 +47,7 @@ struct TimelineFeedConnection<Edge> {
 struct TimelineFeedResponse<Edge> {
     let connection: TimelineFeedConnection<Edge>?
     let errorMessages: [String]
+    var isCached = false
 }
 
 struct TimelineFeedSource<Edge> {
@@ -62,6 +64,9 @@ struct TimelineFeedSource<Edge> {
     let cursor: (Edge) -> String
     let identity: (Edge) -> PostListItemIdentity
     let errorFallback: String
+    var host: PostContentListHost = .timeline
+    var subject: (Edge) -> PostRowSubject = { _ in PostRowSubject() }
+    var seed: (Edge) -> PostInteractionSeed? = { _ in nil }
 }
 
 @Observable
@@ -74,14 +79,32 @@ final class TimelineFeedController<Edge> {
     private let refreshReplayDriver = RefreshReplayDriver()
     private let taskOwner = TimelineViewTaskOwner()
 
+    @ObservationIgnored private let visibility: PostRowVisibility
+
     private(set) var timelineState = TimelineState<Edge>()
+    /// Kept here so that a feed that is switched away from keeps its place.
+    var scrollPositionID: String?
+
+    /// The state without the rows that must not be shown: deleted posts, posts of
+    /// blocked actors and, in bookmarks, posts that are no longer bookmarked. A
+    /// row returns if the change behind it is rolled back.
+    var visibleState: TimelineState<Edge> {
+        var state = timelineState
+        state.removeEdges(where: isHidden)
+        return state
+    }
 
     var hasActiveSupervisor: Bool {
         refreshReplayDriver.hasActiveSupervisor
     }
 
-    init(source: TimelineFeedSource<Edge>, pageSize: Int = 20) {
+    init(
+        source: TimelineFeedSource<Edge>,
+        pageSize: Int = 20,
+        visibility: PostRowVisibility = PostRowVisibility()
+    ) {
         self.source = source
+        self.visibility = visibility
         self.pageSize = pageSize
     }
 
@@ -173,7 +196,17 @@ final class TimelineFeedController<Edge> {
 
     func handlePostContentNotification(_ notification: Notification) {
         guard let event = PostContentEventCenter.event(from: notification) else { return }
-        applyTimelinePostContentEvent(event, to: &timelineState, identity: source.identity)
+        applyTimelinePostContentEvent(
+            event,
+            host: source.host,
+            to: &timelineState,
+            identity: source.identity
+        )
+        if case .bookmarkChanged(_, isBookmarked: true) = event,
+           source.host == .bookmarks,
+           timelineState.hasLoadedInitial || timelineState.isLoading {
+            requestRefresh()
+        }
     }
 
     private func loadInitial(owner explicitOwner: RefreshReplayOwner? = nil) async {
@@ -190,7 +223,9 @@ final class TimelineFeedController<Edge> {
         }
 
         do {
+            let generation = visibility.interactions.beginFetch()
             try await source.fetchInitial { response in
+                self.seed(response, generation: generation)
                 guard self.timelineState.isCurrent(request),
                       self.refreshReplayDriver.isActive(owner),
                       !Task.isCancelled
@@ -367,7 +402,7 @@ final class TimelineFeedController<Edge> {
         _ pageSize: Int
     ) async throws -> TimelineRefreshPage<Edge> {
         let response = try await timelineRefreshResponse(userMessage: source.errorFallback) {
-            try await source.fetchRefreshPage(cursor, pageSize)
+            try await seeding { try await source.fetchRefreshPage(cursor, pageSize) }
         }
         guard let connection = response.connection else {
             throw TimelineRefreshError(
@@ -396,7 +431,7 @@ final class TimelineFeedController<Edge> {
         }
 
         do {
-            let response = try await source.fetchOlder(cursor)
+            let response = try await seeding { try await source.fetchOlder(cursor) }
             guard timelineState.isCurrent(request),
                   refreshReplayDriver.isActive(owner),
                   !Task.isCancelled
@@ -423,12 +458,42 @@ final class TimelineFeedController<Edge> {
 }
 
 private extension TimelineFeedController {
+    func isHidden(_ edge: Edge) -> Bool {
+        let subject = source.subject(edge)
+        if source.host == .bookmarks,
+           let id = subject.interactionID,
+           visibility.interactions.entry(forID: id)?.viewerHasBookmarked == false {
+            return true
+        }
+        return visibility.isHidden(subject)
+    }
+
+    /// Runs a request and gives the posts of its response to the shared store.
+    func seeding(
+        _ request: () async throws -> TimelineFeedResponse<Edge>
+    ) async throws -> TimelineFeedResponse<Edge> {
+        let generation = visibility.interactions.beginFetch()
+        let response = try await request()
+        seed(response, generation: generation)
+        return response
+    }
+
+    /// A cached response is older than what the store knows, so it seeds nothing.
+    func seed(_ response: TimelineFeedResponse<Edge>, generation: UInt64) {
+        guard !response.isCached else { return }
+        for edge in response.connection?.edges ?? [] {
+            if let seed = source.seed(edge) {
+                visibility.interactions.seed(seed, generation: generation)
+            }
+        }
+    }
+
     /// Fetches older pages while the deletion fence leaves the feed without
     /// rows, so a filtered first page cannot strand an advancing continuation
     /// behind an empty state that has no row to trigger load-more.
     func continueThroughFilteredPages() async {
         await FilteredPageContinuationPolicy.drain(
-            needsContinuation: { timelineState.needsFilteredContinuation },
+            needsContinuation: { visibleState.needsFilteredContinuation },
             cursor: { timelineState.endCursor },
             loadNext: { await loadMorePage() }
         )
@@ -488,7 +553,7 @@ private extension TimelineFeedController {
         }
 
         do {
-            let response = try await source.fetchNewer(cursor)
+            let response = try await seeding { try await source.fetchNewer(cursor) }
             guard timelineState.isCurrent(request),
                   refreshReplayDriver.isActive(owner),
                   !Task.isCancelled
@@ -562,282 +627,4 @@ private extension TimelineFeedController {
             fallbackMessage: source.errorFallback
         )
     }
-}
-
-extension TimelineFeedSource where Edge == HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge {
-    static var publicTimeline: Self {
-        Self(
-            fetchInitial: { receive in
-                let request = TimelineInitialRequestFactory.publicTimeline()
-                let responses = try apolloClient.fetch(query: request.query, cachePolicy: request.cachePolicy)
-                for try await response in responses {
-                    receive(
-                        TimelineFeedResponse(
-                            connection: response.data.map { data in
-                                TimelineFeedConnection(
-                                    edges: data.publicTimeline.edges,
-                                    pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                                )
-                            },
-                            errorMessages: timelineGraphQLErrorMessages(response.errors)
-                        )
-                    )
-                }
-            },
-            fetchRefreshPage: { cursor, pageSize in
-                let query: HackersPub.PublicTimelineQuery
-                if let cursor {
-                    query = HackersPub.PublicTimelineQuery(
-                        after: .some(cursor), before: nil, first: .some(Int32(pageSize)), last: nil
-                    )
-                } else {
-                    query = HackersPub.PublicTimelineQuery(
-                        after: nil, before: nil, first: .some(Int32(pageSize)), last: nil
-                    )
-                }
-                let response = try await apolloClient.fetch(query: query, cachePolicy: .networkOnly)
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.publicTimeline.edges,
-                            pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            fetchOlder: { cursor in
-                let response = try await apolloClient.fetch(
-                    query: HackersPub.PublicTimelineQuery(after: .some(cursor), before: nil, first: 20, last: nil),
-                    cachePolicy: .networkOnly
-                )
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.publicTimeline.edges,
-                            pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            fetchNewer: { cursor in
-                let response = try await apolloClient.fetch(
-                    query: HackersPub.PublicTimelineQuery(after: nil, before: .some(cursor), first: nil, last: 20),
-                    cachePolicy: .networkOnly
-                )
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.publicTimeline.edges,
-                            pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            identifier: \.timelineListID,
-            cursor: \.cursor,
-            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node.fragments.postFields) },
-            errorFallback: timelineErrorFallback
-        )
-    }
-}
-
-extension TimelineFeedSource where Edge == HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge {
-    static var personalTimeline: Self {
-        Self(
-            fetchInitial: { receive in
-                let request = TimelineInitialRequestFactory.personalTimeline()
-                let responses = try apolloClient.fetch(query: request.query, cachePolicy: request.cachePolicy)
-                for try await response in responses {
-                    receive(
-                        TimelineFeedResponse(
-                            connection: response.data.map { data in
-                                TimelineFeedConnection(
-                                    edges: data.personalTimeline.edges,
-                                    pageInfo: timelinePageInfo(data.personalTimeline.pageInfo)
-                                )
-                            },
-                            errorMessages: timelineGraphQLErrorMessages(response.errors)
-                        )
-                    )
-                }
-            },
-            fetchRefreshPage: { cursor, pageSize in
-                let query: HackersPub.PersonalTimelineQuery
-                if let cursor {
-                    query = HackersPub.PersonalTimelineQuery(
-                        after: .some(cursor), before: nil, first: .some(Int32(pageSize)), last: nil
-                    )
-                } else {
-                    query = HackersPub.PersonalTimelineQuery(
-                        after: nil, before: nil, first: .some(Int32(pageSize)), last: nil
-                    )
-                }
-                let response = try await apolloClient.fetch(query: query, cachePolicy: .networkOnly)
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.personalTimeline.edges,
-                            pageInfo: timelinePageInfo(data.personalTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            fetchOlder: { cursor in
-                let response = try await apolloClient.fetch(
-                    query: HackersPub.PersonalTimelineQuery(after: .some(cursor), before: nil, first: 20, last: nil),
-                    cachePolicy: .networkOnly
-                )
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.personalTimeline.edges,
-                            pageInfo: timelinePageInfo(data.personalTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            fetchNewer: { cursor in
-                let response = try await apolloClient.fetch(
-                    query: HackersPub.PersonalTimelineQuery(after: nil, before: .some(cursor), first: nil, last: 20),
-                    cachePolicy: .networkOnly
-                )
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.personalTimeline.edges,
-                            pageInfo: timelinePageInfo(data.personalTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            identifier: \.timelineListID,
-            cursor: \.cursor,
-            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node.fragments.postFields) },
-            errorFallback: timelineErrorFallback
-        )
-    }
-}
-
-extension TimelineFeedSource where Edge == HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge {
-    static var localTimeline: Self {
-        Self(
-            fetchInitial: { receive in
-                let request = TimelineInitialRequestFactory.localTimeline()
-                let responses = try apolloClient.fetch(query: request.query, cachePolicy: request.cachePolicy)
-                for try await response in responses {
-                    receive(
-                        TimelineFeedResponse(
-                            connection: response.data.map { data in
-                                TimelineFeedConnection(
-                                    edges: data.publicTimeline.edges,
-                                    pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                                )
-                            },
-                            errorMessages: timelineGraphQLErrorMessages(response.errors)
-                        )
-                    )
-                }
-            },
-            fetchRefreshPage: { cursor, pageSize in
-                let query: HackersPub.LocalTimelineQuery
-                if let cursor {
-                    query = HackersPub.LocalTimelineQuery(
-                        after: .some(cursor), before: nil, first: .some(Int32(pageSize)), last: nil
-                    )
-                } else {
-                    query = HackersPub.LocalTimelineQuery(
-                        after: nil, before: nil, first: .some(Int32(pageSize)), last: nil
-                    )
-                }
-                let response = try await apolloClient.fetch(query: query, cachePolicy: .networkOnly)
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.publicTimeline.edges,
-                            pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            fetchOlder: { cursor in
-                let response = try await apolloClient.fetch(
-                    query: HackersPub.LocalTimelineQuery(after: .some(cursor), before: nil, first: 20, last: nil),
-                    cachePolicy: .networkOnly
-                )
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.publicTimeline.edges,
-                            pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            fetchNewer: { cursor in
-                let response = try await apolloClient.fetch(
-                    query: HackersPub.LocalTimelineQuery(after: nil, before: .some(cursor), first: nil, last: 20),
-                    cachePolicy: .networkOnly
-                )
-                return TimelineFeedResponse(
-                    connection: response.data.map { data in
-                        TimelineFeedConnection(
-                            edges: data.publicTimeline.edges,
-                            pageInfo: timelinePageInfo(data.publicTimeline.pageInfo)
-                        )
-                    },
-                    errorMessages: timelineGraphQLErrorMessages(response.errors)
-                )
-            },
-            identifier: \.timelineListID,
-            cursor: \.cursor,
-            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node.fragments.postFields) },
-            errorFallback: timelineErrorFallback
-        )
-    }
-}
-
-private let timelineErrorFallback = NSLocalizedString(
-    "timeline.error.unavailable",
-    comment: "Timeline unavailable error"
-)
-
-private func timelinePageInfo(
-    _ pageInfo: HackersPub.PublicTimelineQuery.Data.PublicTimeline.PageInfo
-) -> TimelinePageInfo {
-    TimelinePageInfo(
-        hasPreviousPage: pageInfo.hasPreviousPage,
-        hasNextPage: pageInfo.hasNextPage,
-        startCursor: pageInfo.startCursor,
-        endCursor: pageInfo.endCursor
-    )
-}
-
-private func timelinePageInfo(
-    _ pageInfo: HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.PageInfo
-) -> TimelinePageInfo {
-    TimelinePageInfo(
-        hasPreviousPage: pageInfo.hasPreviousPage,
-        hasNextPage: pageInfo.hasNextPage,
-        startCursor: pageInfo.startCursor,
-        endCursor: pageInfo.endCursor
-    )
-}
-
-private func timelinePageInfo(
-    _ pageInfo: HackersPub.LocalTimelineQuery.Data.PublicTimeline.PageInfo
-) -> TimelinePageInfo {
-    TimelinePageInfo(
-        hasPreviousPage: pageInfo.hasPreviousPage,
-        hasNextPage: pageInfo.hasNextPage,
-        startCursor: pageInfo.startCursor,
-        endCursor: pageInfo.endCursor
-    )
 }

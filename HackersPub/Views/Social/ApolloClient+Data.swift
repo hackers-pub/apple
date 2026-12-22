@@ -1,0 +1,19 @@
+import Apollo
+import ApolloAPI
+
+extension ApolloClient {
+    /// Fetches a query and returns its data. Any GraphQL error counts as a failure.
+    func data<Query: GraphQLQuery>(
+        of query: Query,
+        cachePolicy: CachePolicy.Query.SingleResponse
+    ) async throws -> Query.Data where Query.ResponseFormat == SingleResponseFormat {
+        let response = try await fetch(query: query, cachePolicy: cachePolicy)
+        if let errors = response.errors, !errors.isEmpty {
+            throw ServiceResponseError.graphQL(errors)
+        }
+        guard let data = response.data else {
+            throw ServiceResponseError.unexpectedResponse
+        }
+        return data
+    }
+}

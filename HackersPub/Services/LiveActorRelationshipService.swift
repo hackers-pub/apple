@@ -7,11 +7,17 @@ extension ActorRelationshipCoordinator {
 }
 
 struct LiveActorRelationshipService: ActorRelationshipServicing {
+    private let client: ApolloClient
+
+    init(client: ApolloClient = apolloClient) {
+        self.client = client
+    }
+
     func perform(_ action: RelationshipAction, actorID: String) async throws -> ActorRelationshipSnapshot {
         let relationship: HackersPub.RelationshipFields
         switch action {
         case .follow:
-            let result = try await apolloClient.payload(of: HackersPub.FollowActorMutation(actorId: actorID)).followActor
+            let result = try await client.payload(of: HackersPub.FollowActorMutation(actorId: actorID)).followActor
             guard let actor = result.asFollowActorPayload?.followee else {
                 throw ServiceResponseError(
                     invalidInputPath: result.asInvalidInputError?.inputPath,
@@ -22,7 +28,7 @@ struct LiveActorRelationshipService: ActorRelationshipServicing {
             relationship = actor.fragments.relationshipFields
         case .cancelRequest, .unfollow:
             let mutation = HackersPub.UnfollowActorMutation(actorId: actorID)
-            let result = try await apolloClient.payload(of: mutation).unfollowActor
+            let result = try await client.payload(of: mutation).unfollowActor
             guard let actor = result.asUnfollowActorPayload?.followee else {
                 throw ServiceResponseError(
                     invalidInputPath: result.asInvalidInputError?.inputPath,
@@ -31,7 +37,7 @@ struct LiveActorRelationshipService: ActorRelationshipServicing {
             }
             relationship = actor.fragments.relationshipFields
         case .block:
-            let result = try await apolloClient.payload(of: HackersPub.BlockActorMutation(actorId: actorID)).blockActor
+            let result = try await client.payload(of: HackersPub.BlockActorMutation(actorId: actorID)).blockActor
             guard let actor = result.asBlockActorPayload?.blockee else {
                 throw ServiceResponseError(
                     invalidInputPath: result.asInvalidInputError?.inputPath,
@@ -41,7 +47,7 @@ struct LiveActorRelationshipService: ActorRelationshipServicing {
             relationship = actor.fragments.relationshipFields
         case .unblock:
             let mutation = HackersPub.UnblockActorMutation(actorId: actorID)
-            let result = try await apolloClient.payload(of: mutation).unblockActor
+            let result = try await client.payload(of: mutation).unblockActor
             guard let actor = result.asUnblockActorPayload?.blockee else {
                 throw ServiceResponseError(
                     invalidInputPath: result.asInvalidInputError?.inputPath,
@@ -51,7 +57,7 @@ struct LiveActorRelationshipService: ActorRelationshipServicing {
             relationship = actor.fragments.relationshipFields
         case .removeFollower:
             let mutation = HackersPub.RemoveFollowerMutation(actorId: actorID)
-            let result = try await apolloClient.payload(of: mutation).removeFollower
+            let result = try await client.payload(of: mutation).removeFollower
             guard let actor = result.asRemoveFollowerPayload?.follower else {
                 throw ServiceResponseError(
                     invalidInputPath: result.asInvalidInputError?.inputPath,

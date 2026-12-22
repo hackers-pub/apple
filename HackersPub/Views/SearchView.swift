@@ -47,18 +47,19 @@ extension SearchResultType {
         }
     }
 
-    var postContentListIdentity: PostListItemIdentity? {
+    var postID: String? {
         switch self {
-        case let .post(post):
-            postListItemIdentity(rowID: id, post: post)
-        case let .resolvedPost(id, _):
-            PostListItemIdentity(
-                rowID: self.id,
-                postID: id,
-                displayedPostID: nil
-            )
-        case .actor:
-            nil
+        case let .post(post): post.id
+        case let .resolvedPost(id, _): id
+        case .actor: nil
+        }
+    }
+
+    var postRowSubject: PostRowSubject {
+        switch self {
+        case let .post(post): PostRowSubject(post: post)
+        case let .resolvedPost(id, _): PostRowSubject(postIDs: [id], interactionID: id)
+        case .actor: PostRowSubject()
         }
     }
 }
@@ -72,7 +73,7 @@ struct SearchView: View {
     let routerSearchRequest: SearchRequest?
     let onRouterSearchRequestHandled: SearchRouterRequestAcknowledgement
     @State private var searchSession: SearchSession
-    @State private var postContentGeneration = 0
+    @State private var visibility = PostRowVisibility()
     @State private var recentSearchStore: SearchRecentStore
     @State private var routerRequestCoordinator = SearchRouterRequestCoordinator()
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
@@ -215,7 +216,7 @@ struct SearchView: View {
                                 }
                             }
 
-                            if !posts.isEmpty || isLoadingPosts || searchSession.failureMessage(for: .posts) != nil {
+                            if showsPostSection {
                                 sectionHeader(NSLocalizedString("search.posts", comment: "Posts section"))
 
                                 ForEach(posts, id: \.id) { result in
@@ -241,6 +242,8 @@ struct SearchView: View {
                                         Spacer()
                                     }
                                     .padding()
+                                } else {
+                                    PagingFooter(loader: searchSession.loader)
                                 }
 
                                 if let errorMessage = searchSession.failureMessage(for: .posts) {
@@ -254,16 +257,7 @@ struct SearchView: View {
                 }
             }
             .navigationTitle(NSLocalizedString("nav.search", comment: "Search navigation title"))
-            .navigationDestination(for: NavigationDestination.self) { destination in
-                switch destination {
-                case let .profile(handle):
-                    ActorProfileViewWrapper(handle: handle)
-                case let .post(id):
-                    PostDetailView(postId: id)
-                case let .newsStory(id):
-                    NewsStoryDetailView(storyId: id)
-                }
-            }
+            .appNavigationDestinations()
             .toolbar {
                 NotificationsCompanionToolbarItem()
 
@@ -281,7 +275,6 @@ struct SearchView: View {
                 }
             }
             .onChange(of: searchText) { _, newValue in
-                postContentGeneration += 1
                 handleSearchTextChange(newValue)
             }
             .onChange(of: searchSubmitRequest) { _, submitRequest in
@@ -298,25 +291,10 @@ struct SearchView: View {
                 searchSession.viewDidDisappear()
             }
             .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
-                handlePostContentNotification(notification)
+                visibility.handlePostContentNotification(notification)
             }
         }
         .accessibilityIdentifier("search.screen")
-    }
-
-    @MainActor
-    private func handlePostContentNotification(_ notification: Notification) {
-        guard let event = PostContentEventCenter.event(from: notification) else { return }
-        let action = PostContentListEventRouter.route(
-            event,
-            host: .search,
-            rows: posts.compactMap(\.postContentListIdentity),
-            eventGeneration: postContentGeneration,
-            activeGeneration: postContentGeneration
-        )
-        guard case let .remove(rowIDs) = action else { return }
-        postContentGeneration += 1
-        searchSession.removePosts(withRowIDs: rowIDs)
     }
 }
 
@@ -336,7 +314,8 @@ extension SearchView {
         let recentSearchStore = SearchRecentStore()
         _recentSearchStore = State(initialValue: recentSearchStore)
         _searchSession = State(initialValue: SearchSession(
-            request: SearchView.executeSearch,
+            request: { try await SearchService().search(query: $0) },
+            morePosts: { try await SearchService().morePosts(query: $0, after: $1) },
             onSuccessfulExplicitSearch: { query in
                 recentSearchStore.record(query)
             }
@@ -358,7 +337,7 @@ private extension SearchView {
     }
 
     var posts: [SearchResultType] {
-        searchSession.posts
+        searchSession.posts.filter { !visibility.isHidden($0.postRowSubject) }
     }
 
     var isLoadingPosts: Bool {
@@ -381,6 +360,12 @@ private extension SearchView {
     var showsRelatedActorSection: Bool {
         !relatedActors.isEmpty || isLoadingRelatedActors ||
             searchSession.failureMessage(for: .relatedAccounts) != nil
+    }
+
+    /// The section stays while hidden rows leave it empty but more pages follow.
+    var showsPostSection: Bool {
+        !posts.isEmpty || isLoadingPosts || searchSession.loader.phase != .exhausted ||
+            searchSession.failureMessage(for: .posts) != nil
     }
 
     func sectionHeader(_ title: String) -> some View {
@@ -412,11 +397,6 @@ private extension SearchView {
             return
         }
         onRouterSearchRequestHandled(request)
-    }
-
-    @MainActor
-    static func executeSearch(query: String) async throws -> SearchResults {
-        try await SearchService().search(query: query)
     }
 }
 

@@ -60,9 +60,44 @@ final class ActorRelationshipEntry {
         update(newSnapshot)
     }
 
+    /// Clears what belonged to the signed-out account from views still on screen.
+    fileprivate func forgetViewer() {
+        isPerformingAction = false
+        update(ActorRelationshipSnapshot(
+            actorID: snapshot.actorID,
+            followState: .none,
+            followsViewer: false,
+            viewerBlocks: false
+        ))
+    }
+
     private func update(_ newSnapshot: ActorRelationshipSnapshot) {
         if snapshot != newSnapshot {
             snapshot = newSnapshot
+        }
+    }
+}
+
+/// The actors that the viewer blocks, as far as the app knows. Feeds observe it
+/// because an actor's own entry may not exist yet when a feed draws its rows.
+@MainActor
+@Observable
+final class BlockedActors {
+    private(set) var ids: Set<String> = []
+
+    /// Skips calls that change nothing so that feeds are not redrawn for them.
+    fileprivate func update(from snapshot: ActorRelationshipSnapshot) {
+        guard ids.contains(snapshot.actorID) != snapshot.viewerBlocks else { return }
+        if snapshot.viewerBlocks {
+            ids.insert(snapshot.actorID)
+        } else {
+            ids.remove(snapshot.actorID)
+        }
+    }
+
+    fileprivate func removeAll() {
+        if !ids.isEmpty {
+            ids = []
         }
     }
 }
@@ -78,14 +113,27 @@ final class ActorRelationshipCoordinator {
     }
 
     private let service: any ActorRelationshipServicing
+    private let currentBinding: @MainActor () -> AuthRequestCredentialBinding
+    private let blockedActors = BlockedActors()
     private var entries: [String: ActorRelationshipEntry] = [:]
     private var newestRequests: [String: Request] = [:]
     private var clock: UInt64 = 0
     /// Changes on reset, which makes older requests and responses void.
     private var session: UInt64 = 0
 
-    init(service: any ActorRelationshipServicing) {
+    /// `currentBinding` ties a request to the account that is signed in when the
+    /// person acts, because the action can wait behind another one.
+    init(
+        service: any ActorRelationshipServicing,
+        currentBinding: @escaping @MainActor () -> AuthRequestCredentialBinding = { .currentSession() }
+    ) {
         self.service = service
+        self.currentBinding = currentBinding
+    }
+
+    /// Feeds hide the posts and boosts of these actors. Observed.
+    var blockedActorIDs: Set<String> {
+        blockedActors.ids
     }
 
     /// Call this before fetching a relationship elsewhere, and pass the value to
@@ -109,11 +157,12 @@ final class ActorRelationshipCoordinator {
     /// Applies a response unless an action or a newer response came after it.
     func seed(_ snapshot: ActorRelationshipSnapshot, generation: UInt64) {
         guard generation > session else { return }
-        if let entry = entries[snapshot.actorID] {
-            entry.seed(snapshot, generation: generation)
-        } else {
-            entries[snapshot.actorID] = ActorRelationshipEntry(snapshot: snapshot, generation: generation)
-        }
+        let entry = entries[snapshot.actorID]
+            ?? ActorRelationshipEntry(snapshot: snapshot, generation: generation)
+        entries[snapshot.actorID] = entry
+        entry.seed(snapshot, generation: generation)
+        // The entry keeps its own snapshot when this one is stale.
+        blockedActors.update(from: entry.snapshot)
     }
 
     func snapshot(for actorID: String) -> ActorRelationshipSnapshot? {
@@ -131,6 +180,7 @@ final class ActorRelationshipCoordinator {
         }
 
         let session = session
+        let binding = currentBinding()
         clock += 1
         let id = clock
         let task = Task {
@@ -138,7 +188,9 @@ final class ActorRelationshipCoordinator {
             guard self.session == session else {
                 return Result<ActorRelationshipSnapshot, UserFacingError>.failure(Self.signedOut)
             }
-            let result = await send(action, actorID: actorID, session: session)
+            let result = await AuthRequestCredentialBinding.$current.withValue(binding) {
+                await send(action, actorID: actorID, session: session)
+            }
             if newestRequests[actorID]?.id == id {
                 newestRequests[actorID] = nil
                 entries[actorID]?.isPerformingAction = false
@@ -155,10 +207,11 @@ final class ActorRelationshipCoordinator {
         clock += 1
         session = clock
         for entry in entries.values {
-            entry.isPerformingAction = false
+            entry.forgetViewer()
         }
         entries = [:]
         newestRequests = [:]
+        blockedActors.removeAll()
     }
 
     private func send(
@@ -168,10 +221,11 @@ final class ActorRelationshipCoordinator {
     ) async -> Result<ActorRelationshipSnapshot, UserFacingError> {
         do {
             let snapshot = try await service.perform(action, actorID: actorID)
-            if self.session == session {
-                clock += 1
-                entry(for: snapshot).commit(snapshot, at: clock)
-            }
+            guard self.session == session else { return .failure(Self.signedOut) }
+            clock += 1
+            let entry = entry(for: snapshot)
+            entry.commit(snapshot, at: clock)
+            blockedActors.update(from: entry.snapshot)
             return .success(snapshot)
         } catch {
             return .failure(UserFacingErrorMapper.map(error, context: .relationship))

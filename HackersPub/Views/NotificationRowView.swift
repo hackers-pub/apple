@@ -54,90 +54,25 @@ struct NotificationRowView: View {
 
     @ViewBuilder
     private var notificationContent: some View {
-        let actors = notification.actors.edges.map(\.node)
-        let actorDisplayNames = actors.map { actor in
-            NotificationActorDisplayName(nameHTML: actor.name, handle: actor.handle)
-        }
-
-        if notification.asFollowNotification != nil {
-            notificationSummary(
-                icon: "person.badge.plus",
-                color: .blue,
-                actors: actorDisplayNames,
-                kind: .followed
-            )
-        } else if let mentionNotification = notification.asMentionNotification {
-            notificationWithPost(
-                icon: "at",
-                color: .purple,
-                actors: actorDisplayNames,
-                kind: .mentioned,
-                preview: mentionNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
-            )
-        } else if let replyNotification = notification.asReplyNotification {
-            notificationWithPost(
-                icon: "arrowshape.turn.up.left",
-                color: .green,
-                actors: actorDisplayNames,
-                kind: .replied,
-                preview: replyNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
-            )
-        } else if let quoteNotification = notification.asQuoteNotification {
-            notificationWithPost(
-                icon: "quote.bubble",
-                color: .orange,
-                actors: actorDisplayNames,
-                kind: .quoted,
-                preview: quoteNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
-            )
-        } else if let reactNotification = notification.asReactNotification {
-            reactionNotification(actors: actorDisplayNames, notification: reactNotification)
-        } else if let shareNotification = notification.asShareNotification {
-            notificationWithPost(
-                icon: "arrow.2.squarepath",
-                color: .blue,
-                actors: actorDisplayNames,
-                kind: .shared,
-                preview: shareNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
-            )
-        } else if let pollEndedNotification = notification.asPollEndedNotification {
-            notificationWithPost(
-                icon: "chart.bar",
-                color: .indigo,
-                actors: actorDisplayNames,
-                kind: .pollEnded,
-                preview: pollEndedNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
-            )
-        } else if let sharedPostUpdatedNotification = notification.asSharedPostUpdatedNotification {
-            notificationWithPost(
-                icon: "arrow.2.squarepath",
-                color: .blue,
-                actors: actorDisplayNames,
-                kind: .sharedPostUpdated,
-                preview: sharedPostUpdatedNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
-            )
-        } else if let quotedPostUpdatedNotification = notification.asQuotedPostUpdatedNotification {
-            notificationWithPost(
-                icon: "quote.bubble",
-                color: .orange,
-                actors: actorDisplayNames,
-                kind: .quotedPostUpdated,
-                preview: quotedPostUpdatedNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
-            )
-        } else if notification.asOrganizationInvitationNotification != nil {
-            notificationSummary(
-                icon: "building.2",
-                color: .blue,
-                actors: actorDisplayNames,
-                kind: .organizationInvitation
-            )
-        } else if notification.asOrganizationConversionRequestNotification != nil {
-            notificationSummary(
-                icon: "arrow.triangle.2.circlepath",
-                color: .purple,
-                actors: actorDisplayNames,
-                kind: .organizationConversionRequest
-            )
+        if let presentation = NotificationRowPresentation(notification) {
+            let message = presentation.message(for: notification)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top, spacing: 12) {
+                    icon(for: presentation)
+                        .frame(width: 20, height: 20)
+                    HTMLTextView(html: message.html, font: .subheadline)
+                        .accessibilityLabel(message.accessibilityText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                switch presentation.post {
+                case .none:
+                    EmptyView()
+                case .unavailable:
+                    unavailablePostText
+                case let .preview(preview):
+                    notificationPreview(preview)
+                }
+            }
         } else {
             Text(NSLocalizedString("notifications.unknownType", comment: "Unknown notification type"))
                 .font(.subheadline)
@@ -145,80 +80,23 @@ struct NotificationRowView: View {
         }
     }
 
-    private func notificationSummary(
-        icon: String,
-        color: Color,
-        actors: [NotificationActorDisplayName],
-        kind: NotificationMessageKind
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: icon)
-                    .foregroundStyle(color)
-                    .frame(width: 20, height: 20)
-                notificationText(actors, kind: kind)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private func notificationWithPost(
-        icon: String,
-        color: Color,
-        actors: [NotificationActorDisplayName],
-        kind: NotificationMessageKind,
-        preview: NotificationPostPreview?
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: icon)
-                    .foregroundStyle(color)
-                    .frame(width: 20, height: 20)
-                notificationText(actors, kind: kind)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let preview {
-                notificationPreview(preview)
-            } else {
-                unavailablePostText
-            }
-        }
-    }
-
-    private func reactionNotification(
-        actors: [NotificationActorDisplayName],
-        notification: HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsReactNotification
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top, spacing: 12) {
-                Group {
-                    if let emoji = notification.emoji {
-                        Text(emoji)
-                            .font(.body)
-                    } else if let customEmoji = notification.customEmoji {
-                        KFImage(URL(string: customEmoji.imageUrl))
-                            .placeholder {
-                                Text(customEmoji.name)
-                                    .font(.caption)
-                            }
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
-                    } else {
-                        Image(systemName: "heart")
-                            .foregroundStyle(.red)
-                    }
+    /// A reaction shows its emoji in place of the icon.
+    @ViewBuilder
+    private func icon(for presentation: NotificationRowPresentation) -> some View {
+        if let emoji = notification.asReactNotification?.emoji {
+            Text(emoji)
+                .font(.body)
+        } else if let customEmoji = notification.asReactNotification?.customEmoji {
+            KFImage(URL(string: customEmoji.imageUrl))
+                .placeholder {
+                    Text(customEmoji.name)
+                        .font(.caption)
                 }
-                .frame(width: 20, height: 20)
-
-                notificationText(actors, kind: .reacted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let post = notification.post {
-                notificationPreview(NotificationPostPreview(post.fragments.notificationPostPreviewFields))
-            } else {
-                unavailablePostText
-            }
+                .resizable()
+                .scaledToFit()
+        } else {
+            Image(systemName: presentation.icon)
+                .foregroundStyle(presentation.color)
         }
     }
 
@@ -237,19 +115,6 @@ struct NotificationRowView: View {
             .foregroundStyle(.secondary)
             .italic()
             .padding(.leading, 32)
-    }
-
-    private func notificationText(
-        _ actors: [NotificationActorDisplayName],
-        kind: NotificationMessageKind
-    ) -> some View {
-        let message = NotificationMessageFormatter.format(
-            actors: actors,
-            kind: kind,
-            hasMoreActors: notification.actors.pageInfo.hasNextPage
-        )
-        return HTMLTextView(html: message.html, font: .subheadline)
-            .accessibilityLabel(message.accessibilityText)
     }
 }
 

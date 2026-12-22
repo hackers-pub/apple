@@ -46,7 +46,7 @@ struct SearchViewWiringTests {
             submit: session.inputChanged
         )
         #expect(forwardsTypedInput)
-        await waitUntil { requestedQueries == ["typing"] }
+        await expectEventually { requestedQueries == ["typing"] }
 
         session.selectRecent("saved")
         let forwardsRecentSelectionInput = sessionCoordinator.handleAutomaticInput(
@@ -55,7 +55,7 @@ struct SearchViewWiringTests {
             submit: session.inputChanged
         )
         #expect(forwardsRecentSelectionInput)
-        await waitUntil { requestedQueries == ["typing", "saved"] }
+        await expectEventually { requestedQueries == ["typing", "saved"] }
 
         #expect(requestedQueries == ["typing", "saved"])
         session.viewDidDisappear()
@@ -79,6 +79,19 @@ struct SearchViewWiringTests {
         #expect(secondRequest.query == "swift")
         #expect(firstRequest.id != secondRequest.id)
         #expect(forwardedRequests == [firstRequest, secondRequest])
+    }
+
+    @Test @MainActor func requestedSearchIsAppliedOnceAndCleared() {
+        let coordinator = NavigationCoordinator()
+        let consumer = ContentViewSearchRequestConsumer(navigationCoordinator: coordinator)
+        var appliedQueries: [String] = []
+
+        coordinator.openSearch(query: "swift")
+        let request = consumer.consume { appliedQueries.append($0) }
+        #expect(request?.query == "swift")
+        #expect(consumer.consume { appliedQueries.append($0) } == nil)
+        #expect(appliedQueries == ["swift"])
+        #expect(coordinator.requestedSearch == nil)
     }
 
     @Test func everySearchResultVariantHasOneNavigationOwnerAndVisibleDestination() {
@@ -136,15 +149,5 @@ struct SearchViewWiringTests {
             ],
             fulfilledFragments: [ObjectIdentifier(SearchPostNode.self)]
         ))
-    }
-
-    @MainActor
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0 ..< 100 {
-            if condition() {
-                return
-            }
-            await Task.yield()
-        }
     }
 }

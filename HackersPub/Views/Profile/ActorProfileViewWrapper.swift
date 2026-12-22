@@ -1,7 +1,5 @@
-@preconcurrency import Apollo
+import Apollo
 import SwiftUI
-
-private typealias ActorProfileDestinationActor = HackersPub.ActorByHandleQuery.Data.ActorByHandle
 
 extension ActorProfileDestinationPresentation {
     func shouldLoadProfile(
@@ -17,7 +15,7 @@ struct ActorProfileViewWrapper: View {
     let handle: String
 
     @Environment(AuthManager.self) private var authManager
-    @State private var actor: ActorProfileDestinationActor?
+    @State private var actor: ProfileActor?
     @State private var presentation: ActorProfileDestinationPresentation = .idle
     @State private var refreshFailure: ActorProfileDestinationFailure?
     @State private var destinationLoadCoordinator = ActorProfileDestinationLoadCoordinator()
@@ -33,6 +31,7 @@ struct ActorProfileViewWrapper: View {
         Group {
             if let actor {
                 ActorProfileView(actor: actor)
+                    .id(actor.id)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if let refreshFailure {
                             InlineLoadFailureView(message: refreshFailure.localizedMessage) {
@@ -86,6 +85,9 @@ struct ActorProfileViewWrapper: View {
 
     private func loadProfile(for context: ActorProfileDestinationContext) async {
         guard let request = beginLoad(for: context) else { return }
+        let visibility = PostRowVisibility()
+        let postGeneration = visibility.interactions.beginFetch()
+        let relationshipGeneration = visibility.relationships.beginFetch()
 
         do {
             let response = try await apolloClient.fetch(
@@ -118,6 +120,14 @@ struct ActorProfileViewWrapper: View {
                 return
             }
 
+            visibility.seed(
+                actorData.posts.edges.map(\.node.fragments.postFields),
+                generation: postGeneration
+            )
+            visibility.relationships.seed(
+                ActorRelationshipSnapshot(actorData.fragments.relationshipFields),
+                generation: relationshipGeneration
+            )
             actor = actorData
             presentation = .loaded
             refreshFailure = nil

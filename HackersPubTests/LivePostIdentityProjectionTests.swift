@@ -2,16 +2,13 @@
 @testable import HackersPub
 import Testing
 
-private typealias PublicTimelineEdge = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge
-private typealias PublicTimelineNode = PublicTimelineEdge.Node
-private typealias LocalTimelineEdge = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge
-private typealias LocalTimelineNode = LocalTimelineEdge.Node
+private typealias PublicTimelineNode = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node
+private typealias LocalTimelineNode = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node
 private typealias PersonalTimelineNode = HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node
 private typealias BookmarkNode = HackersPub.BookmarksQuery.Data.Bookmarks.Edge.Node
 private typealias ProfilePostsNode = HackersPub.ActorByHandleQuery.Data.ActorByHandle.Posts.Edge.Node
 private typealias ProfileNotesNode = HackersPub.ActorNotesQuery.Data.ActorByHandle.Notes.Edge.Node
 private typealias ProfileArticlesNode = HackersPub.ActorArticlesQuery.Data.ActorByHandle.Articles.Edge.Node
-private typealias SearchNode = HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node
 private typealias NewsNode = HackersPub.NewsStoryDetailQuery.Data.NewsStory.SharingPosts.Edge.Node
 
 struct LivePostIdentityProjectionTests {
@@ -53,41 +50,6 @@ struct LivePostIdentityProjectionTests {
             rowID: "personal-wrapper",
             wrapperID: "personal-wrapper",
             sharedPostID: "personal-original"
-        )
-    }
-
-    @Test("[POST-11] local and global Explore edges project generated shared-post identities")
-    func exploreEdgesProjectLiveSharedPostIdentity() {
-        let localEdge = exploreEdge(
-            LocalTimelineEdge.self,
-            node: sharedPostData(
-                LocalTimelineNode.self,
-                wrapperID: "explore-local-wrapper",
-                sharedPostID: "explore-local-original"
-            )
-        )
-        let globalEdge = exploreEdge(
-            PublicTimelineEdge.self,
-            node: sharedPostData(
-                PublicTimelineNode.self,
-                wrapperID: "explore-global-wrapper",
-                sharedPostID: "explore-global-original"
-            )
-        )
-
-        assertProjection(
-            localEdge.postContentListIdentity,
-            host: .explore,
-            rowID: "explore-local-wrapper",
-            wrapperID: "explore-local-wrapper",
-            sharedPostID: "explore-local-original"
-        )
-        assertProjection(
-            globalEdge.postContentListIdentity,
-            host: .explore,
-            rowID: "explore-global-wrapper",
-            wrapperID: "explore-global-wrapper",
-            sharedPostID: "explore-global-original"
         )
     }
 
@@ -161,24 +123,6 @@ struct LivePostIdentityProjectionTests {
         )
     }
 
-    @Test("[POST-11] search post adapter retains its row and displayed shared-post identity")
-    func searchPostAdapterProjectsLiveSharedPostIdentity() throws {
-        let post = sharedPost(
-            SearchNode.self,
-            wrapperID: "search-wrapper",
-            sharedPostID: "search-original"
-        )
-        let identity = try #require(SearchResultType.post(post.fragments.postFields).postContentListIdentity)
-
-        assertProjection(
-            identity,
-            host: .search,
-            rowID: "post-search-wrapper",
-            wrapperID: "search-wrapper",
-            sharedPostID: "search-original"
-        )
-    }
-
     private func assertProjection(
         _ identity: PostListItemIdentity,
         host: PostContentListHost,
@@ -231,16 +175,5 @@ struct LivePostIdentityProjectionTests {
         data["id"] = wrapperID
         data["sharedPost"] = DataDict(data: sharedPost, fulfilledFragments: [])
         return DataDict(data: data, fulfilledFragments: [ObjectIdentifier(node)])
-    }
-
-    private func exploreEdge<Edge: SelectionSet>(
-        _ edge: Edge.Type,
-        node: DataDict
-    ) -> Edge {
-        var data: [String: DataDict.FieldValue] = [:]
-        data["__typename"] = "QueryPublicTimelineConnectionEdge"
-        data["cursor"] = "explore-cursor"
-        data["node"] = node
-        return Edge(_dataDict: DataDict(data: data, fulfilledFragments: [ObjectIdentifier(edge)]))
     }
 }

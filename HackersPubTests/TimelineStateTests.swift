@@ -19,6 +19,23 @@ struct TimelineStateTests {
         #expect(state.errorMessage == nil)
     }
 
+    @Test func newOwnerDiscardsStaleInitialRequestAndRejectsItsCompletion() throws {
+        var state = TimelineState<TimelineFixture>()
+        let staleRaw = state.beginInitial()
+        let stale = try #require(staleRaw)
+
+        state.discardStaleRequestForNewOwner()
+        let staleFinished = state.finish(stale, outcome: .success)
+
+        #expect(!state.isInitialLoading)
+        #expect(state.shouldLoadInitial)
+        #expect(!staleFinished)
+        #expect(!state.hasLoadedInitial)
+        let current = state.beginInitial()
+        #expect(current != nil)
+        #expect(current != stale)
+    }
+
     @Test func staleRequestCannotApplyOrFinishOverNewerGeneration() {
         var state = TimelineState<TimelineFixture>()
         let staleRequest = state.beginInitial()
@@ -162,7 +179,7 @@ struct TimelineStateTests {
         #expect(state.edges.first?.title == "original A")
     }
 
-    @Test func inPlaceAppendingMatchesThePureMergePolicyForDuplicatePrefixes() {
+    @Test func inPlaceAppendingKeepsTheFirstOfEveryDuplicate() {
         let existing = [
             TimelineFixture(id: "a", title: "first A", cursor: "a"),
             TimelineFixture(id: "a", title: "duplicate A", cursor: "duplicate-a"),
@@ -173,12 +190,11 @@ struct TimelineStateTests {
             TimelineFixture(id: "c", title: "C", cursor: "c"),
             TimelineFixture(id: "c", title: "duplicate C", cursor: "duplicate-c")
         ]
-        let expected = TimelineMergePolicy.appending(incoming, to: existing, identifier: \.id)
         var merged = existing
 
         TimelineMergePolicy.append(incoming, to: &merged, identifier: \.id)
 
-        #expect(merged == expected)
+        #expect(merged.map(\.title) == ["first A", "B", "C"])
     }
 
     @Test func partialNetworkEmissionMergesIntoCachedItemsWithoutDestroyingThem() {
@@ -197,9 +213,12 @@ struct TimelineStateTests {
             for: request
         )
 
-        let applied = state.mergeRefreshFirstPage(
-            [TimelineFixture(id: "cached", title: "network update", cursor: "network-cached")],
-            pageInfo: pageInfo(hasNextPage: true, startCursor: "network-cached", endCursor: "network-cached"),
+        let applied = state.applyRefreshSnapshot(
+            TimelineRefreshSnapshot(
+                edges: [TimelineFixture(id: "cached", title: "network update", cursor: "network-cached")],
+                pageInfo: pageInfo(hasNextPage: true, startCursor: "network-cached", endCursor: "network-cached"),
+                completeness: .partial(.graphQLPartialResponse(debugMessage: "field unavailable"))
+            ),
             identifier: \.id,
             for: request
         )

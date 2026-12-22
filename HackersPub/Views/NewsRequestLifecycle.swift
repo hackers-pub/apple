@@ -4,45 +4,6 @@ enum NewsRequestOutcome: Equatable {
     case cancelled
 }
 
-struct NewsRequestLifecycle: Equatable {
-    private(set) var currentRequestID = 0
-    private(set) var isLoading = false
-    private(set) var hasLoadedInitial = false
-    private(set) var errorMessage: String?
-
-    var shouldLoadInitial: Bool {
-        !hasLoadedInitial && !isLoading
-    }
-
-    @discardableResult
-    mutating func begin() -> Int {
-        currentRequestID += 1
-        isLoading = true
-        errorMessage = nil
-        return currentRequestID
-    }
-
-    func isCurrent(_ requestID: Int) -> Bool {
-        requestID == currentRequestID
-    }
-
-    mutating func finish(requestID: Int, outcome: NewsRequestOutcome) {
-        guard isCurrent(requestID) else { return }
-
-        isLoading = false
-
-        switch outcome {
-        case .success:
-            hasLoadedInitial = true
-            errorMessage = nil
-        case let .failure(message):
-            errorMessage = message
-        case .cancelled:
-            errorMessage = nil
-        }
-    }
-}
-
 struct NewsAdminLoadState: Equatable {
     private(set) var currentRequestID = 0
     private(set) var hasAttemptedInitialLoad = false

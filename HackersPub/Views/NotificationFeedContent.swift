@@ -1,89 +1,53 @@
 import SwiftUI
 
 struct NotificationFeedContent: View {
-    let notifications: [NotificationEdge]
-    let isLoading: Bool
-    let hasNextPage: Bool
-    let errorMessage: String?
-    let pendingGapInsertionIndex: Int?
-    let isGapLoading: Bool
-    let readErrorMessage: String?
-    let isMarkingRead: Bool
-    let loadNewer: () async -> Void
-    let loadMore: () async -> Void
-    let retryLoad: () async -> Void
-    let queueVisibleNotificationForRead: (String) -> Void
-    let retryMarkingVisibleNotificationsAsRead: () -> Void
+    let controller: NotificationFeedController
+    let readState: NotificationReadState
+    let refresh: () -> Void
+    let rowAppeared: (String) -> Void
+    let rowDisappeared: (String) -> Void
+    let retryMarkingAsRead: () -> Void
     let navigate: (NotificationNavigationAction) -> Void
     @Binding var scrollPositionID: String?
     @Environment(\.feedMaximumWidth) private var feedMaximumWidth
 
     var body: some View {
         VStack(spacing: 0) {
-            if let readErrorMessage {
+            if let message = readState.presentation.readErrorMessage {
                 NotificationReadSyncFailureBanner(
-                    message: readErrorMessage,
-                    isRetrying: isMarkingRead,
-                    onRetry: retryMarkingVisibleNotificationsAsRead
+                    message: message,
+                    isRetrying: readState.presentation.isMarking,
+                    onRetry: retryMarkingAsRead
                 )
+                Divider()
+            }
+
+            if let error = controller.loader.refreshError {
+                RefreshErrorBanner(error: error, retry: refresh)
                 Divider()
             }
 
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if pendingGapInsertionIndex == 0 {
-                        NotificationGapFillRow(isLoading: isGapLoading) {
-                            Task {
-                                await loadNewer()
-                            }
-                        }
-                        Divider()
+                    if controller.pendingGapInsertionIndex == 0 {
+                        gapRow
                     }
 
-                    ForEach(Array(notifications.enumerated()), id: \.element.node.id) { index, notification in
+                    ForEach(Array(controller.notifications.enumerated()), id: \.element.node.id) { index, notification in
                         NotificationRowView(notification: notification.node, navigate: navigate)
                             .padding()
                             .id(notification.node.id)
-                            .onAppear {
-                                if notification.node.uuid == notifications.first?.node.uuid {
-                                    queueVisibleNotificationForRead(notification.node.uuid)
-                                }
-                                let isLastNotification = notification.node.id == notifications.last?.node.id
-                                if isLastNotification && hasNextPage && !isLoading {
-                                    Task {
-                                        await loadMore()
-                                    }
-                                }
-                            }
+                            .onAppear { rowAppeared(notification.node.id) }
+                            .onDisappear { rowDisappeared(notification.node.id) }
 
                         Divider()
 
-                        if pendingGapInsertionIndex == index + 1 {
-                            NotificationGapFillRow(isLoading: isGapLoading) {
-                                Task {
-                                    await loadNewer()
-                                }
-                            }
-                            Divider()
+                        if controller.pendingGapInsertionIndex == index + 1 {
+                            gapRow
                         }
                     }
 
-                    if isLoading && !notifications.isEmpty {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
-                        }
-                        .padding()
-                    }
-
-                    if let errorMessage, !notifications.isEmpty {
-                        InlineLoadFailureView(message: errorMessage) {
-                            Task {
-                                await retryLoad()
-                            }
-                        }
-                    }
+                    PagingFooter(loader: controller.loader)
                 }
                 .scrollTargetLayout()
                 .frame(maxWidth: feedMaximumWidth ?? .infinity)
@@ -92,31 +56,53 @@ struct NotificationFeedContent: View {
             .scrollPosition(id: $scrollPositionID)
         }
     }
+
+    private var gapRow: some View {
+        VStack(spacing: 0) {
+            NotificationGapFillRow(isLoading: controller.isGapLoading, error: controller.gapError) {
+                Task {
+                    await controller.loadGap()
+                }
+            }
+            Divider()
+        }
+    }
 }
 
 private struct NotificationGapFillRow: View {
     let isLoading: Bool
+    let error: UserFacingError?
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack {
-                Spacer()
-                if isLoading {
-                    ProgressView()
-                } else {
-                    Label(
-                        NSLocalizedString("notifications.loadGap", comment: "Load missing notification gap"),
-                        systemImage: "arrow.down"
-                    )
-                }
-                Spacer()
+        VStack(spacing: 0) {
+            if let error {
+                Text(error.localizedDescription)
+                    .font(.footnote)
+                    .foregroundStyle(.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .padding([.horizontal, .top])
             }
-            .padding(.vertical, 12)
+            Button(action: action) {
+                Group {
+                    if isLoading {
+                        ProgressView()
+                    } else {
+                        Label(
+                            NSLocalizedString("notifications.loadGap", comment: "Load missing notification gap"),
+                            systemImage: "arrow.down"
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .minimumHitTarget()
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+            .accessibilityLabel(
+                NSLocalizedString("notifications.loadGap", comment: "Load missing notification gap")
+            )
         }
-        .buttonStyle(.plain)
-        .disabled(isLoading)
-        .accessibilityLabel(NSLocalizedString("notifications.loadGap", comment: "Load missing notification gap"))
     }
 }
 

@@ -267,7 +267,8 @@ struct ContentView: View {
                     ) {
                         NotificationsView(
                             controller: notificationFeedController,
-                            presentation: .primary
+                            presentation: .primary,
+                            isOnScreen: isNotificationsOnScreen
                         )
                         .activityPubResolutionBanner()
                     }
@@ -442,7 +443,8 @@ struct ContentView: View {
                 presentation: .companion(
                     close: closeNotificationsCompanion,
                     openPrimary: openPrimaryNotifications
-                )
+                ),
+                isOnScreen: isNotificationsOnScreen
             )
             .inspectorColumnWidth(min: 320, ideal: 380, max: 420)
         }

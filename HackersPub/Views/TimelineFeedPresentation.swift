@@ -26,7 +26,7 @@ struct TimelineFeedPresentationState: Equatable {
             phase = .emptyError(errorMessage)
         } else if timelineState.edges.isEmpty {
             // A stalled continuation is exhausted for display purposes. The empty
-            // state's Retry re-requests the stalled page.
+            // state's Retry starts over from the first page.
             phase = .empty
         } else {
             phase = .content
@@ -78,13 +78,13 @@ struct TimelineFeedContent<
 >: View where Post.SharedPostType: ReactionCapablePostProtocol {
     let timelineState: TimelineState<Edge>
     @Binding var scrollPositionID: String?
+    let emptyText: TimelineEmptyText
     let edgeID: KeyPath<Edge, String>
-    let edgeCursor: KeyPath<Edge, String>
     let post: (Edge) -> Post
     let sharer: (Edge) -> Sharer?
     let added: (Edge) -> String?
     let retry: () -> Void
-    let refresh: () async -> Void
+    let refresh: @MainActor () async -> Void
     let loadNewer: () -> Void
     let loadMore: () -> Void
     @State private var loadMoreTrigger = TimelineLoadMoreTriggerState()
@@ -105,7 +105,12 @@ struct TimelineFeedContent<
         case let .emptyError(errorMessage):
             LoadFailureView(message: errorMessage, retry: retry)
         case .empty:
-            TimelineEmptyState(retry: retry, refresh: refresh)
+            RefreshableEmptyState(
+                title: emptyText.title,
+                systemImage: emptyText.systemImage,
+                description: emptyText.description,
+                refresh: refresh
+            )
         case .content:
             content
         }
@@ -120,15 +125,20 @@ struct TimelineFeedContent<
                 }
 
                 ForEach(timelineState.edges, id: edgeID) { edge in
-                    PostView(
-                        post: post(edge),
-                        timelineSharer: sharer(edge),
-                        timelineAdded: added(edge),
-                        showAuthor: true,
-                        enableSneakPeek: true,
-                        contentRenderMode: .lightweightText
-                    )
-                    .padding()
+                    // One view per row keeps the scroll target aligned with the post.
+                    VStack(spacing: 0) {
+                        PostView(
+                            post: post(edge),
+                            timelineSharer: sharer(edge),
+                            timelineAdded: added(edge),
+                            showAuthor: true,
+                            enableSneakPeek: true,
+                            contentRenderMode: .lightweightText
+                        )
+                        .padding()
+
+                        Divider()
+                    }
                     .onAppear {
                         if loadMoreTrigger.rowDidAppear(
                             rowID: edge[keyPath: edgeID],
@@ -142,8 +152,6 @@ struct TimelineFeedContent<
                     .onDisappear {
                         loadMoreTrigger.rowDidDisappear(rowID: edge[keyPath: edgeID])
                     }
-
-                    Divider()
                 }
 
                 if presentation.isLoadingMore {

@@ -59,19 +59,6 @@ enum TimelineMergePolicy {
         return uniqueIncoming + retainedExisting
     }
 
-    static func appending<Element>(
-        _ incoming: [Element],
-        to existing: [Element],
-        identifier: (Element) -> String
-    ) -> [Element] {
-        let uniqueExisting = unique(existing, identifier: identifier)
-        let existingIdentifiers = Set(uniqueExisting.map(identifier))
-        let appended = unique(incoming, identifier: identifier)
-            .filter { !existingIdentifiers.contains(identifier($0)) }
-
-        return uniqueExisting + appended
-    }
-
     static func append<Element>(
         _ incoming: [Element],
         to existing: inout [Element],
@@ -214,34 +201,6 @@ struct TimelineState<Edge> {
     }
 
     @discardableResult
-    mutating func replaceFirstPage(
-        _ incoming: [Edge],
-        pageInfo: TimelinePageInfo,
-        identifier: (Edge) -> String,
-        for request: TimelineRequestToken
-    ) -> Bool {
-        guard isCurrent(request) else { return false }
-
-        edges = TimelineMergePolicy.unique(incoming, identifier: identifier)
-        applyFirstPageInfo(pageInfo)
-        return true
-    }
-
-    @discardableResult
-    mutating func mergeRefreshFirstPage(
-        _ incoming: [Edge],
-        pageInfo: TimelinePageInfo,
-        identifier: (Edge) -> String,
-        for request: TimelineRequestToken
-    ) -> Bool {
-        guard isCurrent(request) else { return false }
-
-        edges = TimelineMergePolicy.refreshing(incoming, to: edges, identifier: identifier)
-        applyFirstPageInfo(pageInfo)
-        return true
-    }
-
-    @discardableResult
     mutating func applyRefreshSnapshot(
         _ snapshot: TimelineRefreshSnapshot<Edge>,
         identifier: (Edge) -> String,
@@ -305,6 +264,10 @@ struct TimelineState<Edge> {
         identifier: (Edge) -> String
     ) {
         edges.removeAll { identifiers.contains(identifier($0)) }
+    }
+
+    mutating func removeEdges(where shouldRemove: (Edge) -> Bool) {
+        edges.removeAll(where: shouldRemove)
     }
 
     mutating func recordDeletedPost(id: String) {

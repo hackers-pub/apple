@@ -462,6 +462,67 @@ struct TimelineFeedControllerRegressionTests {
     }
 }
 
+@MainActor
+struct TimelineFeedSeedingTests {
+    /// Answers with a post that the viewer has not shared. The viewer shares it
+    /// while the request runs.
+    @Test(arguments: [false, true])
+    func onlyAnUncachedResponseThatIsNewerThanTheActionSeedsTheStore(isCached: Bool) async throws {
+        let visibility = makeVisibility()
+        let store = visibility.interactions
+        func seed(shares: Int) -> PostInteractionSeed {
+            PostInteractionSeed(
+                postID: "a", actorID: "ada", viewerHasShared: false, viewerHasBookmarked: false,
+                shares: shares, quotes: 0, replies: 0, reactions: 0
+            )
+        }
+        store.seed(seed(shares: 1), generation: store.beginFetch())
+        let entry = try #require(store.entry(forID: "a"))
+        var shares = 5
+        var sharesDuringRequest = true
+        let page: () -> TimelineFeedResponse<String> = {
+            if sharesDuringRequest, let ticket = store.begin(.share(true), on: "a") {
+                store.commit(ticket, server: nil)
+            }
+            return TimelineFeedResponse(
+                connection: TimelineFeedConnection(
+                    edges: ["a"],
+                    pageInfo: TimelinePageInfo(
+                        hasPreviousPage: false, hasNextPage: false, startCursor: nil, endCursor: nil
+                    )
+                ),
+                errorMessages: [],
+                isCached: isCached
+            )
+        }
+        let controller = TimelineFeedController(
+            source: TimelineFeedSource<String>(
+                fetchInitial: { receive in receive(page()) },
+                fetchRefreshPage: { _, _ in page() },
+                fetchOlder: { _ in page() },
+                fetchNewer: { _ in page() },
+                identifier: { $0 },
+                cursor: { $0 },
+                identity: { PostListItemIdentity(rowID: $0, postID: $0, displayedPostID: nil) },
+                errorFallback: "",
+                seed: { _ in seed(shares: shares) }
+            ),
+            visibility: visibility
+        )
+        let supervisor = Task { await controller.supervise() }
+        await expectEventually { controller.timelineState.hasLoadedInitial && !controller.timelineState.isLoading }
+        #expect(entry.viewerHasShared, "The response was requested before the action")
+        #expect(entry.shares == 2)
+
+        sharesDuringRequest = false
+        shares = 9
+        await controller.refresh()
+        #expect(entry.shares == (isCached ? 2 : 9))
+        controller.cancelAll()
+        await supervisor.value
+    }
+}
+
 private func makeTimelineEdge(
     _ id: String,
     displayedPostID: String? = nil
@@ -500,10 +561,7 @@ private func waitUntilTimeline(
     _ condition: @MainActor () -> Bool,
     sourceLocation: SourceLocation = #_sourceLocation
 ) async {
-    for _ in 0 ..< 100 where !condition() {
-        await Task.yield()
-    }
-    #expect(condition(), sourceLocation: sourceLocation)
+    await expectEventually(condition, sourceLocation: sourceLocation)
 }
 
 @MainActor
@@ -784,9 +842,7 @@ struct TimelineFilteredPaginationTests {
         await waitUntilTimeline {
             fixture.olderCursors == ["gone-1", "gone-2"] && !controller.timelineState.isLoading
         }
-        for _ in 0 ..< 20 {
-            await Task.yield()
-        }
+        await runQueuedMainActorWork()
 
         #expect(fixture.olderCursors == ["gone-1", "gone-2"])
         #expect(controller.timelineState.edges.isEmpty)

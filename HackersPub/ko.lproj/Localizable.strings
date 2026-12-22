@@ -724,3 +724,5 @@
 "notifications.message.translationSourceChanged.review" = "게시글의 원문이 변경되었습니다. 번역을 검토해 주세요.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
 "notifications.message.invitationsGranted.byActor" = "%1$@님이 초대장 %2$d장을 보냈습니다";
+/* Cancel a pending follow request; button on a profile */
+"profile.action.cancelRequest" = "요청 취소";

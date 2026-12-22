@@ -26,7 +26,7 @@ struct BookmarkFeedContentScrollTests {
         let offsetBefore = scrollView.contentOffset.y
         #expect(meanDifference(atTop, before) > 1, "The probe must notice when the feed moves")
 
-        feed.model.edges = newer + existing
+        feed.model.show(newer + existing)
         try await feed.settle()
 
         #expect(scrollView.contentOffset.y > offsetBefore + 100, "Rows above must push the offset down")
@@ -37,28 +37,42 @@ struct BookmarkFeedContentScrollTests {
 @Observable
 @MainActor
 private final class BookmarkFeedModel {
-    var edges: [BookmarkEdge]
+    private(set) var state = TimelineState<BookmarkEdge>()
 
     init(edges: [BookmarkEdge]) {
-        self.edges = edges
+        show(edges)
+    }
+
+    /// Applies the edges as the controller applies a refreshed list.
+    func show(_ edges: [BookmarkEdge]) {
+        guard let request = state.beginRefresh() else { return }
+        state.replaceFirstPage(
+            edges,
+            pageInfo: TimelinePageInfo(hasPreviousPage: false, hasNextPage: false, startCursor: nil, endCursor: nil),
+            identifier: \.node.id,
+            for: request
+        )
+        state.finish(request, outcome: .success)
     }
 }
 
 private struct BookmarkFeedHarness: View {
     let model: BookmarkFeedModel
+    @State private var scrollPositionID: String?
 
     var body: some View {
-        BookmarkFeedContent(
-            edges: model.edges,
-            isLoading: false,
-            hasPreviousPage: false,
-            errorMessage: nil,
-            loadNewer: {},
-            loadMore: {},
-            refresh: {},
+        TimelineFeedContent(
+            timelineState: model.state,
+            scrollPositionID: $scrollPositionID,
+            emptyText: .bookmarks,
+            edgeID: \.node.id,
+            post: \.node.fragments.postFields,
+            sharer: { _ -> HackersPub.ActorFields? in nil },
+            added: { _ in nil },
             retry: {},
-            onBookmarkChanged: { _, _ in },
-            shouldLoadMore: { _ in false }
+            refresh: {},
+            loadNewer: {},
+            loadMore: {}
         )
     }
 }
@@ -233,9 +247,9 @@ private func bookmarkEdge(_ number: Int) -> [String: Any] {
         "excerpt": text,
         "url": "https://example.invalid/\(number)",
         "iri": "https://example.invalid/\(number)",
-        "viewerHasShared": false,
         "sensitive": false,
         "rawVisibility": "PUBLIC",
+        "viewerHasShared": false,
         "viewerHasBookmarked": true,
         "viewerCanShare": true,
         "viewerCanQuote": true,

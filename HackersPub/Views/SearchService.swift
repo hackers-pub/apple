@@ -1,4 +1,4 @@
-@preconcurrency import Apollo
+import Apollo
 import Foundation
 
 #if DEBUG
@@ -72,51 +72,40 @@ struct SearchActor: Identifiable, Hashable {
     }
 }
 
-struct SearchPostIdentity: Hashable {
-    let value: String
-}
-
 struct SearchPostMatch {
     let result: SearchResultType
     let actor: SearchActor
-    let postIdentity: SearchPostIdentity
+    let postID: String
 
-    init(result: SearchResultType, actor: SearchActor, postIdentity: String? = nil) {
+    init(result: SearchResultType, actor: SearchActor, postID: String? = nil) {
         self.result = result
         self.actor = actor
-        guard let postIdentity = postIdentity ?? result.postIdentity?.value else {
+        guard let postID = postID ?? result.postID else {
             preconditionFailure("Search post matches must have a post identity")
         }
-        self.postIdentity = SearchPostIdentity(value: postIdentity)
+        self.postID = postID
     }
 
     init(post: HackersPub.PostFields) {
-        self.init(result: .post(post), actor: SearchActor(post.actor), postIdentity: post.id)
+        self.init(result: .post(post), actor: SearchActor(post.actor), postID: post.id)
     }
 }
 
-private extension SearchResultType {
-    var postIdentity: SearchPostIdentity? {
-        switch self {
-        case let .post(post):
-            SearchPostIdentity(value: post.id)
-        case let .resolvedPost(id, _):
-            SearchPostIdentity(value: id)
-        case .actor:
-            nil
-        }
-    }
+struct SearchPostPage {
+    let matches: [SearchPostMatch]
+    var endCursor: String?
+    var hasNextPage = false
 }
 
 struct SearchNetwork {
-    let searchPosts: @MainActor (String) async throws -> [SearchPostMatch]
+    let searchPosts: @MainActor (_ query: String, _ cursor: String?) async throws -> SearchPostPage
     let searchActors: @MainActor (String) async throws -> [SearchActor]
     let searchObjectURL: @MainActor (String) async throws -> String?
     let resolvePostID: @MainActor (String) async throws -> String?
     let canSearchActors: @MainActor () -> Bool
 
     init(
-        searchPosts: @escaping @MainActor (String) async throws -> [SearchPostMatch],
+        searchPosts: @escaping @MainActor (_ query: String, _ cursor: String?) async throws -> SearchPostPage,
         searchActors: @escaping @MainActor (String) async throws -> [SearchActor],
         searchObjectURL: @escaping @MainActor (String) async throws -> String?,
         resolvePostID: @escaping @MainActor (String) async throws -> String?,
@@ -129,40 +118,53 @@ struct SearchNetwork {
         self.canSearchActors = canSearchActors
     }
 
+    /// The network answers first. Repeating a search must find what is new, and
+    /// the cache is only for being offline.
     @MainActor
-    static let live = SearchNetwork(
-        searchPosts: { query in
-            let response = try await apolloClient.fetch(query: HackersPub.SearchPostQuery(query: query, first: nil, after: nil))
-            if let error = response.errors?.first {
-                throw error
-            }
-            return response.data?.searchPost.edges.map { SearchPostMatch(post: $0.node.fragments.postFields) } ?? []
-        },
-        searchActors: { prefix in
-            let response = try await apolloClient.fetch(
-                query: HackersPub.SearchActorsByHandleQuery(prefix: prefix)
-            )
-            if let error = response.errors?.first {
-                throw error
-            }
-            return response.data?.searchActorsByHandle.map(SearchActor.init) ?? []
-        },
-        searchObjectURL: { query in
-            let response = try await apolloClient.fetch(query: HackersPub.SearchObjectQuery(query: query))
-            if let error = response.errors?.first {
-                throw error
-            }
-            return response.data?.searchObject?.asSearchedObject?.url
-        },
-        resolvePostID: { url in
-            let response = try await apolloClient.fetch(query: HackersPub.PostByUrlQuery(url: url))
-            if let error = response.errors?.first {
-                throw error
-            }
-            return response.data?.postByUrl?.id
-        },
-        canSearchActors: { AuthManager.shared.isAuthenticated }
-    )
+    static func live(
+        client: ApolloClient = apolloClient,
+        visibility: PostRowVisibility = PostRowVisibility()
+    ) -> SearchNetwork {
+        SearchNetwork(
+            searchPosts: { query, cursor in
+                let generation = visibility.interactions.beginFetch()
+                let connection = try await client.data(
+                    of: HackersPub.SearchPostQuery(
+                        query: query,
+                        first: 20,
+                        after: cursor.map { .some($0) } ?? nil
+                    ),
+                    cachePolicy: .networkFirst
+                ).searchPost
+                let posts = connection.edges.map(\.node.fragments.postFields)
+                visibility.seed(posts, generation: generation)
+                return SearchPostPage(
+                    matches: posts.map(SearchPostMatch.init(post:)),
+                    endCursor: connection.pageInfo.endCursor,
+                    hasNextPage: connection.pageInfo.hasNextPage
+                )
+            },
+            searchActors: { prefix in
+                try await client.data(
+                    of: HackersPub.SearchActorsByHandleQuery(prefix: prefix),
+                    cachePolicy: .networkFirst
+                ).searchActorsByHandle.map(SearchActor.init)
+            },
+            searchObjectURL: { query in
+                try await client.data(
+                    of: HackersPub.SearchObjectQuery(query: query),
+                    cachePolicy: .networkFirst
+                ).searchObject?.asSearchedObject?.url
+            },
+            resolvePostID: { url in
+                try await client.data(
+                    of: HackersPub.PostByUrlQuery(url: url),
+                    cachePolicy: .networkFirst
+                ).postByUrl?.id
+            },
+            canSearchActors: { AuthManager.shared.isAuthenticated }
+        )
+    }
 
     #if DEBUG
         @MainActor
@@ -175,8 +177,8 @@ struct SearchNetwork {
 
         @MainActor
         private static let uiTestStub = SearchNetwork(
-            searchPosts: { _ in
-                [
+            searchPosts: { _, _ in
+                SearchPostPage(matches: [
                     SearchPostMatch(
                         result: .resolvedPost(id: "ui-test-post", url: "https://example.com/ui-test-post"),
                         actor: SearchActor(
@@ -186,7 +188,7 @@ struct SearchNetwork {
                             avatarURL: "https://example.com/avatar.png"
                         )
                     )
-                ]
+                ])
             },
             searchActors: { _ in [] },
             searchObjectURL: { _ in nil },
@@ -204,10 +206,10 @@ struct SearchService {
         #if DEBUG
             network = SearchNetwork.configured(
                 arguments: ProcessInfo.processInfo.arguments,
-                live: .live
+                live: .live()
             )
         #else
-            network = .live
+            network = .live()
         #endif
     }
 
@@ -215,8 +217,12 @@ struct SearchService {
         self.network = network
     }
 
+    func morePosts(query: String, after cursor: String) async throws -> SearchPostPage {
+        try await network.searchPosts(query, cursor)
+    }
+
     func search(query: String) async throws -> SearchResults {
-        async let postsTask = capture { try await network.searchPosts(query) }
+        async let postsTask = capture { try await network.searchPosts(query, nil) }
         async let objectTask = capture { try await network.searchObjectURL(query) }
 
         let actorOutcome: Result<[SearchActor], Error>
@@ -231,7 +237,7 @@ struct SearchService {
 
         var results = SearchResults()
         var seenActorIDs = Set<String>()
-        var seenPostIdentities = Set<SearchPostIdentity>()
+        var seenPostIdentities = Set<String>()
 
         switch actorOutcome {
         case let .success(actors):
@@ -241,10 +247,11 @@ struct SearchService {
         }
 
         switch postOutcome {
-        case let .success(postMatches):
-            results.posts = postMatches.map(\.result)
-            seenPostIdentities.formUnion(postMatches.map(\.postIdentity))
-            appendRelatedActors(from: postMatches, to: &results, seenActorIDs: &seenActorIDs)
+        case let .success(page):
+            results.posts = page.matches.map(\.result)
+            results.nextPostsCursor = page.hasNextPage ? page.endCursor : nil
+            seenPostIdentities.formUnion(page.matches.map(\.postID))
+            appendRelatedActors(from: page.matches, to: &results, seenActorIDs: &seenActorIDs)
         case let .failure(error):
             let message = error.localizedDescription
             results.sectionFailures[.posts] = message
@@ -292,7 +299,7 @@ struct SearchService {
         from objectURL: String,
         to results: inout SearchResults,
         seenActorIDs: inout Set<String>,
-        seenPostIdentities: inout Set<SearchPostIdentity>
+        seenPostIdentities: inout Set<String>
     ) async throws {
         guard let resolvedURL = URL(string: objectURL) else { return }
 
@@ -312,7 +319,7 @@ struct SearchService {
         switch postOutcome {
         case let .success(postID):
             guard let postID else { return }
-            guard seenPostIdentities.insert(SearchPostIdentity(value: postID)).inserted else { return }
+            guard seenPostIdentities.insert(postID).inserted else { return }
             results.posts.append(.resolvedPost(id: postID, url: objectURL))
         case let .failure(error):
             results.errorMessage = error.localizedDescription

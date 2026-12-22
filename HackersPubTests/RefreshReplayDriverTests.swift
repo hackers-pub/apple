@@ -265,16 +265,11 @@ struct RefreshReplayDriverTests {
         _ condition: @MainActor () -> Bool,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async {
-        for _ in 0 ..< 100 where !condition() {
-            await Task.yield()
-        }
-        #expect(condition(), sourceLocation: sourceLocation)
+        await expectEventually(condition, sourceLocation: sourceLocation)
     }
 
     private func settle() async {
-        for _ in 0 ..< 10 {
-            await Task.yield()
-        }
+        await runQueuedMainActorWork()
     }
 }
 
@@ -339,4 +334,38 @@ private final class RefreshReplayCancellationGate {
 @MainActor
 private final class RefreshReplayBusyState {
     var isBusy = false
+}
+
+struct RefreshReplayStateTests {
+    @Test func requestsDuringARefreshScheduleOneFollowUp() throws {
+        var state = RefreshReplayState()
+        state.request()
+        let activeRaw = state.beginIfNeeded(isBusy: false)
+        let active = try #require(activeRaw)
+
+        state.request()
+        state.request()
+        let needsReplay = state.finish(active, cancelled: false)
+        #expect(needsReplay)
+        let replayRaw = state.beginIfNeeded(isBusy: false)
+        let replay = try #require(replayRaw)
+        let needsAnotherReplay = state.finish(replay, cancelled: false)
+        #expect(!needsAnotherReplay)
+        #expect(!state.hasPendingRefresh)
+    }
+
+    @Test func aBusyFeedAndACancelledRefreshKeepTheRequestPending() throws {
+        var state = RefreshReplayState()
+        state.request()
+        let busy = state.beginIfNeeded(isBusy: true)
+        #expect(busy == nil)
+
+        let attemptRaw = state.beginIfNeeded(isBusy: false)
+        let attempt = try #require(attemptRaw)
+        let shouldReplayImmediately = state.finish(attempt, cancelled: true)
+        #expect(!shouldReplayImmediately)
+        #expect(state.hasPendingRefresh)
+        let next = state.beginIfNeeded(isBusy: false)
+        #expect(next != nil)
+    }
 }
