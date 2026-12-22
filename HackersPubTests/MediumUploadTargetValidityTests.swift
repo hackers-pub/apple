@@ -26,6 +26,37 @@ private actor RemoveFailingCheckpointStore: MediumUploadCheckpointStore {
     }
 }
 
+private actor ExpiringOnUploadCheckpointStore: MediumUploadCheckpointStore {
+    private let underlying: any MediumUploadCheckpointStore
+    private let clock: MutableMediumUploadClock
+    private let interval: TimeInterval
+
+    init(
+        underlying: any MediumUploadCheckpointStore,
+        clock: MutableMediumUploadClock,
+        interval: TimeInterval
+    ) {
+        self.underlying = underlying
+        self.clock = clock
+        self.interval = interval
+    }
+
+    func loadCheckpoint(for key: MediumUploadCheckpointKey) async throws -> MediumUploadCheckpoint? {
+        try await underlying.loadCheckpoint(for: key)
+    }
+
+    func saveCheckpoint(_ checkpoint: MediumUploadCheckpoint) async throws {
+        try await underlying.saveCheckpoint(checkpoint)
+        if checkpoint.state == .uploading {
+            clock.advance(by: interval)
+        }
+    }
+
+    func removeCheckpoint(for key: MediumUploadCheckpointKey) async throws {
+        try await underlying.removeCheckpoint(for: key)
+    }
+}
+
 @Suite(.serialized)
 // swiftlint:disable:next type_body_length
 struct MediumUploadTargetValidityTests {
@@ -177,43 +208,22 @@ struct MediumUploadTargetValidityTests {
         #expect(await fixture.controller.snapshotRequestCount() == 0)
     }
 
-    @Test
-    func invalidMethodCheckpointIsQuarantinedBeforeNetworkAndTheNextAttemptStartsFresh() async throws {
+    @Test(arguments: [
+        (uploadURL: "https://checkpoint.example/upload", method: "POST"),
+        (uploadURL: "https:/missing-host", method: "PUT"),
+        (uploadURL: "http://checkpoint.example/upload", method: "PUT")
+    ])
+    func unusableCheckpointIsQuarantinedBeforeNetworkAndTheNextAttemptStartsFresh(
+        uploadURL: String,
+        method: String
+    ) async throws {
         let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
         let data = try checkpointTestImageData()
         let scopeIdentifier = "session-a"
         let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
         let store = fixture.makeStore()
         try await store.saveCheckpoint(
-            corruptCheckpoint(
-                key: key,
-                uploadURL: #require(URL(string: "https://checkpoint.example/upload")),
-                method: "POST"
-            )
-        )
-
-        try await assertCorruptCheckpointIsQuarantined(
-            fixture: fixture,
-            store: store,
-            key: key,
-            scopeIdentifier: scopeIdentifier,
-            data: data
-        )
-    }
-
-    @Test
-    func hostlessHTTPSCheckpointIsQuarantinedBeforeNetworkAndTheNextAttemptStartsFresh() async throws {
-        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
-        let data = try checkpointTestImageData()
-        let scopeIdentifier = "session-a"
-        let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
-        let store = fixture.makeStore()
-        try await store.saveCheckpoint(
-            corruptCheckpoint(
-                key: key,
-                uploadURL: #require(URL(string: "https:/missing-host")),
-                method: "PUT"
-            )
+            corruptCheckpoint(key: key, uploadURL: #require(URL(string: uploadURL)), method: method)
         )
 
         try await assertCorruptCheckpointIsQuarantined(
@@ -286,27 +296,86 @@ struct MediumUploadTargetValidityTests {
     }
 
     @Test
-    func expiredCheckpointRemovalFailureFailsClosedBeforeStartingFreshUpload() async throws {
+    func expiredCheckpointRemovalFailureStillStartsAFreshUpload() async throws {
         let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
         let data = try checkpointTestImageData()
-        let provider = FixedMediumUploadScopeProvider("session-a")
         let key = try fixture.checkpointKey(data: data, scopeIdentifier: "session-a")
         let fileStore = fixture.makeStore()
         try await fileStore.saveCheckpoint(try expiredCheckpoint(key: key))
 
+        let medium = try await fixture.makeService(
+            scopeProvider: FixedMediumUploadScopeProvider("session-a"),
+            checkpointStore: RemoveFailingCheckpointStore(underlying: fileStore)
+        ).uploadImageData(data)
+
+        #expect(medium.id == "medium-upload-1")
+        #expect(fixture.transport.snapshot().startRequests == 1)
+        #expect(await fixture.controller.snapshotRequestCount() == 1)
+        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1"])
+    }
+
+    @Test
+    func expiryAfterCheckpointPersistenceStopsBeforeTheFirstPUT() async throws {
+        let clock = MutableMediumUploadClock()
+        let fixture = MediumUploadCheckpointFixture(
+            finishSteps: [.success],
+            clock: clock,
+            startUploadTTL: 60
+        )
+        let data = try checkpointTestImageData()
+        let scopeIdentifier = "session-a"
+        let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
+        let store = ExpiringOnUploadCheckpointStore(
+            underlying: fixture.makeStore(),
+            clock: clock,
+            interval: 60
+        )
+
         do {
             _ = try await fixture.makeService(
-                scopeProvider: provider,
-                checkpointStore: RemoveFailingCheckpointStore(underlying: fileStore)
+                scopeProvider: FixedMediumUploadScopeProvider(scopeIdentifier),
+                checkpointStore: store
             ).uploadImageData(data)
-            Issue.record("Expected failed expired-checkpoint cleanup to fail closed")
-        } catch MediumUploadError.checkpointPersistenceFailed {
-            // Expected fail-closed behavior.
+            Issue.record("Expected target expiry before PUT")
+        } catch let error as MediumUploadError {
+            guard case .checkpointExpired = error else {
+                Issue.record("Expected checkpointExpired, received \(error)")
+                return
+            }
         }
 
-        #expect(fixture.transport.snapshot().startRequests == 0)
         #expect(await fixture.controller.snapshotRequestCount() == 0)
-        #expect(fixture.transport.snapshot().finishUploadIDs.isEmpty)
+        #expect(try await fixture.makeStore().loadCheckpoint(for: key) == nil)
+    }
+
+    @Test
+    func expiryAfterATransientPUTFailureStopsTheRetryBeforeNetworkAccess() async throws {
+        let clock = MutableMediumUploadClock()
+        let fixture = MediumUploadCheckpointFixture(
+            finishSteps: [.success],
+            uploadBehavior: .respond(statusCode: 503),
+            clock: clock,
+            startUploadTTL: 60
+        )
+        let data = try checkpointTestImageData()
+        let scopeIdentifier = "session-a"
+        let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
+        await fixture.controller.advanceClockOnNextRequest(clock, by: 60)
+
+        do {
+            _ = try await fixture.makeService(
+                scopeProvider: FixedMediumUploadScopeProvider(scopeIdentifier)
+            ).uploadImageData(data)
+            Issue.record("Expected target expiry before retry PUT")
+        } catch let error as MediumUploadError {
+            guard case .checkpointExpired = error else {
+                Issue.record("Expected checkpointExpired, received \(error)")
+                return
+            }
+        }
+
+        #expect(await fixture.controller.snapshotRequestCount() == 1)
+        #expect(try await fixture.makeStore().loadCheckpoint(for: key) == nil)
     }
 
     @Test

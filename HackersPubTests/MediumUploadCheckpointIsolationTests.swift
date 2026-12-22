@@ -2,6 +2,16 @@ import Foundation
 @testable import HackersPub
 import Testing
 
+private actor UnreadableMediumUploadCheckpointStore: MediumUploadCheckpointStore {
+    func loadCheckpoint(for _: MediumUploadCheckpointKey) async throws -> MediumUploadCheckpoint? {
+        throw MediumUploadCheckpointStoreError.readFailed(CocoaError(.fileReadNoPermission))
+    }
+
+    func saveCheckpoint(_: MediumUploadCheckpoint) async throws {}
+
+    func removeCheckpoint(for _: MediumUploadCheckpointKey) async throws {}
+}
+
 @Suite(.serialized)
 struct MediumUploadCheckpointIsolationTests {
     @Test
@@ -122,26 +132,69 @@ struct MediumUploadCheckpointIsolationTests {
     }
 
     @Test
-    func checkpointWriteFailureStopsBeforePUTWithExplicitSafetyError() async throws {
+    func checkpointWriteFailureDoesNotStopTheUpload() async throws {
         let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
-        let failingStore = FailingMediumUploadCheckpointStore()
+
+        let medium = try await fixture.makeService(
+            scopeProvider: FixedMediumUploadScopeProvider("session-a"),
+            checkpointStore: FailingMediumUploadCheckpointStore()
+        ).uploadImageData(checkpointTestImageData())
+
+        #expect(medium.id == "medium-upload-1")
+        #expect(fixture.transport.snapshot().startRequests == 1)
+        #expect(await fixture.controller.snapshotRequestCount() == 1)
+        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1"])
+    }
+
+    @Test
+    func checkpointReadFailureStartsAFreshUpload() async throws {
+        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
+
+        let medium = try await fixture.makeService(
+            scopeProvider: FixedMediumUploadScopeProvider("session-a"),
+            checkpointStore: UnreadableMediumUploadCheckpointStore()
+        ).uploadImageData(checkpointTestImageData())
+
+        #expect(medium.id == "medium-upload-1")
+        #expect(fixture.transport.snapshot().startRequests == 1)
+    }
+
+    @Test
+    func corruptCheckpointContainingUploadSecretsIsDeletedWithoutQuarantineCopy() async throws {
+        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
+        let directoryURL = fixture.checkpointFileURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(
+            at: directoryURL,
+            withIntermediateDirectories: true
+        )
+        let presignedURL = "https://storage.example/upload?X-Amz-Credential=sensitive-credential"
+        let sensitiveHeader = "Bearer sensitive-upload-token"
+        let corruptJSON = """
+        {"version":1,"checkpoints":[{"uploadURL":"\(presignedURL)",
+        "headers":[{"name":"Authorization","value":"\(sensitiveHeader)"}]
+        """
+        try Data(corruptJSON.utf8).write(to: fixture.checkpointFileURL)
 
         do {
             _ = try await fixture.makeService(
-                scopeProvider: FixedMediumUploadScopeProvider("session-a"),
-                checkpointStore: failingStore
+                scopeProvider: FixedMediumUploadScopeProvider("session-a")
             ).uploadImageData(checkpointTestImageData())
-            Issue.record("Expected checkpoint persistence to fail safely")
+            Issue.record("Expected corrupt checkpoint data to fail explicitly")
         } catch let error as MediumUploadError {
-            guard case .checkpointPersistenceFailed = error else {
-                Issue.record("Expected checkpointPersistenceFailed, received \(error)")
+            guard case .checkpointCorrupt = error else {
+                Issue.record("Expected checkpointCorrupt, received \(error)")
                 return
             }
         }
 
-        #expect(fixture.transport.snapshot().startRequests == 1)
+        let remainingFiles = try FileManager.default.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: nil
+        )
+        #expect(remainingFiles.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fixture.checkpointFileURL.path))
+        #expect(fixture.transport.snapshot().startRequests == 0)
         #expect(await fixture.controller.snapshotRequestCount() == 0)
-        #expect(fixture.transport.snapshot().finishUploadIDs.isEmpty)
     }
 }
 

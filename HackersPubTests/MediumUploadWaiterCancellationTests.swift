@@ -80,8 +80,9 @@ struct MediumUploadWaiterCancellationTests {
         try await waitForWaiterCount(1, service: service, key: key)
 
         waiter.cancel()
-        try await Task.sleep(nanoseconds: 100_000_000)
 
+        // The owner's request is still suspended, so only the cancellation can end this wait.
+        #expect(await waiter.value == .cancelled)
         #expect(await probe.snapshot() == [.cancelled])
         #expect(await service.inFlightWaiterCount(for: key) == 0)
         #expect(await fixture.controller.snapshotRequestCount() == 1)
@@ -115,8 +116,8 @@ struct MediumUploadWaiterCancellationTests {
 
         waiter.cancel()
         await provider.releaseSecondRequest()
-        try await Task.sleep(nanoseconds: 100_000_000)
 
+        #expect(await waiter.value == .cancelled)
         #expect(await probe.snapshot() == [.cancelled])
         #expect(await service.inFlightWaiterCount(for: key) == 0)
 

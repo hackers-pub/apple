@@ -1,6 +1,14 @@
 import Apollo
 import Foundation
+import OSLog
 
+private let checkpointLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "pub.hackers.HackersPub",
+    category: "medium-upload"
+)
+
+/// Checkpoints only save work after an interruption. Failing to read, write or delete one costs a
+/// repeated upload later, so it never stops the upload that is running.
 extension MediumUploadService {
     func performUpload(
         prepared: ImagePayload,
@@ -101,7 +109,7 @@ extension MediumUploadService {
         if let beforeSave {
             try await beforeSave()
         }
-        try await saveCheckpoint(checkpoint)
+        await saveCheckpoint(checkpoint)
         return checkpoint
     }
 
@@ -125,7 +133,7 @@ extension MediumUploadService {
 
         if checkpoint.state == .started || checkpoint.state == .uploading {
             checkpoint.state = .uploading
-            try await saveCheckpoint(checkpoint)
+            await saveCheckpoint(checkpoint)
             let uploadingCheckpoint = checkpoint
             do {
                 try await putUploadBody(
@@ -140,18 +148,18 @@ extension MediumUploadService {
                 )
             } catch {
                 if let status = MediumUploadRetryPolicy.nonReusableUploadTargetStatus(for: error) {
-                    try await removeCheckpoint(for: checkpoint.key)
+                    await discardCheckpoint(for: checkpoint.key)
                     throw MediumUploadError.uploadTargetInvalid(status)
                 }
                 throw error
             }
             checkpoint.state = .uploaded
-            try await saveCheckpoint(checkpoint)
+            await saveCheckpoint(checkpoint)
         }
 
         if checkpoint.state == .uploaded {
             checkpoint.state = .finishPending
-            try await saveCheckpoint(checkpoint)
+            await saveCheckpoint(checkpoint)
         }
 
         guard checkpoint.state == .finishPending else {
@@ -173,17 +181,16 @@ extension MediumUploadService {
                 || MediumUploadRetryPolicy.shouldRetainPendingFinish(after: error)
                 || Self.isUnsentAfterSessionChange(error)
             if !shouldRetain {
-                try await removeCheckpoint(for: checkpoint.key)
+                await discardCheckpoint(for: checkpoint.key)
             }
             throw error
         }
 
         checkpoint.state = .completed
         checkpoint.completedMedium = medium
-        // If this atomic write fails, retain finishPending on disk and surface the typed
-        // persistence error. Cleanup is never attempted without a durable replay result.
-        try await saveCheckpoint(checkpoint)
-        await cleanupCompletedCheckpoint(for: checkpoint.key)
+        // The completed state only matters if the removal right after it fails.
+        await saveCheckpoint(checkpoint)
+        await discardCheckpoint(for: checkpoint.key)
         return medium
     }
 
@@ -199,12 +206,14 @@ extension MediumUploadService {
             return checkpoint
         } catch let error as MediumUploadError {
             switch error {
-            case .checkpointExpired, .checkpointCorrupt:
+            case .checkpointExpired:
+                await discardCheckpoint(for: checkpoint.key)
+            case .checkpointCorrupt:
                 try await removeCheckpoint(for: checkpoint.key)
-                throw error
             default:
-                throw error
+                break
             }
+            throw error
         }
     }
 
@@ -222,7 +231,9 @@ extension MediumUploadService {
     private func validateActiveCheckpoint(_ checkpoint: MediumUploadCheckpoint) throws {
         guard checkpoint.key.version == MediumUploadCheckpointKey.currentVersion,
               !checkpoint.uploadID.isEmpty,
-              checkpoint.uploadURL.scheme?.lowercased() == "https",
+              checkpoint.uploadURL.scheme?.lowercased() == "https"
+              // A local test server signs plain-HTTP uploads to itself.
+              || AppOrigin.current.contains(checkpoint.uploadURL),
               checkpoint.uploadURL.host?.isEmpty == false,
               checkpoint.method == "PUT"
         else {
@@ -241,7 +252,7 @@ extension MediumUploadService {
             try validateActiveCheckpoint(checkpoint)
         } catch let error as MediumUploadError {
             if case .checkpointExpired = error {
-                try await removeCheckpoint(for: checkpoint.key)
+                await discardCheckpoint(for: checkpoint.key)
             }
             throw error
         }
@@ -257,19 +268,20 @@ extension MediumUploadService {
             case .corruptData, .unsupportedVersion:
                 throw MediumUploadError.checkpointCorrupt
             case .readFailed, .writeFailed:
-                throw MediumUploadError.checkpointPersistenceFailed
+                break
             }
         } catch {
-            throw MediumUploadError.checkpointPersistenceFailed
+            // Handled below like any other unreadable checkpoint.
         }
+        checkpointLogger.error("Unable to read the upload checkpoint; starting a new upload")
+        return nil
     }
 
-    private func saveCheckpoint(_ checkpoint: MediumUploadCheckpoint) async throws {
+    private func saveCheckpoint(_ checkpoint: MediumUploadCheckpoint) async {
         do {
             try await checkpointStore.saveCheckpoint(checkpoint)
         } catch {
-            NSLog("Medium upload stopped because its recovery checkpoint could not be persisted")
-            throw MediumUploadError.checkpointPersistenceFailed
+            checkpointLogger.error("Unable to save the upload checkpoint; the upload continues")
         }
     }
 
@@ -277,7 +289,7 @@ extension MediumUploadService {
         do {
             try await checkpointStore.removeCheckpoint(for: key)
         } catch {
-            NSLog("Medium upload checkpoint cleanup failed")
+            checkpointLogger.error("Unable to remove the upload checkpoint")
             throw MediumUploadError.checkpointPersistenceFailed
         }
     }
@@ -288,15 +300,15 @@ extension MediumUploadService {
         guard let medium = checkpoint.completedMedium else {
             throw MediumUploadError.checkpointCorrupt
         }
-        await cleanupCompletedCheckpoint(for: checkpoint.key)
+        await discardCheckpoint(for: checkpoint.key)
         return medium
     }
 
-    private func cleanupCompletedCheckpoint(for key: MediumUploadCheckpointKey) async {
+    private func discardCheckpoint(for key: MediumUploadCheckpointKey) async {
         do {
             try await checkpointStore.removeCheckpoint(for: key)
         } catch {
-            NSLog("Completed medium upload checkpoint cleanup will retry on the next replay")
+            checkpointLogger.error("Unable to remove the upload checkpoint; the next upload replaces it")
         }
     }
 

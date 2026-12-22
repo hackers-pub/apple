@@ -7,6 +7,7 @@ import Testing
 
 private class CountingUploadURLProtocol: URLProtocol {
     private static let requestCounts = Mutex<[String: Int]>([:])
+    private static let bodies = Mutex<[String: Data]>([:])
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.url?.host?.hasPrefix("upload-") == true
@@ -31,6 +32,8 @@ private class CountingUploadURLProtocol: URLProtocol {
         }
 
         Self.requestCounts.withLock { $0[host, default: 0] += 1 }
+        let body = Self.body(of: request)
+        Self.bodies.withLock { $0[host] = body }
 
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocolDidFinishLoading(self)
@@ -44,6 +47,22 @@ private class CountingUploadURLProtocol: URLProtocol {
 
     static func requestCount(for host: String) -> Int {
         requestCounts.withLock { $0[host, default: 0] }
+    }
+
+    static func lastBody(for host: String) -> Data? {
+        bodies.withLock { $0[host] }
+    }
+
+    private static func body(of request: URLRequest) -> Data {
+        guard let stream = request.httpBodyStream else { return request.httpBody ?? Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+            data.append(buffer, count: count)
+        }
+        return data
     }
 }
 
@@ -215,6 +234,28 @@ private struct MediumUploadFixture {
 }
 
 struct MediumUploadServiceIntegrationTests {
+    @Test(arguments: [
+        ImagePayloadPolicyFixtures.jpeg,
+        ImagePayloadPolicyFixtures.heic,
+        ImagePayloadPolicyFixtures.png,
+        ImagePayloadPolicyFixtures.animatedGIF,
+        ImagePayloadPolicyFixtures.animatedPNG,
+        ImagePayloadPolicyFixtures.animatedWebP
+    ])
+    func theUploadedBytesCarryNoPrivateMetadata(original: Data) async throws {
+        let sentinel = Data("SENTINEL".utf8)
+        try #require(original.range(of: sentinel) != nil)
+        let fixture = makeFixture(finishSteps: [.success])
+
+        _ = try await fixture.service.uploadImageData(original)
+
+        let body = try #require(CountingUploadURLProtocol.lastBody(for: fixture.host))
+        #expect(!body.isEmpty)
+        #expect(body.range(of: sentinel) == nil)
+        #expect(body.range(of: Data("GPS".utf8)) == nil)
+        #expect(try body == ImagePayloadPolicy.uploadPayload(from: original).data)
+    }
+
     @Test
     func generatesAndTrimsAltTextForAnUploadedMedium() async throws {
         let fixture = makeFixture(finishSteps: [.success])

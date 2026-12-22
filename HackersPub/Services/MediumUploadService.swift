@@ -155,7 +155,9 @@ actor MediumUploadService {
 
     private func prepareImageData(_ data: Data) throws -> ImagePayload {
         do {
-            return try ImagePayloadPolicy.payload(from: data)
+            return try ImagePayloadPolicy.uploadPayload(from: data)
+        } catch ImagePayloadError.tooManyPixels {
+            throw MediumUploadError.fileTooLarge
         } catch {
             throw MediumUploadError.invalidImage
         }

@@ -664,7 +664,7 @@ private struct FinishHTTPFixture {
     }
 
     func checkpointKey(data: Data, scopeIdentifier: String) throws -> MediumUploadCheckpointKey {
-        let payload = try ImagePayloadPolicy.payload(from: data)
+        let payload = try ImagePayloadPolicy.uploadPayload(from: data)
         return MediumUploadCheckpointKey(
             scope: MediumUploadCheckpointScope(accountOrSessionIdentifier: scopeIdentifier),
             contentType: payload.contentType,

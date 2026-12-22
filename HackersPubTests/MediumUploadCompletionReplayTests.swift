@@ -109,62 +109,27 @@ struct MediumUploadCompletionReplayTests {
     }
 
     @Test
-    func completedPersistenceFailureRetainsFinishPendingAndSkipsCleanup() async throws {
-        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
-        let data = try checkpointTestImageData()
-        let scopeIdentifier = "session-a"
-        let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
-        let store = CompletedSaveFailingCheckpointStore(underlying: fixture.makeStore())
-
-        do {
-            _ = try await fixture.makeService(
-                scopeProvider: FixedMediumUploadScopeProvider(scopeIdentifier),
-                checkpointStore: store
-            ).uploadImageData(data)
-            Issue.record("Expected completed checkpoint persistence to fail closed")
-        } catch let error as MediumUploadError {
-            guard case .checkpointPersistenceFailed = error else {
-                Issue.record("Expected checkpointPersistenceFailed, received \(error)")
-                return
-            }
-        }
-
-        #expect(try await fixture.makeStore().loadCheckpoint(for: key)?.state == .finishPending)
-        #expect(await store.snapshotRemoveCount() == 0)
-        #expect(fixture.transport.snapshot().startRequests == 1)
-        #expect(await fixture.controller.snapshotRequestCount() == 1)
-        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1"])
-    }
-
-    @Test
-    func completedPersistenceFailureAllowsFinishOnlyRetryAfterStoreRecovers() async throws {
+    func completedPersistenceFailureStillReturnsTheMediumAndCleansUp() async throws {
         let fixture = MediumUploadCheckpointFixture(finishSteps: [.success, .success])
         let data = try checkpointTestImageData()
         let scopeIdentifier = "session-a"
         let provider = FixedMediumUploadScopeProvider(scopeIdentifier)
         let key = try fixture.checkpointKey(data: data, scopeIdentifier: scopeIdentifier)
-        let failingStore = CompletedSaveFailingCheckpointStore(underlying: fixture.makeStore())
+        let store = CompletedSaveFailingCheckpointStore(underlying: fixture.makeStore())
 
-        do {
-            _ = try await fixture.makeService(
-                scopeProvider: provider,
-                checkpointStore: failingStore
-            ).uploadImageData(data)
-            Issue.record("Expected completed checkpoint persistence to fail closed")
-        } catch let error as MediumUploadError {
-            guard case .checkpointPersistenceFailed = error else {
-                Issue.record("Expected checkpointPersistenceFailed, received \(error)")
-                return
-            }
-        }
+        let medium = try await fixture.makeService(
+            scopeProvider: provider,
+            checkpointStore: store
+        ).uploadImageData(data)
 
-        #expect(try await fixture.makeStore().loadCheckpoint(for: key)?.state == .finishPending)
-
-        let medium = try await fixture.makeService(scopeProvider: provider).uploadImageData(data)
         #expect(medium.id == "medium-upload-1")
-        #expect(fixture.transport.snapshot().startRequests == 1)
-        #expect(await fixture.controller.snapshotRequestCount() == 1)
-        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1", "upload-1"])
+        #expect(await store.snapshotRemoveCount() == 1)
         #expect(try await fixture.makeStore().loadCheckpoint(for: key) == nil)
+        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1"])
+
+        // Nothing stale is left behind to finish the first upload twice.
+        let next = try await fixture.makeService(scopeProvider: provider).uploadImageData(data)
+        #expect(next.id == "medium-upload-2")
+        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1", "upload-2"])
     }
 }
