@@ -13,12 +13,13 @@ private let bob = NotificationReadSession(accountID: "bob", sessionToken: "other
 @MainActor
 private final class NotificationServer {
     var pages: [String?: Result<NotificationsPage, any Error>] = [:]
+    let relationships = makeVisibility().relationships
     private(set) var requests: [String?] = []
     private(set) var marks: [String] = []
     private var holds = false
     private var held: [CheckedContinuation<Void, Never>] = []
 
-    lazy var controller = NotificationFeedController { [weak self] cursor, _ in
+    lazy var controller = NotificationFeedController(relationships: relationships) { [weak self] cursor, _ in
         guard let self else { throw CancellationError() }
         requests.append(cursor)
         if holds {
@@ -151,6 +152,23 @@ struct NotificationFeedControllerTests {
         await server.markNewest(visible: ["new", "old"])
         await server.markNewest(visible: ["new", "old"])
         #expect(server.marks == ["uuid-new"])
+    }
+
+    @Test("UX-5d: a notification goes away when everyone behind it is blocked")
+    func blockedActors() async throws {
+        func isHidden(_ actors: [String], hasMore: Bool = false) async throws -> Bool {
+            let edges = try await notificationEdges(["n"], actors: actors, hasMore: hasMore)
+            return try server.controller.isHidden(#require(edges.first).node)
+        }
+        #expect(try await !isHidden(["bob"]))
+        server.relationships.seed(
+            ActorRelationshipSnapshot(actorID: "bob", followState: .none, followsViewer: false, viewerBlocks: true),
+            generation: server.relationships.beginFetch()
+        )
+        #expect(try await isHidden(["bob"]))
+        #expect(try await !isHidden(["bob", "carol"]))
+        #expect(try await !isHidden(["bob"], hasMore: true))
+        #expect(try await !isHidden([]))
     }
 
     @Test("Another account's rows go away even while the list is hidden")

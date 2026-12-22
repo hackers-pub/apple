@@ -751,6 +751,10 @@
 "profile.tag.requested" = "Requested";
 /* Name of the menu with block, report and remove follower */
 "profile.actions" = "Profile Actions";
+/* Question before blocking; the handle */
+"profile.block.confirm.title" = "Block %@?";
+/* What blocking does */
+"profile.block.confirm.message" = "You will stop following each other, and their posts will disappear from your lists.";
 /* Search screen before a search, signed out; guests cannot search accounts */
 "search.initial.guestDescription" = "Search notes or URLs.";
 /* The person may no longer review its translations */
@@ -819,3 +823,5 @@
 "profile.action.cancelRequest" = "Cancel Request";
 /* Under the empty title field; the draft can still be saved */
 "article.title.requiredToPublish" = "Add a title to publish this article.";
+/* Menu item that blocks at once, inside the Block submenu; the handle. Its subtitle is profile.block.confirm.message */
+"sneakpeek.block.confirm" = "Block %@";

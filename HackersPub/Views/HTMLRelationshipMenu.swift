@@ -29,13 +29,13 @@ final class HTMLRelationshipMenu {
     }
 
     /// Empty for the viewer's own account and while the relationship is unknown.
-    func actions(handle: String) async -> [UIAction] {
+    func actions(handle: String) async -> [UIMenuElement] {
         guard let actor = await actor(handle: handle), !actor.isViewer else { return [] }
 
         let entry = coordinator.entry(for: actor.relationship)
-        var actions = [action(for: entry.snapshot.primaryAction, on: entry)]
+        var actions: [UIMenuElement] = [action(for: entry.snapshot.primaryAction, on: entry)]
         if !entry.snapshot.viewerBlocks {
-            actions.append(action(for: .block, on: entry))
+            actions.append(blockMenu(handle: handle, on: entry))
         }
         return actions
     }
@@ -61,6 +61,22 @@ final class HTMLRelationshipMenu {
         guard coordinator.snapshot(for: actor.relationship.actorID) != nil else { return nil }
         loaded = (handle, session, actor)
         return actor
+    }
+
+    /// Asks before blocking: the menu names the person and says what a block does.
+    private func blockMenu(handle: String, on entry: ActorRelationshipEntry) -> UIMenu {
+        let confirm = action(for: .block, on: entry)
+        confirm.title = String(
+            format: NSLocalizedString("sneakpeek.block.confirm", comment: "Blocks at once; %@ is the handle"),
+            handle
+        )
+        confirm.subtitle = NSLocalizedString("profile.block.confirm.message", comment: "What blocking does")
+        return UIMenu(
+            title: RelationshipAction.block.menuTitle,
+            image: RelationshipAction.block.menuImage,
+            options: .destructive,
+            children: [confirm]
+        )
     }
 
     private func action(for action: RelationshipAction, on entry: ActorRelationshipEntry) -> UIAction {

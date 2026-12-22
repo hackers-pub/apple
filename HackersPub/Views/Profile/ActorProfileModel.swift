@@ -15,6 +15,7 @@ final class ActorProfileModel {
 
     private(set) var actor: ProfileActor
     var relationshipFailure: RelationshipFailure?
+    var isConfirmingBlock = false
     @ObservationIgnored let visibility: PostRowVisibility
     @ObservationIgnored private let client: ApolloClient
     /// The first page of posts that came with the profile. Used once.
@@ -67,6 +68,15 @@ final class ActorProfileModel {
         await posts.refresh()
         if tab != .posts {
             await rows(for: tab).refresh()
+        }
+    }
+
+    /// What a button does: a block asks first, everything else starts at once.
+    func request(_ action: RelationshipAction) {
+        if action == .block {
+            isConfirmingBlock = true
+        } else {
+            start(action)
         }
     }
 

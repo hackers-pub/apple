@@ -28,6 +28,7 @@ final class NotificationFeedController {
     private var feedState = NotificationFeedState<NotificationEdge>(id: { $0.node.id })
     private(set) var gapError: UserFacingError?
     @ObservationIgnored private var owner: Owner?
+    @ObservationIgnored private let relationships: ActorRelationshipCoordinator
     @ObservationIgnored private let fetchPage: NotificationsPageFetcher
     @ObservationIgnored private(set) lazy var loader = PagedLoader<String>(context: .notifications) {
         [weak self] request in
@@ -35,7 +36,11 @@ final class NotificationFeedController {
         return try await loadPage(request)
     }
 
-    init(fetchPage: @escaping NotificationsPageFetcher = fetchNotificationsPage) {
+    init(
+        relationships: ActorRelationshipCoordinator = .shared,
+        fetchPage: @escaping NotificationsPageFetcher = fetchNotificationsPage
+    ) {
+        self.relationships = relationships
         self.fetchPage = fetchPage
     }
 
@@ -45,6 +50,15 @@ final class NotificationFeedController {
 
     var notifications: [NotificationEdge] {
         feedState.items
+    }
+
+    /// Whether everyone behind a notification is blocked. One that also names
+    /// other people, or more than the server listed, stays.
+    func isHidden(_ notification: NotificationItem) -> Bool {
+        let blocked = relationships.blockedActorIDs
+        let actors = notification.actors
+        return !blocked.isEmpty && !actors.edges.isEmpty && !actors.pageInfo.hasNextPage
+            && actors.edges.allSatisfy { blocked.contains($0.node.id) }
     }
 
     /// Changes with a new first row and when the first row gains activity, which

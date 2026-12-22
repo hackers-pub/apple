@@ -241,7 +241,7 @@ struct ActorProfileView: View {
                     ActorProfileActionMenu(
                         relationship: model.relationship.snapshot,
                         isPerformingAction: model.relationship.isPerformingAction,
-                        onAction: model.start,
+                        onAction: model.request,
                         reportActionTitle: ReportL10n.reportActorAction,
                         onReport: {
                             reportTarget = ReportContentTarget(id: actor.id, kind: .actor, handle: actor.handle)
@@ -270,6 +270,20 @@ struct ActorProfileView: View {
             Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {}
         } message: { failure in
             Text(failure.error.localizedDescription)
+        }
+        .alert(
+            String(
+                format: NSLocalizedString("profile.block.confirm.title", comment: "Block confirmation; handle"),
+                actor.handle
+            ),
+            isPresented: $model.isConfirmingBlock
+        ) {
+            Button(NSLocalizedString("profile.action.block", comment: "Block actor"), role: .destructive) {
+                model.start(.block)
+            }
+            Button(NSLocalizedString("common.cancel", comment: "Cancel button"), role: .cancel) {}
+        } message: {
+            Text(NSLocalizedString("profile.block.confirm.message", comment: "What blocking does"))
         }
         .sheet(item: $editableProfileAccount) { item in
             NavigationStack {
@@ -327,7 +341,7 @@ struct ActorProfileView: View {
                 ActorProfileRelationshipButton(
                     action: model.relationship.snapshot.primaryAction,
                     isPerformingAction: model.relationship.isPerformingAction,
-                    perform: model.start
+                    perform: model.request
                 )
             }
 

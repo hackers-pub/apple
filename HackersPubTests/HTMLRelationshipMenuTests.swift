@@ -88,6 +88,28 @@ struct HTMLRelationshipMenuTests {
         #expect(await menu.actions(handle: "@ann").first?.title == Self.title("unfollow"))
     }
 
+    @Test
+    func blockingAsksFirstAndSaysWhomAndWhat() async throws {
+        let coordinator = ActorRelationshipCoordinator(
+            service: RelationshipStub(result: .success(Self.snapshot(.none, blocks: true)))
+        )
+        let menu = HTMLRelationshipMenu(coordinator: coordinator) { _ in
+            HTMLRelationshipMenu.Actor(isViewer: false, relationship: Self.snapshot(.accepted))
+        }
+
+        let block = try #require(await menu.actions(handle: "@ann@example.com").last as? UIMenu)
+        #expect(block.options.contains(.destructive))
+        #expect(!block.options.contains(.displayInline), "Opening the menu must not show the action itself")
+        let confirm = try #require(block.children.first as? UIAction)
+        #expect(block.children.count == 1)
+        #expect(confirm.title == String(format: NSLocalizedString("sneakpeek.block.confirm", comment: ""), "@ann@example.com"))
+        #expect(confirm.subtitle == NSLocalizedString("profile.block.confirm.message", comment: ""))
+        #expect(confirm.attributes.contains(.destructive))
+
+        confirm.performWithSender(nil, target: nil)
+        await expectEventually { coordinator.snapshot(for: "actor")?.viewerBlocks == true }
+    }
+
     // MARK: - Account changes
 
     private static let first = AuthSessionIdentity(token: "first", generation: 1)
@@ -162,7 +184,7 @@ struct HTMLRelationshipMenuTests {
         let menu = HTMLRelationshipMenu(coordinator: coordinator, fetch: { _ in
             HTMLRelationshipMenu.Actor(isViewer: false, relationship: Self.snapshot(.none))
         })
-        let follow = try #require(await menu.actions(handle: "@ann").first)
+        let follow = try #require(await menu.actions(handle: "@ann").first as? UIAction)
 
         follow.performWithSender(nil, target: nil)
 

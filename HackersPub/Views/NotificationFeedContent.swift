@@ -36,20 +36,32 @@ struct NotificationFeedContent: View {
                     }
 
                     ForEach(controller.notifications.enumerated(), id: \.element.node.id) { index, edge in
-                        // One view per row.
+                        // One view per row. A hidden notification stays in the list
+                        // without a height, so that it still counts as read.
                         VStack(spacing: 0) {
-                            NotificationRowView(
-                                notification: edge.node,
-                                navigate: navigate
-                            )
-                            .padding()
-                            Divider()
+                            if !controller.isHidden(edge.node) {
+                                NotificationRowView(
+                                    notification: edge.node,
+                                    navigate: navigate
+                                )
+                                .padding()
+                                Divider()
+                            }
                             if controller.pendingGapInsertionIndex == index + 1 {
                                 gapRow
                             }
                         }
                         .onAppear { rowAppeared(edge.node.id) }
                         .onDisappear { rowDisappeared(edge.node.id) }
+                    }
+
+                    if controller.loader.phase == .exhausted,
+                       controller.notifications.allSatisfy({ controller.isHidden($0.node) }) {
+                        ContentUnavailableView(
+                            NSLocalizedString("notifications.empty.title", comment: "No notifications title"),
+                            systemImage: "bell.slash"
+                        )
+                        .padding(.vertical, 48)
                     }
 
                     PagingFooter(loader: controller.loader)

@@ -43,6 +43,20 @@ struct ActorProfileActionTests {
         #expect(throws: Never.self) { try binding.validate("alice") }
         #expect(throws: (any Error).self) { try binding.validate("someone else") }
     }
+
+    @Test("UX-5d: a block asks first, and nothing else does")
+    func blockIsConfirmed() async throws {
+        let model = try await makeModel()
+        model.request(.block)
+        #expect(model.isConfirmingBlock)
+        await runQueuedMainActorWork()
+        #expect(service.actions.isEmpty)
+
+        model.isConfirmingBlock = false
+        model.request(.follow)
+        #expect(!model.isConfirmingBlock)
+        await expectEventually { service.actions == [.follow] }
+    }
 }
 
 @MainActor
