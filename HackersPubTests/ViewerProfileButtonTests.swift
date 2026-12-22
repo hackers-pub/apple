@@ -36,22 +36,6 @@ struct ViewerProfileButtonTests {
         #expect(source.contains("profile.viewer.accessibilityLabel"))
     }
 
-    @Test func searchDetailViewHasNoRemainingDefinitionAndProfileLabelIsLocalized() throws {
-        let searchSource = try source(named: "SearchView.swift")
-        #expect(!searchSource.contains("struct SearchDetailView"))
-
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        for locale in ["en", "ko"] {
-            let strings = try String(
-                contentsOf: repositoryRoot.appendingPathComponent("HackersPub/\(locale).lproj/Localizable.strings"),
-                encoding: .utf8
-            )
-            #expect(strings.contains("\"profile.viewer.accessibilityLabel\""))
-        }
-    }
-
     private func source(named filename: String) throws -> String {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

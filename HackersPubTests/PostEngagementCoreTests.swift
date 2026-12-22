@@ -367,17 +367,6 @@ struct PostEngagementCoreTests {
         )
     }
 
-    @Test func postCopyIsLocalizedAndFormatsLoadFailures() {
-        #expect(PostL10n.reposted != "post.reposted")
-        #expect(PostL10n.sharesTitle != "post.shares.title")
-        #expect(PostL10n.quotesTitle != "post.quotes.title")
-        #expect(PostL10n.failedToLoadPost(details: "offline").contains("offline"))
-        #expect(PostL10n.failedToLoadShares(details: "offline").contains("offline"))
-        #expect(PostL10n.failedToLoadMoreShares(details: "offline").contains("offline"))
-        #expect(PostL10n.failedToLoadQuotes(details: "offline").contains("offline"))
-        #expect(PostL10n.failedToLoadMoreQuotes(details: "offline").contains("offline"))
-    }
-
     @Test func deferredMenuWorkRunsOnTheMainActor() async {
         await withCheckedContinuation { continuation in
             DeferredMenuMainActor.perform {

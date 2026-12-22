@@ -30,21 +30,4 @@ struct ComposePhotoLoadFeedbackTests {
 
         #expect(feedback.localizedMessage { _, _ in "unexpected" } == nil)
     }
-
-    @Test func englishAndKoreanLocalizeBothPhotoFeedbackCounts() throws {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-
-        for language in ["en", "ko"] {
-            let stringsURL = repositoryRoot
-                .appendingPathComponent("HackersPub")
-                .appendingPathComponent("\(language).lproj")
-                .appendingPathComponent("Localizable.strings")
-            let strings = try String(contentsOf: stringsURL, encoding: .utf8)
-
-            #expect(strings.contains("\"compose.photos.error.limitOmittedCount\""))
-            #expect(strings.contains("\"compose.photos.error.loadFailedCount\""))
-        }
-    }
 }

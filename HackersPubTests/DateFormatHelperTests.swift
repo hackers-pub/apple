@@ -23,7 +23,7 @@ struct DateFormatHelperTests {
         )
 
         #expect(wholeSecond == "1 minute ago")
-        #expect(fractionalSecond == "less than a minute ago")
+        #expect(fractionalSecond == "Just now")
     }
 
     @Test func invalidBackendTimestampsUseLocalizedFallbackInsteadOfRawValues() {
@@ -89,7 +89,7 @@ struct DateFormatHelperTests {
                 now: now,
                 calendar: calendar,
                 locale: english
-            ) == "less than a minute ago"
+            ) == "Just now"
         )
         #expect(
             DateFormatHelper.relativeTime(

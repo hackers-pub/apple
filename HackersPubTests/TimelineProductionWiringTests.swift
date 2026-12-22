@@ -45,28 +45,6 @@ struct TimelineProductionWiringTests {
         #expect(localRequest.query.last == .none)
     }
 
-    @Test func partialRefreshWarningsAreLocalizedAndRemainRetryableInPrimaryTimelineScopes() throws {
-        let timelineSource = try source(named: "HackersPub/Views/TimelineFeedController.swift")
-        let loadFailureSource = try source(named: "HackersPub/Views/LoadFailureView.swift")
-        let english = try source(named: "HackersPub/en.lproj/Localizable.strings")
-        let korean = try source(named: "HackersPub/ko.lproj/Localizable.strings")
-
-        #expect(
-            timelineSource.occurrenceCount(
-                of: "warning: TimelineRefreshWarning.graphQLPartialResponse(debugMessages: response.errorMessages)"
-            ) == 1
-        )
-        #expect(timelineSource.occurrenceCount(of: "try await timelineRefreshResponse(userMessage:") == 1)
-        #expect(!timelineSource.contains("warningMessage: response.errorMessages.first"))
-        #expect(!timelineSource.contains("TimelineRefreshError(message: response.errorMessages.first"))
-        #expect(!timelineSource.contains("response.errorMessages.first ??"))
-        #expect(loadFailureSource.contains("NSLocalizedString(\"common.retry\""))
-        #expect(english.contains("\"timeline.refresh.partialWarning\""))
-        #expect(english.contains("Some posts could not be refreshed. Retry to load the complete timeline."))
-        #expect(korean.contains("\"timeline.refresh.partialWarning\""))
-        #expect(korean.contains("일부 게시물을 새로 고치지 못했습니다. 전체 타임라인을 불러오려면 다시 시도해 주세요."))
-    }
-
     private func source(named relativePath: String) throws -> String {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

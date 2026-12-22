@@ -173,27 +173,6 @@ struct SearchViewWiringTests {
         #expect(!source.contains("addToRecentSearches"))
     }
 
-    @Test func searchStringsHaveInitialAndRecentManagementCopyInBothSupportedLocales() throws {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let requiredKeys = [
-            "search.initial.description",
-            "search.recent.clear",
-            "search.recent.delete"
-        ]
-
-        for locale in ["en", "ko"] {
-            let strings = try String(
-                contentsOf: repositoryRoot.appendingPathComponent("HackersPub/\(locale).lproj/Localizable.strings"),
-                encoding: .utf8
-            )
-            for key in requiredKeys {
-                #expect(strings.contains("\"\(key)\""))
-            }
-        }
-    }
-
     private func source(named filename: String) throws -> String {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

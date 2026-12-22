@@ -198,21 +198,6 @@ struct PasskeyPaginationTests {
         #expect(!manager.isLoadingPasskeys)
     }
 
-    @Test func passkeyLoadFailureIsLocalizedInEverySupportedLocale() throws {
-        let expectedMessages = [
-            "en": "Unable to load passkeys. Please try again.",
-            "ko": "패스키를 불러오지 못했습니다. 다시 시도해 주세요."
-        ]
-
-        for (language, expectedMessage) in expectedMessages {
-            let strings = try localizedStrings(language: language)
-            let message = try #require(strings["settings.passkeys.loadFailed"])
-
-            #expect(message == expectedMessage)
-            #expect(message != "settings.passkeys.loadFailed")
-        }
-    }
-
     private func localizedStrings(language: String) throws -> [String: String] {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

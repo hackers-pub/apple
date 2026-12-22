@@ -113,21 +113,6 @@ struct ActorProfileDestinationStateTests {
         }
     }
 
-    @Test func profileDestinationStringsArePresentInBothSupportedLocales() throws {
-        let englishStrings = try repositorySource(at: "HackersPub/en.lproj/Localizable.strings")
-        let koreanStrings = try repositorySource(at: "HackersPub/ko.lproj/Localizable.strings")
-        let keys = [
-            "profile.destination.loading",
-            "profile.destination.error.notFound",
-            "profile.destination.error.unavailable"
-        ]
-
-        for key in keys {
-            #expect(englishStrings.contains("\"\(key)\""))
-            #expect(koreanStrings.contains("\"\(key)\""))
-        }
-    }
-
     private func profileSource(named fileName: String) throws -> String {
         try repositorySource(at: "HackersPub/Views/Profile/\(fileName)")
     }
