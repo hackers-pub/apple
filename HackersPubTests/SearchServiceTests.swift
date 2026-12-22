@@ -4,23 +4,25 @@ import Testing
 
 @MainActor
 struct SearchServiceTests {
-    @Test func uiTestSearchStubReplacesEveryLiveNetworkOperation() async throws {
-        let liveNetwork = SearchNetworkSpy()
-        let network = SearchNetwork.configured(
-            arguments: ["-com.hackerspub.ui-test.search-stub"],
-            live: liveNetwork.makeNetwork()
-        )
-        let service = SearchService(network: network)
+    #if DEBUG
+        @Test func uiTestSearchStubReplacesEveryLiveNetworkOperation() async throws {
+            let liveNetwork = SearchNetworkSpy()
+            let network = SearchNetwork.configured(
+                arguments: ["-com.hackerspub.ui-test.search-stub"],
+                live: liveNetwork.makeNetwork()
+            )
+            let service = SearchService(network: network)
 
-        let results = try await service.search(query: "fixture")
+            let results = try await service.search(query: "fixture")
 
-        #expect(results.posts.map(\.id) == ["resolved-post-ui-test-post"])
-        #expect(results.relatedActors.map(\.id) == ["actor-ui-test-actor"])
-        #expect(liveNetwork.postQueries.isEmpty)
-        #expect(liveNetwork.actorQueries.isEmpty)
-        #expect(liveNetwork.objectQueries.isEmpty)
-        #expect(liveNetwork.postURLQueries.isEmpty)
-    }
+            #expect(results.posts.map(\.id) == ["resolved-post-ui-test-post"])
+            #expect(results.relatedActors.map(\.id) == ["actor-ui-test-actor"])
+            #expect(liveNetwork.postQueries.isEmpty)
+            #expect(liveNetwork.actorQueries.isEmpty)
+            #expect(liveNetwork.objectQueries.isEmpty)
+            #expect(liveNetwork.postURLQueries.isEmpty)
+        }
+    #endif
 
     @Test func relatedActorsComeFromReturnedPostsWithoutPerPostActorRequests() async throws {
         let postMatches = (0 ..< 20).map { index in

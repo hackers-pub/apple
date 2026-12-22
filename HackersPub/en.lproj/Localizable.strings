@@ -668,6 +668,46 @@
 "settings.safariExtension.step3" = "Tap Hackers' Pub in the Page Menu and choose Always Allow on Every Website for automatic detection.";
 "settings.safariExtension.stepsFooter" = "You can also manage this anytime in iOS Settings → Apps → Safari → Extensions → Hackers' Pub.";
 "settings.safariExtension.behaviorHeader" = "When ActivityPub Is Detected";
+/* No network connection */
+"userError.offline" = "You're offline. Check your connection and try again.";
+/* Request timed out */
+"userError.timedOut" = "This is taking too long. Please try again.";
+/* Server overloaded */
+"userError.serverBusy" = "The server is busy. Please try again later.";
+/* Server overloaded; %@ is a duration such as "30 seconds" */
+"userError.serverBusyRetryAfter" = "The server is busy. Please try again in %@.";
+/* Sign-in required */
+"userError.signedOut" = "Please sign in to continue.";
+/* Permission denied */
+"userError.notAllowed" = "You don't have permission to do this.";
+/* Content missing */
+"userError.notFound" = "This content is no longer available.";
+/* Input rejected */
+"userError.invalidInput" = "Some of the information isn't valid. Check it and try again.";
+/* Changed elsewhere */
+"userError.conflict" = "This was changed somewhere else. Reload it and try again.";
+/* Content too large */
+"userError.tooLarge" = "This is too large to send.";
+/* Unsupported content */
+"userError.unsupported" = "This format isn't supported.";
+/* Unclassified failure */
+"userError.unknown" = "Something went wrong. Please try again.";
+/* Heading above a hidden post */
+"sensitive.post.title" = "Sensitive content";
+/* Heading above hidden media */
+"sensitive.media.title" = "Sensitive media";
+/* Button that reveals a hidden post */
+"sensitive.post.show" = "Show Content";
+/* Button that hides a revealed post */
+"sensitive.post.hide" = "Hide Content";
+/* Button that reveals hidden media */
+"sensitive.media.show" = "Show Media";
+/* Button that hides revealed media */
+"sensitive.media.hide" = "Hide Media";
+/* Accessibility label of the spinner below a list */
+"paging.loading" = "Loading more";
+/* Button below a list whose automatic loading paused */
+"paging.loadMore" = "Load More";
 /* The article's title and the languages follow below */
 "notifications.message.translationSourceChanged.review" = "The original of an article changed. Please review its translations.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */

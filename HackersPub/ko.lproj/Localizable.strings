@@ -668,6 +668,46 @@
 "settings.safariExtension.step3" = "페이지 메뉴에서 해커스펍을 탭한 뒤 모든 웹사이트에서 항상 허용을 선택하면 자동으로 감지됩니다.";
 "settings.safariExtension.stepsFooter" = "iOS 설정 → 앱 → Safari → 확장 프로그램 → 해커스펍에서도 언제든 관리할 수 있습니다.";
 "settings.safariExtension.behaviorHeader" = "ActivityPub 감지 시 동작";
+/* No network connection */
+"userError.offline" = "오프라인 상태입니다. 연결을 확인하고 다시 시도해 주세요.";
+/* Request timed out */
+"userError.timedOut" = "응답이 너무 오래 걸립니다. 다시 시도해 주세요.";
+/* Server overloaded */
+"userError.serverBusy" = "서버가 혼잡합니다. 나중에 다시 시도해 주세요.";
+/* Server overloaded; %@ is a duration such as "30 seconds" */
+"userError.serverBusyRetryAfter" = "서버가 혼잡합니다. %@ 후에 다시 시도해 주세요.";
+/* Sign-in required */
+"userError.signedOut" = "계속하려면 로그인해 주세요.";
+/* Permission denied */
+"userError.notAllowed" = "이 작업을 할 권한이 없습니다.";
+/* Content missing */
+"userError.notFound" = "더 이상 볼 수 없는 콘텐츠입니다.";
+/* Input rejected */
+"userError.invalidInput" = "올바르지 않은 정보가 있습니다. 확인하고 다시 시도해 주세요.";
+/* Changed elsewhere */
+"userError.conflict" = "다른 곳에서 변경되었습니다. 새로 고친 후 다시 시도해 주세요.";
+/* Content too large */
+"userError.tooLarge" = "크기가 너무 커서 보낼 수 없습니다.";
+/* Unsupported content */
+"userError.unsupported" = "지원하지 않는 형식입니다.";
+/* Unclassified failure */
+"userError.unknown" = "문제가 발생했습니다. 다시 시도해 주세요.";
+/* Heading above a hidden post */
+"sensitive.post.title" = "민감한 콘텐츠";
+/* Heading above hidden media */
+"sensitive.media.title" = "민감한 미디어";
+/* Button that reveals a hidden post */
+"sensitive.post.show" = "콘텐츠 보기";
+/* Button that hides a revealed post */
+"sensitive.post.hide" = "콘텐츠 숨기기";
+/* Button that reveals hidden media */
+"sensitive.media.show" = "미디어 보기";
+/* Button that hides revealed media */
+"sensitive.media.hide" = "미디어 숨기기";
+/* Accessibility label of the spinner below a list */
+"paging.loading" = "더 불러오는 중";
+/* Button below a list whose automatic loading paused */
+"paging.loadMore" = "더 불러오기";
 /* The article's title and the languages follow below */
 "notifications.message.translationSourceChanged.review" = "게시글의 원문이 변경되었습니다. 번역을 검토해 주세요.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */

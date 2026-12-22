@@ -57,9 +57,11 @@ enum PostJSON {
         summary: String = "null",
         media: String = ""
     ) -> String {
-        """
+        // The server never puts the body of a sensitive post in its excerpt.
+        let excerpt = summary == "null" ? "\"\"" : summary
+        return """
         "__typename": "\(typename)", "id": "\(id)", "name": null, "published": "2026-07-12T10:30:00Z",
-        "summary": \(summary), "content": "<p>Body</p>", "excerpt": "Body", "url": "https://example.com/\(id)",
+        "summary": \(summary), "content": "<p>Body</p>", "excerpt": \(excerpt), "url": "https://example.com/\(id)",
         "iri": "https://example.com/ap/\(id)", "sensitive": true, "rawVisibility": "\(visibility)",
         "actor": {"__typename": "Actor", "id": "ada", "name": "Ada <img alt=\\":wave:\\">", "rawName": "Ada :wave:",
                   "handle": "@ada@example.com", "avatarUrl": "https://example.com/ada.webp"},
@@ -80,7 +82,8 @@ struct PostFieldsDecodingTests {
 
         #expect(boostedQuote.url == "https://example.com/quote")
         #expect(boostedQuote.summary == "Spoilers")
-        #expect(boostedQuote.excerpt == "Body")
+        #expect(boostedQuote.excerpt == "Spoilers")
+        #expect(post.excerpt.isEmpty)
         #expect(boostedQuote.sensitive)
         #expect(boostedQuote.visibility == .unlisted)
         #expect(boostedQuote.actor.rawName == "Ada :wave:")
