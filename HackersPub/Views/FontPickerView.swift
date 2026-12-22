@@ -32,7 +32,7 @@ struct FontPickerView: View {
         case .all: catalog.all
         }
         guard !searchText.isEmpty else { return fonts }
-        return fonts.filter { $0.localizedStandardContains(searchText) }
+        return fonts.filter { FontSettingsManager.displayName(for: $0).localizedStandardContains(searchText) }
     }
 
     var body: some View {
@@ -82,8 +82,8 @@ struct FontPickerView: View {
         case .common:
             return NSLocalizedString("fontPicker.footer.common", comment: "Common fonts footer")
         case .all:
-            return String(
-                format: NSLocalizedString("fontPicker.footer.all", comment: "All fonts footer"),
+            return String.localizedStringWithFormat(
+                NSLocalizedString("fontPicker.footer.all", comment: "All fonts footer"),
                 catalog?.all.count ?? 0
             )
         }
@@ -96,13 +96,13 @@ struct FontPickerView: View {
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(fontName)
+                    Text(FontSettingsManager.displayName(for: fontName))
                         .foregroundStyle(.primary)
                         .font(previewFont(for: fontName, size: 17))
 
                     Text(NSLocalizedString("fontPicker.preview", comment: "Font preview text"))
                         .font(previewFont(for: fontName, size: 14))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .lineLimit(1)
                 }
 

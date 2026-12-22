@@ -7,6 +7,13 @@ final class FontSettingsManager: ObservableObject {
     static let shared = FontSettingsManager()
     nonisolated static let systemFontName = "System"
 
+    /// `systemFontName` is an identifier in the settings, not text to show.
+    static func displayName(for fontName: String) -> String {
+        fontName == systemFontName
+            ? NSLocalizedString("fontPicker.systemFont", comment: "Name of the system font")
+            : fontName
+    }
+
     private let defaults: UserDefaults
 
     /// User preferences stored in UserDefaults with manual publishing

@@ -126,7 +126,7 @@ struct SignInView: View {
         VStack(spacing: 16) {
             Text(NSLocalizedString("signIn.checkEmail", comment: "Check email instruction"))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
             entryLayout {
                 TextField(

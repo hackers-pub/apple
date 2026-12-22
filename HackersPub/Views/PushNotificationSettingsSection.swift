@@ -198,11 +198,10 @@ struct PushNotificationSettingsSection: View {
             previewPicker
 
             if let errorMessage = model.errorMessage {
-                HStack {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(errorMessage)
                         .font(.caption)
                         .foregroundStyle(.red)
-                    Spacer()
                     if model.policy == nil {
                         Button(NSLocalizedString("common.retry", comment: "Retry button")) {
                             Task { await model.reload() }

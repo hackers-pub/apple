@@ -659,6 +659,16 @@
 "signIn.error.emailLoginUnavailable" = "This account can't sign in by email. Use a passkey instead.";
 /* The email provider did not accept the message */
 "signIn.error.emailDeliveryFailed" = "The sign-in email couldn't be sent. Please try again.";
+/* Shown when the app cannot read its own version */
+"settings.version.unknown" = "Unknown";
+/* Alert title after changing the app icon failed */
+"settings.appIcon.failed.title" = "App Icon Not Changed";
+/* Alert message after changing the app icon failed */
+"settings.appIcon.failed.message" = "iOS did not change the icon. Please try again.";
+/* Name of the system font in the font settings */
+"fontPicker.systemFont" = "System";
+/* Below the Sign Out button */
+"settings.signOut.footer" = "Signing out also deletes unsaved writing from this device.";
 /* Label of the quote policy picker */
 "compose.quotePolicy" = "Who Can Quote";
 /* Quote policy: everyone */

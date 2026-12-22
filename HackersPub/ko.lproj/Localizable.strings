@@ -659,6 +659,16 @@
 "signIn.error.emailLoginUnavailable" = "이 계정은 이메일로 로그인할 수 없습니다. 패스키를 사용해 주세요.";
 /* The email provider did not accept the message */
 "signIn.error.emailDeliveryFailed" = "로그인 이메일을 보내지 못했습니다. 다시 시도해 주세요.";
+/* Shown when the app cannot read its own version */
+"settings.version.unknown" = "알 수 없음";
+/* Alert title after changing the app icon failed */
+"settings.appIcon.failed.title" = "앱 아이콘을 변경하지 못했습니다";
+/* Alert message after changing the app icon failed */
+"settings.appIcon.failed.message" = "iOS에서 아이콘을 변경하지 못했습니다. 다시 시도해 주세요.";
+/* Name of the system font in the font settings */
+"fontPicker.systemFont" = "시스템";
+/* Below the Sign Out button */
+"settings.signOut.footer" = "로그아웃하면 이 기기에 남아 있는 저장되지 않은 글도 삭제됩니다.";
 /* Label of the quote policy picker */
 "compose.quotePolicy" = "인용할 수 있는 사람";
 /* Quote policy: everyone */

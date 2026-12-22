@@ -66,7 +66,7 @@ struct SafariExtensionGuideView: View {
             } footer: {
                 Text(modeFooterText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
 
             Section {
@@ -77,7 +77,7 @@ struct SafariExtensionGuideView: View {
                             comment: "No paused websites"
                         )
                     )
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                 } else {
                     ForEach(settings.disabledHosts, id: \.self) { host in
                         Text(host)
@@ -99,7 +99,7 @@ struct SafariExtensionGuideView: View {
                     )
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
             }
 
             Section {
@@ -139,7 +139,7 @@ struct SafariExtensionGuideView: View {
                     )
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
             }
         }
         .navigationTitle(

@@ -114,18 +114,6 @@ struct SettingsView: View {
     @State private var revokingPasskeyID: String?
     @State private var passkeyLoadTaskOwner = PasskeyTaskOwner()
     @State private var passkeyRegistrationTaskOwner = PasskeyTaskOwner()
-    #if os(iOS)
-        @State private var currentAppIcon: String = {
-            // Map actual alternate icon name to display name
-            switch UIApplication.shared.alternateIconName {
-            case "AppIconCry": return "Cry"
-            case "AppIconCurious": return "Curious"
-            case "AppIconFrown": return "Frown"
-            case "AppIconWink": return "Wink"
-            default: return "Logo"
-            }
-        }()
-    #endif
     @AppStorage(MarkdownMaxLengthPreference.key)
     private var markdownMaxLength = MarkdownMaxLengthPreference.defaultValue
     @AppStorage("engagement.sharePressActionsSwapped") private var sharePressActionsSwapped = false
@@ -136,29 +124,25 @@ struct SettingsView: View {
     private let cacheController = SettingsCacheController.live
 
     private var appVersion: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown"
+        guard let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+              let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        else {
+            return NSLocalizedString("settings.version.unknown", comment: "The app does not know its version")
+        }
         return "\(version) (\(build))"
     }
-
-    private let appIcons: [(name: String, displayNameKey: String)] = [
-        ("Logo", "settings.appIcon.default"),
-        ("Cry", "settings.appIcon.cry"),
-        ("Curious", "settings.appIcon.curious"),
-        ("Frown", "settings.appIcon.frown"),
-        ("Wink", "settings.appIcon.wink")
-    ]
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     VStack(spacing: 16) {
-                        Image("Logo")
+                        Image(.logo)
                             .resizable()
                             .scaledToFit()
                             .frame(width: 80, height: 80)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .accessibilityHidden(true)
 
                         Text(NSLocalizedString("signIn.title", comment: "App title"))
                             .font(.title2)
@@ -169,12 +153,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    HStack {
-                        Text(NSLocalizedString("settings.version", comment: "Version label"))
-                        Spacer()
-                        Text(appVersion)
-                            .foregroundStyle(.secondary)
-                    }
+                    LabeledContent(
+                        NSLocalizedString("settings.version", comment: "Version label"),
+                        value: appVersion
+                    )
                 }
 
                 TypographySettingsSection()
@@ -190,21 +172,13 @@ struct SettingsView: View {
 
                 LinksSettingsSection(useInAppBrowser: $useInAppBrowser)
 
-                #if os(iOS)
-                    AppIconSettingsSection(
-                        currentAppIcon: currentAppIcon,
-                        appIcons: appIcons,
-                        onSelect: setAppIcon
-                    )
-                #endif
+                AppIconSettingsSection()
 
                 Section {
-                    HStack {
-                        Text(NSLocalizedString("settings.cacheSize", comment: "Cache size label"))
-                        Spacer()
-                        Text(cacheSize)
-                            .foregroundStyle(.secondary)
-                    }
+                    LabeledContent(
+                        NSLocalizedString("settings.cacheSize", comment: "Cache size label"),
+                        value: cacheSize
+                    )
 
                     Button {
                         showingClearCacheAlert = true
@@ -228,6 +202,7 @@ struct SettingsView: View {
                 } header: {
                     Text(NSLocalizedString("settings.cache", comment: "Cache section header"))
                 }
+
 
                 if authManager.isAuthenticated {
                     PushNotificationSettingsSection(sessionToken: authManager.sessionToken)
@@ -338,7 +313,7 @@ struct SettingsView: View {
             guard !Task.isCancelled,
                   PasskeyAuthorizationErrorPolicy.shouldPresent(error)
             else { return }
-            passkeyErrorMessage = error.localizedDescription
+            passkeyErrorMessage = passkeyMessage(for: error)
         }
     }
 
@@ -349,8 +324,14 @@ struct SettingsView: View {
         do {
             try await authManager.revokePasskey(id: passkey.id)
         } catch {
-            passkeyErrorMessage = error.localizedDescription
+            guard !UserFacingErrorMapper.isCancellation(error) else { return }
+            passkeyErrorMessage = passkeyMessage(for: error)
         }
+    }
+
+    private func passkeyMessage(for error: any Error) -> String {
+        (error as? AuthError)?.localizedDescription
+            ?? UserFacingErrorMapper.map(error, context: .passkey).localizedDescription
     }
 
     private func calculateCacheSize() async {
@@ -409,83 +390,12 @@ struct SettingsView: View {
         let generation = cacheClearFeedbackGeneration
 
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, cacheClearFeedbackGeneration == generation else { return }
             cacheClearCompleted = false
         }
     }
-
-    private func setAppIcon(_ iconName: String) {
-        #if os(iOS)
-            // Map display name to actual alternate icon name
-            let actualIconName: String? = {
-                switch iconName {
-                case "Logo": return nil
-                case "Cry": return "AppIconCry"
-                case "Curious": return "AppIconCurious"
-                case "Frown": return "AppIconFrown"
-                case "Wink": return "AppIconWink"
-                default: return nil
-                }
-            }()
-
-            Task {
-                do {
-                    try await UIApplication.shared.setAlternateIconName(actualIconName)
-                    currentAppIcon = iconName
-                } catch {
-                    print("Failed request to update the app's icon: \(error)")
-                }
-            }
-        #endif
-    }
 }
-
-#if os(iOS)
-    private struct AppIconSettingsSection: View {
-        let currentAppIcon: String
-        let appIcons: [(name: String, displayNameKey: String)]
-        let onSelect: (String) -> Void
-
-        var body: some View {
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 16) {
-                        ForEach(appIcons, id: \.name) { icon in
-                            Button {
-                                onSelect(icon.name)
-                            } label: {
-                                VStack(spacing: 8) {
-                                    Image(icon.name)
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                        .frame(width: 80, height: 80)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 16)
-                                                .stroke(
-                                                    currentAppIcon == icon.name ? Color.blue : Color.clear,
-                                                    lineWidth: 3
-                                                )
-                                        )
-
-                                    Text(NSLocalizedString(icon.displayNameKey, comment: "App icon display name"))
-                                        .font(.caption)
-                                        .foregroundStyle(.primary)
-                                }
-                            }
-                            .accessibilityAddTraits(currentAppIcon == icon.name ? .isSelected : [])
-                        }
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 8)
-                }
-            } header: {
-                Text(NSLocalizedString("settings.appIcon", comment: "App icon section header"))
-            }
-        }
-    }
-#endif
 
 private struct TypographySettingsSection: View {
     @EnvironmentObject private var fontSettings: FontSettingsManager
@@ -495,22 +405,15 @@ private struct TypographySettingsSection: View {
             NavigationLink {
                 FontPickerView()
             } label: {
-                HStack {
-                    Text(NSLocalizedString("settings.typography.fontFamily", comment: "Font family setting"))
-                    Spacer()
-                    Text(fontSettings.selectedFontName)
-                        .foregroundStyle(.secondary)
+                LabeledContent(NSLocalizedString("settings.typography.fontFamily", comment: "Font family setting")) {
+                    Text(FontSettingsManager.displayName(for: fontSettings.selectedFontName))
                         .font(fontSettings.font(for: .body))
                 }
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(NSLocalizedString("settings.typography.fontSize", comment: "Font size setting"))
-                    Spacer()
-                    Text("\(Int(fontSettings.fontSizeMultiplier * 100))%")
-                        .foregroundStyle(.secondary)
-                }
+                LabeledContent(fontSizeTitle, value: fontSizePercentage)
+                    .accessibilityHidden(true)
 
                 Slider(
                     value: SliderHelper.snappedBinding(
@@ -520,7 +423,10 @@ private struct TypographySettingsSection: View {
                     ),
                     in: 0.75 ... 3.0,
                     step: 0.05
-                )
+                ) {
+                    Text(fontSizeTitle)
+                }
+                .accessibilityValue(fontSizePercentage)
                 .disabled(fontSettings.useSystemDynamicType)
             }
             .opacity(fontSettings.useSystemDynamicType ? 0.5 : 1.0)
@@ -540,7 +446,7 @@ private struct TypographySettingsSection: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(NSLocalizedString("settings.typography.preview", comment: "Preview label"))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
 
                 Text(NSLocalizedString("settings.typography.previewText", comment: "Preview text"))
                     .font(fontSettings.font(for: .body))
@@ -549,6 +455,14 @@ private struct TypographySettingsSection: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
+    }
+
+    private var fontSizeTitle: String {
+        NSLocalizedString("settings.typography.fontSize", comment: "Font size setting")
+    }
+
+    private var fontSizePercentage: String {
+        fontSettings.fontSizeMultiplier.formatted(.percent.precision(.fractionLength(0)))
     }
 }
 
@@ -681,31 +595,29 @@ private struct SettingsAlertsModifier: ViewModifier {
 }
 
 private struct TimelineSettingsSection: View {
+    private static let lengths = [MarkdownMaxLengthPreference.defaultValue, 500, 700, 1000]
+
     @Binding var markdownMaxLength: Int
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(NSLocalizedString("settings.timeline.markdownMaxLength", comment: "Timeline markdown max length label"))
-                    Spacer()
-                    Picker(selection: $markdownMaxLength, label: Text("")) {
-                        Text("300").tag(MarkdownMaxLengthPreference.defaultValue)
-                        Text("500").tag(500)
-                        Text("700").tag(700)
-                        Text("1,000").tag(1000)
-                        Text(NSLocalizedString("settings.timeline.unlimited", comment: "Unlimited option label"))
-                            .tag(MarkdownMaxLengthPreference.unlimitedValue)
-                    }
-                    .pickerStyle(MenuPickerStyle())
+            Picker(
+                NSLocalizedString("settings.timeline.markdownMaxLength", comment: "Timeline markdown max length label"),
+                selection: $markdownMaxLength
+            ) {
+                ForEach(Self.lengths, id: \.self) { length in
+                    Text(length, format: .number).tag(length)
                 }
+                Text(NSLocalizedString("settings.timeline.unlimited", comment: "Unlimited option label"))
+                    .tag(MarkdownMaxLengthPreference.unlimitedValue)
             }
+            .pickerStyle(.menu)
         } header: {
             Text(NSLocalizedString("settings.timeline", comment: "Timeline section header"))
         } footer: {
             Text(NSLocalizedString("settings.timeline.footer", comment: "Timeline footer"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
         }
     }
 }
@@ -739,7 +651,7 @@ private struct EngagementSettingsSection: View {
         } footer: {
             Text(NSLocalizedString("settings.engagement.footer", comment: "Engagement section footer"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
         }
     }
 }
@@ -767,7 +679,7 @@ private struct LinksSettingsSection: View {
         } footer: {
             Text(NSLocalizedString("settings.links.footer", comment: "Links section footer"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
         }
     }
 }
@@ -803,6 +715,9 @@ private struct AuthenticatedSettingsSection: View {
                     Spacer()
                 }
             }
+        } footer: {
+            Text(NSLocalizedString("settings.signOut.footer", comment: "What signing out removes from the device"))
+                .foregroundStyle(.secondaryText)
         }
     }
 }
@@ -823,7 +738,7 @@ private struct PasskeysSettingsSection: View {
                 HStack {
                     ProgressView()
                     Text(NSLocalizedString("settings.passkeys.loading", comment: "Loading passkeys label"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
             } else {
                 if let loadError {
@@ -836,7 +751,7 @@ private struct PasskeysSettingsSection: View {
 
                 if passkeys.isEmpty {
                     Text(NSLocalizedString("settings.passkeys.empty", comment: "No passkeys label"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 } else {
                     ForEach(passkeys) { passkey in
                         PasskeyRow(
@@ -858,6 +773,7 @@ private struct PasskeysSettingsSection: View {
             Text(NSLocalizedString("settings.passkeys", comment: "Passkeys settings section header"))
         } footer: {
             Text(NSLocalizedString("settings.passkeys.footer", comment: "Passkeys settings footer"))
+                .foregroundStyle(.secondaryText)
         }
     }
 }
@@ -873,7 +789,7 @@ private struct PasskeyRow: View {
                 Text(passkey.name)
                 Text(detailText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
 
             Spacer()
@@ -894,12 +810,12 @@ private struct PasskeyRow: View {
         if let lastUsed = passkey.lastUsed {
             return String(
                 format: NSLocalizedString("settings.passkeys.lastUsed", comment: "Passkey last used label"),
-                lastUsed
+                DateFormatHelper.fullDateTime(from: lastUsed)
             )
         }
         return String(
             format: NSLocalizedString("settings.passkeys.created", comment: "Passkey created label"),
-            passkey.created
+            DateFormatHelper.fullDateTime(from: passkey.created)
         )
     }
 }
