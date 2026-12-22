@@ -20,6 +20,19 @@ struct SessionEndRecoveryDraftTests {
         #expect(await device.hasDraft(of: "account-2"))
     }
 
+    @Test func deletingTheAccountDeletesUnsavedWriting() async {
+        let device = await AuthTestDevice(token: "alice-token")
+        await device.leaveDrafts()
+        device.server.reply(to: viewerQuery, AuthTestServer.viewer())
+        let manager = device.launch()
+        await manager.loadSession()
+
+        await manager.finishAccountDeletion(sessionToken: "alice-token")
+
+        #expect(!manager.isAuthenticated)
+        #expect(await !device.hasDraft(of: "account-1"))
+    }
+
     @Test(arguments: [
         AuthTestServer.Reply.json(#"{"data": {"viewer": null}}"#),
         .json("Unauthorized", status: 401)
@@ -58,7 +71,7 @@ struct SessionEndRecoveryDraftTests {
     }
 
     /// The app may quit before or after the credential is gone.
-    @Test(arguments: ["alice-token", nil], [SessionEndReason.signedOut, .expired, nil])
+    @Test(arguments: ["alice-token", nil], [SessionEndReason.signedOut, .accountDeleted, .expired, nil])
     func aRelaunchKnowsWhyTheSessionEnded(leftover: String?, reason: SessionEndReason?) async {
         let device = await AuthTestDevice(token: leftover)
         await device.leaveDrafts()
@@ -104,6 +117,16 @@ struct SessionEndRecoveryDraftTests {
 
         #expect(await !device.hasDraft(of: "account-1"))
     }
+
+    @Test func aSessionThatWasReplacedDoesNotEndWithTheDeletedAccount() async {
+        let device = await AuthTestDevice(token: "bob-token")
+        let manager = device.launch()
+        await manager.loadSession()
+
+        await manager.finishAccountDeletion(sessionToken: "alice-token")
+
+        #expect(manager.sessionToken == "bob-token")
+    }
 }
 
 struct SessionInvalidationMarkerStorageTests {
@@ -114,7 +137,7 @@ struct SessionInvalidationMarkerStorageTests {
         try UserDefaultsSessionInvalidationStore(defaults: #require(UserDefaults(suiteName: suiteName)))
     }
 
-    @Test(arguments: [SessionEndReason.signedOut, .expired])
+    @Test(arguments: [SessionEndReason.signedOut, .accountDeleted, .expired])
     func theReasonSurvivesARelaunch(reason: SessionEndReason) async throws {
         defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         let marker = SessionInvalidationMarker(token: "token", reason: reason)

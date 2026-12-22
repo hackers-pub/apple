@@ -527,6 +527,14 @@ class AuthManager {
         }
     }
 
+    /// Ends the session of an account that no longer exists on the server. Does nothing if another
+    /// session was installed meanwhile.
+    func finishAccountDeletion(sessionToken deletedSessionToken: String?) async {
+        guard let deletedSessionToken, sessionToken == deletedSessionToken else { return }
+        cancelActivePasskeySignInCommit()
+        await invalidateLocalSession(expectedIdentity: reserveSessionReplacement(), reason: .accountDeleted)
+    }
+
     func invalidateLocalSession() async {
         await invalidateLocalSession(expectedIdentity: sessionIdentity)
     }

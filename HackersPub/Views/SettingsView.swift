@@ -99,6 +99,7 @@ private struct LiveSettingsCacheBacking: SettingsCacheBacking {
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AuthManager.self) private var authManager
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @EnvironmentObject private var fontSettings: FontSettingsManager
     @State private var showingClearCacheAlert = false
     @State private var cacheClearCompleted = false
@@ -233,6 +234,10 @@ struct SettingsView: View {
                             }
                         }
                     )
+
+                    if let account = authManager.accountIdentity {
+                        AccountDeletionSettingsSection(model: accountDeletionModel(for: account))
+                    }
                 }
             }
             .navigationTitle(NSLocalizedString("nav.settings", comment: "Settings navigation title"))
@@ -280,6 +285,24 @@ struct SettingsView: View {
                 Task {
                     await revokePasskey(passkey)
                 }
+            }
+        )
+    }
+
+    private func accountDeletionModel(for account: CachedAccountIdentity) -> AccountDeletionModel {
+        let sessionToken = authManager.sessionToken
+        return AccountDeletionModel(
+            account: account,
+            service: LiveAccountDeletionService(),
+            binding: AuthRequestCredentialBinding(sessionToken: sessionToken),
+            onDeleted: { [authManager, navigationCoordinator, dismiss] in
+                dismiss()
+                await authManager.finishAccountDeletion(sessionToken: sessionToken)
+                navigationCoordinator.presentRootError(.accountDeleted)
+            },
+            onSessionRejected: { [authManager] in
+                // Signs out, unless the server still knows the session.
+                await authManager.fetchViewer()
             }
         )
     }

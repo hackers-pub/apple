@@ -4,13 +4,14 @@ import Foundation
 /// Why a session ended on this device.
 enum SessionEndReason: String, Sendable {
     case signedOut
+    case accountDeleted
     /// The server no longer accepts the session.
     case expired
 
     /// Whether the person gave the account up here. Unsaved writing survives every other end.
     var isChosen: Bool {
         switch self {
-        case .signedOut: true
+        case .signedOut, .accountDeleted: true
         case .expired: false
         }
     }

@@ -685,6 +685,48 @@
 "settings.blockedAccounts.unblock" = "Unblock %@";
 /* Alert title */
 "settings.blockedAccounts.unblockFailed" = "Unable to Unblock";
+/* Settings row and screen title */
+"settings.deleteAccount" = "Delete Account";
+/* %@ is the account's handle */
+"settings.deleteAccount.warning" = "Delete %@ permanently? This cannot be undone.";
+/* What deleting the account means */
+"settings.deleteAccount.loss.content" = "Your profile, posts, drafts, bookmarks and followers are deleted from Hackers' Pub.";
+/* What deleting the account means */
+"settings.deleteAccount.loss.username" = "Nobody can use your username again, including you.";
+/* What deleting the account means */
+"settings.deleteAccount.loss.device" = "You are signed out, and unsaved writing on this device is deleted.";
+/* What deleting the account means */
+"settings.deleteAccount.loss.copies" = "Other servers are asked to delete their copies, but may keep them.";
+/* Placeholder of the confirmation field */
+"settings.deleteAccount.username" = "Username";
+/* %@ is the username that has to be typed */
+"settings.deleteAccount.confirm" = "Type %@ to confirm.";
+/* Button that deletes the account */
+"settings.deleteAccount.action" = "Delete Account Permanently";
+/* Progress */
+"settings.deleteAccount.deleting" = "Deleting account…";
+/* Progress after no answer arrived */
+"settings.deleteAccount.checking" = "Checking whether the account still exists…";
+/* Followed by a space and the reason */
+"settings.deleteAccount.failed" = "Your account was not deleted.";
+/* No answer to the deletion request */
+"settings.deleteAccount.uncertain" = "The server's answer did not arrive. Your account may already have been deleted. Check your connection, then check again.";
+/* No answer to the deletion request, but the account is still there */
+"settings.deleteAccount.stillExists" = "The server's answer did not arrive. Your account still exists, but it may yet be deleted. Wait a moment, then check again.";
+/* Button that asks whether the account still exists */
+"settings.deleteAccount.checkAgain" = "Check Again";
+/* Link shown after the server refused */
+"settings.deleteAccount.openWeb" = "Open Account Settings on the Web";
+/* The server refused without details */
+"settings.deleteAccount.refused.unavailable" = "This account can't be deleted right now. Contact the administrators of Hackers' Pub.";
+/* The server refused */
+"settings.deleteAccount.refused.lastAdmin" = "You are the only administrator of an organization. Appoint another administrator on the web first.";
+/* The server refused */
+"settings.deleteAccount.refused.lastMember" = "You are the only member of an organization. Delete the organization or add a member on the web first.";
+/* Alert title after the account was deleted */
+"settings.deleteAccount.done.title" = "Account Deleted";
+/* Alert message after the account was deleted */
+"settings.deleteAccount.done.message" = "Your account is gone, and you are signed out on this device.";
 /* Label of the quote policy picker */
 "compose.quotePolicy" = "Who Can Quote";
 /* Quote policy: everyone */

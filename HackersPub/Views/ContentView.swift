@@ -645,7 +645,8 @@ struct ContentView: View {
             Button(NSLocalizedString("common.cancel", comment: "Cancel button"), role: .cancel) {
                 rootNoticePresentation.dismiss()
             }
-        case .signInVerificationFailed, .signInVerificationAlreadySignedIn, .signInVerificationSessionChanged, nil:
+        case .signInVerificationFailed, .signInVerificationAlreadySignedIn, .signInVerificationSessionChanged,
+             .accountDeleted, nil:
             Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {
                 rootNoticePresentation.dismiss()
             }

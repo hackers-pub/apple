@@ -103,6 +103,7 @@ enum NavigationRootError: Identifiable, Equatable {
     case signInVerificationSessionChanged
     /// This device did not ask for the link, so the person decides.
     case signInVerificationUnrequested(token: String, code: String)
+    case accountDeleted
     case activityPubRequiresSignIn(url: String)
     case activityPubResolutionFailed(url: String)
     case activityPubNetworkError(pageURL: String, activityPubURL: String?)
@@ -117,6 +118,8 @@ enum NavigationRootError: Identifiable, Equatable {
             return "signInVerificationSessionChanged"
         case .signInVerificationUnrequested:
             return "signInVerificationUnrequested"
+        case .accountDeleted:
+            return "accountDeleted"
         case let .activityPubRequiresSignIn(url):
             return "activityPubRequiresSignIn:\(url)"
         case let .activityPubResolutionFailed(url):
@@ -145,6 +148,8 @@ enum NavigationRootError: Identifiable, Equatable {
                 "signIn.verificationUnrequested.title",
                 comment: "Title of the question before using a sign-in link this device did not request"
             )
+        case .accountDeleted:
+            return NSLocalizedString("settings.deleteAccount.done.title", comment: "The account was deleted")
         case .activityPubRequiresSignIn:
             return NSLocalizedString(
                 "activityPub.open.signInRequired.title",
@@ -185,6 +190,8 @@ enum NavigationRootError: Identifiable, Equatable {
                 "signIn.verificationUnrequested.message",
                 comment: "Warning before using a sign-in link this device did not request"
             )
+        case .accountDeleted:
+            return NSLocalizedString("settings.deleteAccount.done.message", comment: "The account was deleted")
         case .activityPubRequiresSignIn:
             return NSLocalizedString(
                 "activityPub.open.signInRequired.message",
