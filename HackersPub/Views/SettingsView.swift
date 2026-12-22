@@ -709,6 +709,12 @@ private struct AuthenticatedSettingsSection: View {
         )
 
         Section {
+            NavigationLink(NSLocalizedString("settings.blockedAccounts", comment: "Opens the list of blocked accounts")) {
+                BlockedAccountsView()
+            }
+        }
+
+        Section {
             Button(role: .destructive, action: onSignOut) {
                 HStack {
                     Spacer()

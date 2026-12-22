@@ -677,6 +677,14 @@
 "settings.privacy.footer" = "Reports are linked to your account ID so that problems can be found and fixed. They leave out your email address and what you write. Some reports include a recording of the screen just before an error, with text and images hidden.";
 /* Below the Sign Out button */
 "settings.signOut.footer" = "Signing out also deletes unsaved writing from this device.";
+/* Settings row and screen title */
+"settings.blockedAccounts" = "Blocked Accounts";
+/* Empty list of blocked accounts */
+"settings.blockedAccounts.empty" = "No Blocked Accounts";
+/* VoiceOver label of the Unblock button; %@ is the account's name */
+"settings.blockedAccounts.unblock" = "Unblock %@";
+/* Alert title */
+"settings.blockedAccounts.unblockFailed" = "Unable to Unblock";
 /* Label of the quote policy picker */
 "compose.quotePolicy" = "Who Can Quote";
 /* Quote policy: everyone */
