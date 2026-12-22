@@ -142,7 +142,7 @@ struct ComposePhotoAltTextGenerator {
         }
 
         guard let mediumNodeID = nodeID else {
-            throw MediumUploadError.missingPayload("medium.id")
+            throw MediumUploadError.missingPayload(.mediumID)
         }
 
         let generated = try await generateAltText(mediumNodeID)
@@ -170,128 +170,6 @@ struct ComposePhotoAltTextGenerator {
 
     private func currentIndex(of attachmentID: PendingPhotoAttachment.ID) -> Int? {
         attachments.wrappedValue.firstIndex(where: { $0.id == attachmentID })
-    }
-}
-
-struct ComposePhotoAttachmentsSection: View {
-    @Binding var attachments: [PendingPhotoAttachment]
-    let isLoading: Bool
-    let isDisabled: Bool
-    let onEdit: (PendingPhotoAttachment.ID) -> Void
-    let onDelete: (PendingPhotoAttachment.ID) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label(
-                    NSLocalizedString(
-                        "compose.photos.title",
-                        comment: "Selected photos title"
-                    ),
-                    systemImage: "photo"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                Spacer()
-                if isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach($attachments) { $attachment in
-                        ComposePhotoAttachmentCard(
-                            attachment: $attachment,
-                            isDisabled: isDisabled,
-                            onEdit: { onEdit(attachment.id) },
-                            onDelete: { onDelete(attachment.id) }
-                        )
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-        .background(Color.secondary.opacity(0.06))
-    }
-}
-
-private struct ComposePhotoAttachmentCard: View {
-    @Binding var attachment: PendingPhotoAttachment
-    let isDisabled: Bool
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-
-    private var isAltReady: Bool {
-        attachment.hasAltText && !attachment.needsAltReview
-    }
-
-    private var altLabel: String {
-        if attachment.needsAltReview {
-            return NSLocalizedString("compose.photos.alt.review", comment: "Generated alt text needs a check")
-        }
-        return attachment.hasAltText
-            ? attachment.alt
-            : NSLocalizedString("compose.photos.alt.add", comment: "Add alt text")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ZStack(alignment: .topTrailing) {
-                Image(uiImage: attachment.image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 156, height: 132)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .clipped()
-
-                Button(action: onDelete) {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .black.opacity(0.62))
-                        .font(.title3)
-                }
-                .buttonStyle(.plain)
-                .padding(6)
-                .accessibilityLabel(
-                    NSLocalizedString(
-                        "compose.photos.delete",
-                        comment: "Delete photo button"
-                    )
-                )
-            }
-
-            Button(action: onEdit) {
-                HStack(spacing: 6) {
-                    Image(
-                        systemName: isAltReady
-                            ? "checkmark.circle.fill"
-                            : attachment.needsAltReview ? "exclamationmark.circle" : "text.badge.plus"
-                    )
-                    .foregroundStyle(
-                        isAltReady ? Color.green : Color.secondary
-                    )
-                    Text(altLabel)
-                    .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .font(.caption)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(Color(.tertiarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(10)
-        .frame(width: 176, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .disabled(isDisabled)
     }
 }
 

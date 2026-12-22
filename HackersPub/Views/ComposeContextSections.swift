@@ -27,7 +27,7 @@ struct ComposeReplyContextStatusView: View {
             .padding(.horizontal)
             .padding(.top, 8)
         } else if let errorMessage {
-            unavailableContextView(detail: errorMessage)
+            unavailableContextView(detail: errorMessage == Self.unavailableMessage ? nil : errorMessage)
         } else if isLoading {
             HStack(spacing: 8) {
                 ProgressView()
@@ -49,16 +49,15 @@ struct ComposeReplyContextStatusView: View {
         }
     }
 
+    private static var unavailableMessage: String {
+        NSLocalizedString("compose.reply.contextUnavailable", comment: "Reply context unavailable")
+    }
+
     private func unavailableContextView(detail: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(
-                NSLocalizedString(
-                    "compose.reply.contextUnavailable",
-                    comment: "Reply context unavailable"
-                )
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text(Self.unavailableMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let detail {
                 Text(detail)
                     .font(.footnote)
@@ -107,8 +106,8 @@ enum ComposeReplyVisibilityPresentation {
                 "compose.reply.contextUnavailable",
                 comment: "Reply context unavailable"
             )
-        case let .unknown(rawValue):
-            return rawValue
+        case .unknown:
+            return NSLocalizedString("compose.visibility.unknown", comment: "A visibility this app does not know")
         }
     }
 }
@@ -190,7 +189,7 @@ struct ComposeQuotedPostSection: View {
                         .lineLimit(1)
                 }
                 Text(post.actor.handle)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 

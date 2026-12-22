@@ -648,6 +648,27 @@ struct ComposeModelTests {
         #expect(model.content == "@alice@example.com Thanksexisting")
     }
 
+    @Test func theTextViewTakesTheFocusOnceTypingIsPossible() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let model = ComposeModel(services: stub.services)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: ComposeEditorPane(model: model))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let editor = try #require(window.firstDescendant(of: ComposeUITextView.self))
+        #expect(!editor.isFirstResponder)
+        #expect(editor.accessibilityLabel == NSLocalizedString("compose.placeholder", comment: ""))
+
+        await model.start()
+
+        for _ in 0 ..< 200 where !editor.isFirstResponder {
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(editor.isFirstResponder)
+    }
+
     // MARK: - Language
 
     @Test func aDetectedLanguageIsSentButNotRemembered() async throws {

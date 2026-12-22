@@ -4,13 +4,13 @@ struct PublishArticleOptionsView: View {
     @Binding var slug: String
     @Binding var language: String
     @Binding var allowLlmTranslation: Bool
-    let availableLocales: [String]
     let showsSlug: Bool
     let actionTitle: String
     let isPublishing: Bool
     let isDisabled: Bool
     let onCancel: () -> Void
     let onPublish: () -> Void
+    @State private var isChoosingLanguage = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,13 +44,9 @@ struct PublishArticleOptionsView: View {
                             title: NSLocalizedString("article.language", comment: "Article language"),
                             subtitle: NSLocalizedString("article.languageHelp", comment: "Article language help")
                         ) {
-                            Picker(NSLocalizedString("article.language", comment: "Article language"), selection: $language) {
-                                ForEach(availableLocales, id: \.self) { locale in
-                                    Text(ArticleLocale.displayName(for: locale)).tag(locale)
-                                }
+                            ComposeLanguageButton(language: language) {
+                                isChoosingLanguage = true
                             }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
                         }
 
                         Divider().padding(.leading, 16)
@@ -84,6 +80,8 @@ struct PublishArticleOptionsView: View {
                             .frame(maxWidth: .infinity)
                     } else {
                         Text(actionTitle)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -95,6 +93,9 @@ struct PublishArticleOptionsView: View {
             .background(.regularMaterial)
         }
         .disabled(isDisabled)
+        .sheet(isPresented: $isChoosingLanguage) {
+            ComposeLanguagePickerSheet(selection: $language)
+        }
     }
 }
 
@@ -102,31 +103,24 @@ private struct ArticlePublishField<Content: View>: View {
     let title: String
     let subtitle: String
     @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.body)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 16)
-                content
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        layout {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.body)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+            Spacer(minLength: 16)
+            content
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-    }
-}
-
-private enum ArticleLocale {
-    static func displayName(for localeCode: String) -> String {
-        let locale = Locale(identifier: localeCode)
-        if let displayName = locale.localizedString(forIdentifier: localeCode) {
-            return "\(displayName) (\(localeCode))"
-        }
-        return localeCode
     }
 }

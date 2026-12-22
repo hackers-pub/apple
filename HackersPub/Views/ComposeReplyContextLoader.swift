@@ -2,15 +2,9 @@ import Foundation
 
 enum ReplyContextLoadError: LocalizedError {
     case missingPost, missingCursor, inconsistentPost, unsupportedVisibility, paginationLimitExceeded
-    case requestFailed(String)
 
     var errorDescription: String? {
-        switch self {
-        case let .requestFailed(message):
-            return message
-        case .missingPost, .missingCursor, .inconsistentPost, .unsupportedVisibility, .paginationLimitExceeded:
-            return NSLocalizedString("compose.reply.contextUnavailable", comment: "Reply context unavailable")
-        }
+        NSLocalizedString("compose.reply.contextUnavailable", comment: "Reply context unavailable")
     }
 }
 
@@ -37,9 +31,10 @@ func loadReplyContext(
         do {
             page = try await fetchPage(cursor)
         } catch {
-            return !Task.isCancelled && isCurrent()
-                ? .failed(error.localizedDescription)
-                : .ignored
+            guard !Task.isCancelled, isCurrent() else { return .ignored }
+            let message = (error as? ReplyContextLoadError)?.localizedDescription
+                ?? UserFacingErrorMapper.map(error, context: .compose).localizedDescription
+            return .failed(message)
         }
 
         guard !Task.isCancelled, isCurrent() else { return .ignored }

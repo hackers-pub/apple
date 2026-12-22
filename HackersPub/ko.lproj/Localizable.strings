@@ -839,6 +839,16 @@
 "post.unavailable" = "볼 수 없는 게시물";
 /* Cancel a pending follow request; button on a profile */
 "profile.action.cancelRequest" = "요청 취소";
+/* Toolbar menu with visibility, quote policy and language on short screens */
+"compose.settings" = "단문 설정";
+/* Accessibility name of the Edit/Preview picker */
+"compose.mode" = "보기";
+/* Section of recently chosen languages */
+"compose.language.recent" = "최근 사용";
+/* Placeholder of the language search field */
+"compose.language.search" = "언어 검색";
+/* A visibility this version of the app does not know */
+"compose.visibility.unknown" = "알 수 없음";
 /* Under the empty title field; the draft can still be saved */
 "article.title.requiredToPublish" = "게시하려면 제목을 입력해 주세요.";
 /* Menu item that blocks at once, inside the Block submenu; the handle. Its subtitle is profile.block.confirm.message */

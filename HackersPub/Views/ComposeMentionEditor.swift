@@ -8,12 +8,6 @@ struct ComposeMentionSuggestionsPanel: View {
     let isLoading: Bool
     let onSelect: (HackersPub.SearchActorsByHandleQuery.Data.SearchActorsByHandle) -> Void
 
-    private var listHeight: CGFloat {
-        ComposeMentionPanelPlacement.estimatedHeight(
-            suggestionCount: suggestions.count
-        )
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if isLoading && suggestions.isEmpty {
@@ -31,6 +25,7 @@ struct ComposeMentionSuggestionsPanel: View {
                     Spacer()
                 }
                 .padding(12)
+                .frame(maxHeight: .infinity)
             }
 
             if !suggestions.isEmpty {
@@ -51,10 +46,8 @@ struct ComposeMentionSuggestionsPanel: View {
                         }
                     }
                 }
-                .frame(height: listHeight)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -118,10 +111,16 @@ struct ComposeTextEditor: UIViewRepresentable {
     let textInset: EdgeInsets
     let font: UIFont
     let isEditable: Bool
+    /// Brings up the keyboard once, as soon as text can be typed.
+    let focusesWhenEditable: Bool
 
-    func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView()
+    func makeUIView(context: Context) -> ComposeUITextView {
+        let textView = ComposeUITextView()
         textView.delegate = context.coordinator
+        textView.onLayout = { [weak textView, weak coordinator = context.coordinator] in
+            guard let textView else { return }
+            coordinator?.updateCaretRect(textView)
+        }
         textView.backgroundColor = .clear
         textView.textContainer.lineFragmentPadding = 0
         textView.keyboardDismissMode = .interactive
@@ -131,7 +130,7 @@ struct ComposeTextEditor: UIViewRepresentable {
         return textView
     }
 
-    func updateUIView(_ textView: UITextView, context: Context) {
+    func updateUIView(_ textView: ComposeUITextView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
         // Replacing the text moves the selection to its end. Without this guard that move would
@@ -158,6 +157,10 @@ struct ComposeTextEditor: UIViewRepresentable {
         }
 
         coordinator.updateCaretRect(textView)
+
+        if isEditable, focusesWhenEditable {
+            textView.focusOnce()
+        }
     }
 
     func makeCoordinator() -> Coordinator {
@@ -167,6 +170,7 @@ struct ComposeTextEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ComposeTextEditor
         var isApplyingUpdate = false
+        private var isMeasuringCaret = false
 
         init(parent: ComposeTextEditor) {
             self.parent = parent
@@ -183,7 +187,20 @@ struct ComposeTextEditor: UIViewRepresentable {
             updateCaretRect(textView)
         }
 
+        /// Measures on the next turn, when the text view has finished laying out and scrolling. Until
+        /// then it answers with estimates for text that was off screen.
         func updateCaretRect(_ textView: UITextView) {
+            guard !isMeasuringCaret else { return }
+            isMeasuringCaret = true
+            Task { [weak self, weak textView] in
+                guard let self else { return }
+                isMeasuringCaret = false
+                guard let textView else { return }
+                measureCaret(in: textView)
+            }
+        }
+
+        private func measureCaret(in textView: UITextView) {
             let textRange = textView.selectedTextRange
                 ?? textView.textRange(
                     from: textView.endOfDocument,
@@ -192,11 +209,9 @@ struct ComposeTextEditor: UIViewRepresentable {
             guard let textRange else { return }
 
             let rect = textView.caretRect(for: textRange.start)
+                .offsetBy(dx: -textView.contentOffset.x, dy: -textView.contentOffset.y)
             guard rect.isFinite, rect != parent.caretRect else { return }
-
-            DispatchQueue.main.async { [parent] in
-                parent.caretRect = rect
-            }
+            parent.caretRect = rect
         }
     }
 }

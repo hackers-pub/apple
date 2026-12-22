@@ -109,6 +109,18 @@ struct ReplyContextLoaderTests {
         #expect(requestedCursors == [nil, "cursor-1", nil, "cursor-1"])
     }
 
+    @Test func aFailedRequestNamesTheCauseWithoutServerText() async {
+        let outcome = await loadReplyContext(
+            postID: "post-id",
+            currentViewerHandle: nil,
+            isCurrent: { true },
+            fetchPage: { _ in throw URLError(.notConnectedToInternet) }
+        )
+
+        let cause = UserFacingError(category: .offline, context: .compose)
+        #expect(outcome == .failed(cause.localizedDescription))
+    }
+
     @Test func ignoresStaleAndCancelledReplyContextRequests() async {
         var fetchCount = 0
         let stale = await loadReplyContext(

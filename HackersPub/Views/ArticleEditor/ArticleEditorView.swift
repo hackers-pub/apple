@@ -197,7 +197,6 @@ struct ArticleEditorView: View {
                         slug: editedSlug,
                         language: selectedLanguage,
                         allowLlmTranslation: $allowLlmTranslation,
-                        availableLocales: ComposeLanguageCatalog.codes,
                         showsSlug: !isEditingPublishedArticle,
                         actionTitle: isEditingPublishedArticle
                             ? NSLocalizedString("article.update", comment: "Update article")
@@ -212,12 +211,8 @@ struct ArticleEditorView: View {
                     .transition(pageTransition(from: .trailing))
                 } else {
                     VStack(spacing: 0) {
-                        Picker("", selection: $showPreview) {
-                            Text(NSLocalizedString("compose.mode.edit", comment: "Edit mode")).tag(false)
-                            Text(NSLocalizedString("compose.mode.preview", comment: "Preview mode")).tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .padding()
+                        ComposeModePicker(isPreviewing: $showPreview)
+                            .padding()
 
                         if showPreview {
                             ScrollView {

@@ -3,7 +3,11 @@ import SwiftUI
 struct ComposeEditorPane: View {
     @Bindable var model: ComposeModel
     @ObservedObject private var fontSettings = FontSettingsManager.shared
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where the cursor is on screen, relative to the text view.
     @State private var caretRect: CGRect = .zero
+    @ScaledMetric(relativeTo: .subheadline) private var mentionRowHeight = 62
 
     private let textInset = EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4)
 
@@ -28,37 +32,39 @@ struct ComposeEditorPane: View {
                     caretRect: $caretRect,
                     textInset: textInset,
                     font: fontSettings.uiFont(for: .body),
-                    isEditable: model.isEditable
+                    isEditable: model.isEditable,
+                    // The keyboard would come up behind the question.
+                    focusesWhenEditable: !model.isRecoveryOffered
                 )
 
                 if model.mentionSearch.isShowingSuggestions {
+                    let panel = ComposeMentionPanelPlacement.frame(
+                        caretRect: caretRect,
+                        editorSize: proxy.size,
+                        rowCount: model.mentionSearch.suggestions.count,
+                        rowHeight: mentionRowHeight
+                    )
                     ComposeMentionSuggestionsPanel(
                         suggestions: model.mentionSearch.suggestions,
                         isLoading: model.mentionSearch.isLoading,
                         onSelect: model.insertMention
                     )
-                    .frame(
-                        width: ComposeMentionPanelPlacement.width(in: proxy.size.width),
-                        alignment: .leading
-                    )
-                    .offset(
-                        x: ComposeMentionPanelPlacement.x(
-                            caretRect: caretRect,
-                            editorWidth: proxy.size.width
-                        ),
-                        y: ComposeMentionPanelPlacement.y(
-                            caretRect: caretRect,
-                            editorHeight: proxy.size.height,
-                            suggestionCount: model.mentionSearch.suggestions.count
-                        )
-                    )
+                    .frame(width: panel.width, height: panel.height)
+                    .offset(x: panel.minX, y: panel.minY)
                     .zIndex(1)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .topLeading)))
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .opacity.combined(with: .scale(scale: 0.98, anchor: .topLeading))
+                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding()
+        .padding(.horizontal)
+        .padding(.vertical, verticalSizeClass == .compact ? 4 : 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The list may reach past a very short editor and has to cover what is there.
+        .zIndex(1)
     }
 }

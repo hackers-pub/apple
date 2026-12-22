@@ -1,5 +1,25 @@
 import Foundation
 
+struct ComposeLanguage: Identifiable, Equatable {
+    let code: String
+    /// The name in the language of the app.
+    let name: String
+    /// The name its speakers use.
+    let nativeName: String
+
+    var id: String {
+        code
+    }
+
+    func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty
+            || name.localizedStandardContains(query)
+            || nativeName.localizedStandardContains(query)
+            || code.lowercased().hasPrefix(query.lowercased())
+    }
+}
+
 /// The languages a post can be written in.
 enum ComposeLanguageCatalog {
     static let codes = [
@@ -27,8 +47,20 @@ enum ComposeLanguageCatalog {
         "zh-HK", "zh-MO", "zh-TW", "zu"
     ]
 
-    static func displayName(for code: String) -> String {
-        guard let name = Locale(identifier: code).localizedString(forIdentifier: code) else { return code }
-        return "\(name) (\(code))"
+    static func displayName(for code: String, in locale: Locale = .current) -> String {
+        locale.localizedString(forIdentifier: code) ?? code
+    }
+
+    /// Every language, sorted by its name in `locale`.
+    static func languages(in locale: Locale) -> [ComposeLanguage] {
+        codes
+            .map { code in
+                ComposeLanguage(
+                    code: code,
+                    name: displayName(for: code, in: locale),
+                    nativeName: displayName(for: code, in: Locale(identifier: code))
+                )
+            }
+            .sorted { $0.name.compare($1.name, options: .caseInsensitive, locale: locale) == .orderedAscending }
     }
 }

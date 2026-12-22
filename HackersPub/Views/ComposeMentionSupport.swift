@@ -194,34 +194,52 @@ enum ComposeMentionSupport {
     }
 }
 
+/// Puts the mention list next to the cursor without ever covering the line being typed.
 enum ComposeMentionPanelPlacement {
-    static let rowHeight: CGFloat = 62
-    static let maximumListHeight: CGFloat = 248
+    static let gap: CGFloat = 8
+    static let maximumRowCount = 4
+    static let minimumWidth: CGFloat = 220
+    static let maximumWidth: CGFloat = 380
 
-    static func estimatedHeight(suggestionCount: Int) -> CGFloat {
-        guard suggestionCount > 0 else { return 52 }
-        return min(CGFloat(suggestionCount) * rowHeight, maximumListHeight)
-    }
-
-    static func width(in editorWidth: CGFloat) -> CGFloat {
-        max(220, min(editorWidth, 380))
-    }
-
-    static func x(caretRect: CGRect, editorWidth: CGFloat) -> CGFloat {
-        let panelWidth = width(in: editorWidth)
-        let proposedX = caretRect.minX - 8
-        return min(max(0, proposedX), max(0, editorWidth - panelWidth))
-    }
-
-    static func y(
+    /// `caretRect` and the result are both relative to the visible part of the editor.
+    static func frame(
         caretRect: CGRect,
-        editorHeight: CGFloat,
-        suggestionCount: Int
-    ) -> CGFloat {
-        let proposedY = caretRect.maxY + 14
-        let estimatedHeight = estimatedHeight(suggestionCount: suggestionCount)
-        let maxY = max(8, editorHeight - estimatedHeight - 8)
-        return min(max(8, proposedY), maxY)
+        editorSize: CGSize,
+        rowCount: Int,
+        rowHeight: CGFloat
+    ) -> CGRect {
+        // A line scrolled out of view counts as sitting at the edge it left through.
+        let lineTop = min(max(0, caretRect.minY), editorSize.height)
+        let lineBottom = min(max(0, caretRect.maxY), editorSize.height)
+        let spaceBelow = editorSize.height - lineBottom - gap
+        let spaceAbove = lineTop - gap
+
+        // A phone in landscape with the keyboard up: beside the cursor is the only place left.
+        if max(spaceBelow, spaceAbove) < rowHeight,
+           let frame = frameBesideCaret(caretRect: caretRect, editorSize: editorSize) {
+            return frame
+        }
+
+        let width = max(minimumWidth, min(editorSize.width, maximumWidth))
+        let x = min(max(0, caretRect.minX - gap), max(0, editorSize.width - width))
+        // While searching, one row holds the status.
+        let wantedHeight = CGFloat(min(max(rowCount, 1), maximumRowCount)) * rowHeight
+        let isBelow = wantedHeight <= spaceBelow || spaceBelow >= spaceAbove
+        // One row stays readable even when the editor is shorter than that.
+        let height = max(rowHeight, min(wantedHeight, isBelow ? spaceBelow : spaceAbove))
+        let y = isBelow ? lineBottom + gap : lineTop - gap - height
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    private static func frameBesideCaret(caretRect: CGRect, editorSize: CGSize) -> CGRect? {
+        let spaceAfter = editorSize.width - caretRect.maxX - gap
+        if spaceAfter >= minimumWidth {
+            let width = min(spaceAfter, maximumWidth)
+            return CGRect(x: editorSize.width - width, y: 0, width: width, height: editorSize.height)
+        }
+        let spaceBefore = caretRect.minX - gap
+        guard spaceBefore >= minimumWidth else { return nil }
+        return CGRect(x: 0, y: 0, width: min(spaceBefore, maximumWidth), height: editorSize.height)
     }
 }
 

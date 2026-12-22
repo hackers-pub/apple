@@ -8,9 +8,13 @@ struct ComposeView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: ComposeModel
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var editingPhotoAttachment: PhotoAttachmentEditorTarget?
+    @State private var isChoosingLanguage = false
 
     init(
         replyToPostId: String? = nil,
@@ -36,6 +40,23 @@ struct ComposeView: View {
             : NSLocalizedString("nav.newPost", comment: "New post navigation title")
     }
 
+    /// A phone in landscape. With the keyboard up, only a few lines of height are left.
+    private var isShort: Bool {
+        verticalSizeClass == .compact
+    }
+
+    private var usesSettingsMenu: Bool {
+        isShort || dynamicTypeSize.isAccessibilitySize
+    }
+
+    private var hasPhotos: Bool {
+        !model.photoAttachments.isEmpty || model.isLoadingPhotos
+    }
+
+    private var paneTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98))
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -47,49 +68,56 @@ struct ComposeView: View {
                         onRetry: model.reloadReplyContext
                     )
                 }
-                if model.quotedPostId != nil {
-                    ComposeQuotedPostSection(
-                        post: model.quotedPost,
-                        isLoading: model.isLoadingQuotedPost,
-                        didFailToLoad: model.didFailToLoadQuotedPost
-                    )
+                if !isShort {
+                    quotedPost
+                    ComposeModePicker(isPreviewing: $model.isPreviewing)
+                        .padding(.horizontal)
+                        .padding(.top, 8)
                 }
 
-                Picker(
-                    NSLocalizedString("compose.mode.edit", comment: "Mode picker"),
-                    selection: $model.isPreviewing
-                ) {
-                    Text(NSLocalizedString("compose.mode.edit", comment: "Edit mode")).tag(false)
-                    Text(NSLocalizedString("compose.mode.preview", comment: "Preview mode")).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.top, 8)
+                // One layout for both orientations, so that rotating keeps the text view and its focus.
+                let layout = isShort
+                    ? AnyLayout(HStackLayout(spacing: 0))
+                    : AnyLayout(VStackLayout(spacing: 0))
+                layout {
+                    ZStack {
+                        if model.isPreviewing {
+                            ComposePreviewPane(content: model.content)
+                                .transition(paneTransition)
+                        } else {
+                            ComposeEditorPane(model: model)
+                                .transition(paneTransition)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.25), value: model.isPreviewing)
+                    // Room for a few lines. In portrait, everything else shares the rest and scrolls.
+                    .frame(minHeight: isShort ? nil : 110)
 
-                ZStack {
-                    if model.isPreviewing {
-                        ComposePreviewPane(content: model.content)
-                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    if isShort {
+                        if model.quotedPostId != nil || hasPhotos {
+                            ScrollView {
+                                VStack(spacing: 0) {
+                                    photos
+                                    quotedPost
+                                }
+                            }
+                            .containerRelativeFrame(.horizontal, count: 5, span: 2, spacing: 0)
+                        }
                     } else {
-                        ComposeEditorPane(model: model)
-                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                        ViewThatFits(in: .vertical) {
+                            photosAndSettings
+                            ScrollView {
+                                photosAndSettings
+                            }
+                        }
+                        .layoutPriority(1)
                     }
                 }
-                .animation(.easeInOut(duration: 0.25), value: model.isPreviewing)
 
-                if !model.photoAttachments.isEmpty || model.isLoadingPhotos {
-                    ComposePhotoAttachmentsSection(
-                        attachments: $model.photoAttachments,
-                        isLoading: model.isLoadingPhotos,
-                        isDisabled: model.isBusy,
-                        onEdit: { editingPhotoAttachment = PhotoAttachmentEditorTarget(id: $0) },
-                        onDelete: model.removePhoto
-                    )
+                if !model.isSubmitting {
+                    ComposePublishBlockerView(blocker: model.publishBlocker)
+                        .layoutPriority(1)
                 }
-
-                Divider()
-
-                ComposeSettingsSection(model: model)
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -127,12 +155,26 @@ struct ComposeView: View {
                 addPhotos(newItems)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: requestDismiss) {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel(NSLocalizedString("compose.cancel", comment: "Cancel button"))
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(
+                        NSLocalizedString("compose.cancel", comment: "Cancel button"),
+                        systemImage: "xmark",
+                        action: requestDismiss
+                    )
                     .disabled(model.isBusy)
+                }
+
+                if isShort {
+                    ToolbarItem(placement: .principal) {
+                        ComposeModePicker(isPreviewing: $model.isPreviewing)
+                            .fixedSize()
+                    }
+                }
+
+                if usesSettingsMenu {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ComposeSettingsMenu(model: model, onChooseLanguage: chooseLanguage)
+                    }
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -141,18 +183,22 @@ struct ComposeView: View {
                         maxSelectionCount: max(1, model.remainingPhotoCapacity),
                         matching: .images
                     ) {
-                        Image(systemName: "photo.badge.plus")
+                        Label(
+                            NSLocalizedString("compose.photos.add", comment: "Add photos button"),
+                            systemImage: "photo.badge.plus"
+                        )
                     }
-                    .accessibilityLabel(NSLocalizedString("compose.photos.add", comment: "Add photos button"))
                     .disabled(!model.isEditable || model.remainingPhotoCapacity == 0)
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(action: { publish() }) {
-                        Label(NSLocalizedString("compose.post", comment: "Post button"), systemImage: "paperplane")
-                            .labelStyle(.iconOnly)
+                    Button(
+                        NSLocalizedString("compose.post", comment: "Post button"),
+                        systemImage: "paperplane"
+                    ) {
+                        publish()
                     }
-                    .accessibilityLabel(NSLocalizedString("compose.post", comment: "Post button"))
+                    .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityHint(model.publishBlocker?.message ?? "")
                     .disabled(!model.canPost || model.isBusy)
                 }
@@ -195,6 +241,9 @@ struct ComposeView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
             }
+            .sheet(isPresented: $isChoosingLanguage) {
+                ComposeLanguagePickerSheet(selection: $model.language)
+            }
             .sheet(item: $editingPhotoAttachment) { target in
                 if let index = model.photoAttachments.firstIndex(where: { $0.id == target.id }) {
                     ComposePhotoAttachmentDetailsSheet(
@@ -223,6 +272,45 @@ struct ComposeView: View {
             }
             .interactiveDismissDisabled(model.isDismissalBlocked)
         }
+    }
+
+    @ViewBuilder
+    private var quotedPost: some View {
+        if model.quotedPostId != nil {
+            ComposeQuotedPostSection(
+                post: model.quotedPost,
+                isLoading: model.isLoadingQuotedPost,
+                didFailToLoad: model.didFailToLoadQuotedPost
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var photos: some View {
+        if hasPhotos {
+            ComposePhotoAttachmentsSection(
+                attachments: model.photoAttachments,
+                isLoading: model.isLoadingPhotos,
+                isDisabled: model.isBusy,
+                usesRows: isShort,
+                onEdit: { editingPhotoAttachment = PhotoAttachmentEditorTarget(id: $0) },
+                onDelete: model.removePhoto
+            )
+        }
+    }
+
+    private var photosAndSettings: some View {
+        VStack(spacing: 0) {
+            photos
+            if !usesSettingsMenu {
+                Divider()
+                ComposeSettingsSection(model: model, onChooseLanguage: chooseLanguage)
+            }
+        }
+    }
+
+    private func chooseLanguage() {
+        isChoosingLanguage = true
     }
 
     private func requestDismiss() {
