@@ -390,7 +390,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             } else {
                 candidate = nil
             }
-            guard let candidate, HTMLWebNavigationPolicy.isAllowedUserURL(candidate) else {
+            guard let candidate, HTMLContentLink.isOpenable(candidate) else {
                 return nil
             }
             return candidate

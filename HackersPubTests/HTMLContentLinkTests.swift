@@ -86,6 +86,60 @@ struct HTMLContentLinkTests {
         #expect(opener.opened == [url, url, url, url])
     }
 
+    // MARK: - Menus and previews
+
+    nonisolated static let signInLinks = [
+        "https://hackers.pub/sign/in/0f1e2d3c?code=ABC", "https://hackers.pub/verify?token=t&code=c"
+    ]
+
+    @Test(arguments: signInLinks)
+    func signInLinksInFeedTextHaveNoTapMenuOrPreview(_ rawURL: String) throws {
+        let coordinator = InteractiveHTMLTextView(html: "", height: .constant(0)).makeCoordinator()
+        let label = SelfSizingHTMLLabel()
+        label.frame = CGRect(x: 0, y: 0, width: 320, height: 60)
+        label.numberOfLines = 0
+        coordinator.label = label
+        let interaction = UIContextMenuInteraction(delegate: coordinator)
+        func menu(for address: String) throws -> UIContextMenuConfiguration? {
+            label.attributedText = NSAttributedString(
+                string: "Click here",
+                attributes: [.font: UIFont.systemFont(ofSize: 17), .link: try #require(URL(string: address))]
+            )
+            label.layoutIfNeeded()
+            return coordinator.contextMenuInteraction(
+                interaction,
+                configurationForMenuAtLocation: CGPoint(x: 20, y: 12)
+            )
+        }
+
+        #expect(try menu(for: "https://example.com/post") != nil)
+        #expect(try menu(for: rawURL) == nil)
+        #expect(coordinator.linkTarget(at: CGPoint(x: 20, y: 12)) == nil)
+    }
+
+    @Test(arguments: signInLinks)
+    func signInLinksAreNotLinksInRenderedText(_ rawURL: String) throws {
+        let source = NSAttributedString(string: "sign in", attributes: [.link: try #require(URL(string: rawURL))])
+        #expect(HTMLTextRenderer.links(in: source).isEmpty, "VoiceOver gets no action")
+
+        let rendered = HTMLTextRenderer.styledAttributedString(from: source, uiFont: .systemFont(ofSize: 17), uiColor: .label)
+        #expect(rendered.attribute(.link, at: 0, effectiveRange: nil) == nil)
+    }
+
+    @Test(arguments: signInLinks)
+    func signInLinksInWebViewsHaveNoPreview(_ rawURL: String) throws {
+        let url = try #require(URL(string: rawURL))
+        let allowed = try #require(URL(string: "https://example.com/post"))
+        let web = HTMLWebView(html: "", height: .constant(0)).makeCoordinator()
+        #expect(web.normalizedURL(from: allowed.absoluteString) == allowed)
+        #expect(web.normalizedURL(from: rawURL) == nil)
+
+        let markdown = MarkdownPreviewView(html: "", isLoading: .constant(false)).makeCoordinator()
+        #expect(markdown.contextMenuConfiguration(forLink: allowed) != nil)
+        #expect(markdown.contextMenuConfiguration(forLink: url) == nil)
+        #expect(markdown.contextMenuConfiguration(forLink: nil) == nil)
+    }
+
     // MARK: - VoiceOver
 
     @Test

@@ -230,7 +230,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
         /// link must be refused here and in `menuConfiguration(for:defaultMenu:)`.
         func primaryAction(for content: UITextItem.Content, defaultAction: UIAction) -> UIAction? {
             guard case let .link(url) = content else { return defaultAction }
-            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return nil }
+            guard HTMLContentLink.isOpenable(url) else { return nil }
             return UIAction { [weak self] _ in
                 self?.route(url: url)
             }
@@ -240,7 +240,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
             for content: UITextItem.Content,
             defaultMenu: UIMenu
         ) -> UITextItem.MenuConfiguration? {
-            if case let .link(url) = content, !HTMLWebNavigationPolicy.isAllowedUserURL(url) {
+            if case let .link(url) = content, !HTMLContentLink.isOpenable(url) {
                 return nil
             }
             return UITextItem.MenuConfiguration(menu: defaultMenu)

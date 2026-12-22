@@ -66,7 +66,9 @@ struct HTMLTextInteractionPolicyTests {
         "shortcuts://run-shortcut?name=pwn",
         "hackerspub://post/123",
         "javascript:alert(1)",
-        "file:///etc/passwd"
+        "file:///etc/passwd",
+        "https://hackers.pub/sign/in/0f1e2d3c?code=ABC",
+        "https://hackers.pub/verify?token=t&code=c"
     ])
     func selectableCoordinatorRejectsDisallowedSchemesAcrossAllInteractions(_ rawURL: String) throws {
         let preference = HTMLTestInAppBrowserPreference()

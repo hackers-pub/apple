@@ -12,6 +12,15 @@ private struct RelationshipStub: ActorRelationshipServicing {
 }
 
 @MainActor
+private final class SignedInAccount {
+    var session: AuthSessionIdentity
+
+    init(session: AuthSessionIdentity) {
+        self.session = session
+    }
+}
+
+@MainActor
 struct HTMLRelationshipMenuTests {
     private nonisolated static func snapshot(_ state: ViewerFollowState, blocks: Bool = false) -> ActorRelationshipSnapshot {
         ActorRelationshipSnapshot(actorID: "actor", followState: state, followsViewer: false, viewerBlocks: blocks)
@@ -77,5 +86,86 @@ struct HTMLRelationshipMenuTests {
 
         #expect(errors == [UserFacingError(category: .notAllowed, context: .relationship)])
         #expect(await menu.actions(handle: "@ann").first?.title == Self.title("unfollow"))
+    }
+
+    // MARK: - Account changes
+
+    private static let first = AuthSessionIdentity(token: "first", generation: 1)
+    private static let second = AuthSessionIdentity(token: "second", generation: 2)
+
+    /// The answer arrives after another account signed in, whose own data about
+    /// the same actor may already be there.
+    @Test(arguments: [false, true])
+    func anAnswerForThePreviousAccountIsDiscarded(newAccountKnowsActor: Bool) async {
+        let coordinator = ActorRelationshipCoordinator(service: RelationshipStub(result: .failure(.notAllowed)))
+        let signedIn = SignedInAccount(session: Self.first)
+        var switchesAccount = true
+        let menu = HTMLRelationshipMenu(coordinator: coordinator, fetch: { _ in
+            guard switchesAccount else {
+                return HTMLRelationshipMenu.Actor(isViewer: false, relationship: Self.snapshot(.none))
+            }
+            switchesAccount = false
+            signedIn.session = Self.second
+            coordinator.reset()
+            if newAccountKnowsActor {
+                coordinator.seed(Self.snapshot(.pending), generation: coordinator.beginFetch())
+            }
+            return HTMLRelationshipMenu.Actor(isViewer: false, relationship: Self.snapshot(.accepted, blocks: true))
+        }, currentSession: { signedIn.session })
+
+        #expect(await menu.actions(handle: "@ann").isEmpty)
+        #expect(coordinator.snapshot(for: "actor") == (newAccountKnowsActor ? Self.snapshot(.pending) : nil))
+        #expect(coordinator.blockedActorIDs.isEmpty)
+
+        // The next menu asks again, for the new account.
+        #expect(await menu.actions(handle: "@ann").map(\.title) == [Self.title("follow"), Self.title("block")])
+    }
+
+    @Test
+    func aResetAloneAlsoDiscardsTheAnswer() async {
+        let coordinator = ActorRelationshipCoordinator(service: RelationshipStub(result: .failure(.notAllowed)))
+        let menu = HTMLRelationshipMenu(coordinator: coordinator, fetch: { _ in
+            coordinator.reset()
+            return HTMLRelationshipMenu.Actor(isViewer: false, relationship: Self.snapshot(.accepted))
+        }, currentSession: { Self.first })
+
+        #expect(await menu.actions(handle: "@ann").isEmpty)
+        #expect(coordinator.snapshot(for: "actor") == nil)
+    }
+
+    @Test
+    func aRememberedActorIsNotReusedForAnotherAccount() async {
+        let coordinator = ActorRelationshipCoordinator(service: RelationshipStub(result: .failure(.notAllowed)))
+        let signedIn = SignedInAccount(session: Self.first)
+        let menu = HTMLRelationshipMenu(coordinator: coordinator, fetch: { _ in
+            HTMLRelationshipMenu.Actor(isViewer: signedIn.session == Self.second, relationship: Self.snapshot(.none))
+        }, currentSession: { signedIn.session })
+        #expect(await menu.actions(handle: "@ann").count == 2)
+
+        signedIn.session = Self.second
+        coordinator.reset()
+        coordinator.seed(Self.snapshot(.none), generation: coordinator.beginFetch())
+
+        #expect(await menu.actions(handle: "@ann").isEmpty)
+    }
+
+    @Test
+    func aTapBindsTheAccountBeforeAnythingElseRuns() async throws {
+        var bindings = 0
+        let coordinator = ActorRelationshipCoordinator(
+            service: RelationshipStub(result: .success(Self.snapshot(.accepted))),
+            currentBinding: {
+                bindings += 1
+                return AuthRequestCredentialBinding { _ in }
+            }
+        )
+        let menu = HTMLRelationshipMenu(coordinator: coordinator, fetch: { _ in
+            HTMLRelationshipMenu.Actor(isViewer: false, relationship: Self.snapshot(.none))
+        })
+        let follow = try #require(await menu.actions(handle: "@ann").first)
+
+        follow.performWithSender(nil, target: nil)
+
+        #expect(bindings == 1)
     }
 }

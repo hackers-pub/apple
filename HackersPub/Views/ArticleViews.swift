@@ -104,7 +104,7 @@ struct ArticleSummaryCard<P: PostProtocol>: View {
                 Label(NSLocalizedString("article.read", comment: "Read article action"), systemImage: "doc.text")
             }
 
-            if let url = post.resolvedShareURL, HTMLWebNavigationPolicy.isAllowedUserURL(url) {
+            if let url = post.resolvedShareURL, HTMLContentLink.isOpenable(url) {
                 Button {
                     externalURLRouter.open(url)
                 } label: {

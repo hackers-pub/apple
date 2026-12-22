@@ -1,3 +1,4 @@
+import SafariServices
 import SwiftUI
 import WebKit
 
@@ -178,6 +179,34 @@ struct MarkdownPreviewView: UIViewRepresentable {
                 navigationCoordinator: navigationCoordinator,
                 externalURLRouter: externalURLRouter
             ).open(url)
+        }
+
+        func webView(
+            _: WKWebView,
+            contextMenuConfigurationForElement element: WKContextMenuElementInfo,
+            completionHandler: @escaping @MainActor @Sendable (UIContextMenuConfiguration?) -> Void
+        ) {
+            completionHandler(contextMenuConfiguration(forLink: element.linkURL))
+        }
+
+        func webView(
+            _: WKWebView,
+            contextMenuForElement element: WKContextMenuElementInfo,
+            willCommitWithAnimator animator: any UIContextMenuInteractionCommitAnimating
+        ) {
+            guard let url = element.linkURL else { return }
+            animator.addCompletion { [weak self] in
+                self?.route(url: url)
+            }
+        }
+
+        /// WebKit's own menu would preview any link, including one that signs in.
+        func contextMenuConfiguration(forLink url: URL?) -> UIContextMenuConfiguration? {
+            guard let url, HTMLContentLink.isOpenable(url) else { return nil }
+            return UIContextMenuConfiguration(
+                previewProvider: { SafariPreviewPolicy.url(for: url).map { SFSafariViewController(url: $0) } },
+                actionProvider: { UIMenu(children: $0) }
+            )
         }
 
         func webView(

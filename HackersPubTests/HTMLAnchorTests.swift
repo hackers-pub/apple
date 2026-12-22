@@ -24,6 +24,35 @@ struct HTMLAnchorTests {
         #expect(HTMLAnchorLadder.layout([]).steps.isEmpty)
     }
 
+    @Test
+    func voiceOverReachesContentsEntriesAsButtons() async throws {
+        var selected: [String] = []
+        let host = RendererViewHost(
+            ArticleTOCPanel(items: [ArticleTOCItem(id: "s1", title: "First heading", level: 1, children: [])]) {
+                selected.append($0)
+            }
+        )
+        defer { host.close() }
+        let window = try #require(try await host.firstSubview(ofType: UIView.self).window)
+
+        // SwiftUI builds accessibility elements only while an assistive client is active.
+        let automation = try AccessibilityAutomation()
+        defer { automation.restore() }
+        try await waitForRenderer { accessibilityElement(labeled: "First heading", in: window) != nil }
+        let entry = try #require(accessibilityElement(labeled: "First heading", in: window))
+        #expect(entry.accessibilityTraits.contains(.button))
+        #expect(entry.accessibilityActivate())
+        #expect(selected == ["s1"])
+    }
+
+    private func accessibilityElement(labeled label: String, in root: NSObject, depth: Int = 0) -> NSObject? {
+        if root.isAccessibilityElement, root.accessibilityLabel == label { return root }
+        guard depth < 40 else { return nil }
+        let elements = (root.accessibilityElements ?? []).compactMap { $0 as? NSObject }
+        let children = elements + ((root as? UIView)?.subviews ?? [])
+        return children.lazy.compactMap { accessibilityElement(labeled: label, in: $0, depth: depth + 1) }.first
+    }
+
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
     func contentsFootnotesAndBackLinksLandOnTheirTargets(_ direction: LayoutDirection) async throws {
         let article = try await ArticlePage(direction: direction)
@@ -38,6 +67,29 @@ struct HTMLAnchorTests {
         try await article.expectTop(of: "fn1")
         try await article.follow(linkID: "back")
         try await article.expectTop(of: "ref")
+    }
+}
+
+/// Tells the test process that an assistive client is active, as UI tests do.
+@MainActor
+private struct AccessibilityAutomation {
+    private typealias Getter = @convention(c) () -> Int32
+    private typealias Setter = @convention(c) (Int32) -> Void
+
+    private let previous: Int32
+    private let set: Setter
+
+    init() throws {
+        let library = try #require(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW))
+        let getter = try #require(dlsym(library, "_AXSAutomationEnabled"))
+        let setter = try #require(dlsym(library, "_AXSSetAutomationEnabled"))
+        previous = unsafeBitCast(getter, to: Getter.self)()
+        set = unsafeBitCast(setter, to: Setter.self)
+        set(1)
+    }
+
+    func restore() {
+        set(previous)
     }
 }
 

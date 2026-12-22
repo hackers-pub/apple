@@ -37,7 +37,7 @@ struct HTMLContentLink {
 
     /// Content must never complete a sign-in: the challenge in such a link could
     /// belong to whoever wrote the post.
-    static func isOpenable(_ url: URL) -> Bool {
+    nonisolated static func isOpenable(_ url: URL) -> Bool {
         guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return false }
         if case .signInVerification = HackersPubURLRouter.resolve(url) { return false }
         return true

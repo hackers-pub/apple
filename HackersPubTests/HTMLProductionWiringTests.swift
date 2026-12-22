@@ -506,7 +506,8 @@ struct HTMLProductionWiringTests {
         var measuredHeight: CGFloat = 0
         let host = RendererViewHost(
             HTMLWebView(
-                html: "<p>plain</p><a href=\"https://example.com/post\">link</a>",
+                html: "<p>plain</p><a href=\"https://example.com/post\">link</a>"
+                    + "<h2 id=\"s\"><a href=\"https://hackers.pub/verify?token=t&amp;code=c\">sign in</a></h2>",
                 height: Binding(get: { measuredHeight }, set: { measuredHeight = $0 })
             )
         )
@@ -530,6 +531,12 @@ struct HTMLProductionWiringTests {
         }
         #expect(coordinator.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) != nil)
 
+        try await press("h2 a")
+        try await waitForRenderer { coordinator.fallbackPressedLinkURL() == nil }
+        #expect(coordinator.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) == nil)
+
+        try await press("a")
+        try await waitForRenderer { coordinator.fallbackPressedLinkURL() != nil }
         try await press("p")
         try await waitForRenderer { coordinator.fallbackPressedLinkURL() == nil }
         #expect(coordinator.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) == nil)
@@ -556,6 +563,38 @@ struct HTMLProductionWiringTests {
             await reloadedText(in: webView) == "long article"
         }
         #expect(coordinator.documentLoadCount == 2)
+    }
+
+    @Test
+    func aRefusedReloadIsNotMadeUpByTheNextUpdate() {
+        let coordinator = HTMLWebView(html: "", height: .constant(0)).makeCoordinator()
+        var now = ContinuousClock.now
+        coordinator.now = { now }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
+        func update(_ html: String) {
+            let key = HTMLWebDocumentKey(
+                measurementVersion: 1, html: html, fontName: "System", sizeMultiplier: 1,
+                useSystemDynamicType: true, dynamicTypeSize: .large, suppressLongPressInteractions: false
+            )
+            coordinator.syncRender(input: .init(documentKey: key, fontSize: 17, cssFontFamily: "system-ui"), in: webView)
+        }
+
+        update("<p>heavy</p>")
+        for _ in 0 ..< 4 { coordinator.webViewWebContentProcessDidTerminate(webView) }
+        #expect(coordinator.documentLoadCount == 4)
+        update("<p>heavy</p>")
+        coordinator.handleLayoutWidthChange(300)
+        #expect(coordinator.documentLoadCount == 4)
+
+        update("<p>another</p>")
+        #expect(coordinator.documentLoadCount == 5)
+        coordinator.webViewWebContentProcessDidTerminate(webView)
+        update("<p>another</p>")
+        #expect(coordinator.documentLoadCount == 5)
+
+        now += .seconds(61)
+        update("<p>another</p>")
+        #expect(coordinator.documentLoadCount == 6)
     }
 
     @Test

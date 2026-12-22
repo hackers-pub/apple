@@ -205,6 +205,10 @@ struct HTMLWebView: UIViewRepresentable {
         private(set) var pendingRenderInput: RenderInput?
         private var loadedRenderInput: RenderInput?
         private var reloadLimiter = HTMLWebProcessReloadLimiter()
+        /// The document that ended its process too often. It stays blank until
+        /// the limiter allows another load.
+        private var refusedDocumentKey: HTMLWebDocumentKey?
+        var now: () -> ContinuousClock.Instant = { .now }
         private(set) var lastObservedWidth: CGFloat = 0
         private(set) var documentLoadCount = 0
         weak var webView: WKWebView?
@@ -235,6 +239,12 @@ struct HTMLWebView: UIViewRepresentable {
                 return
             }
 
+            loadUnlessRefused(input, width: width, in: webView)
+        }
+
+        private func loadUnlessRefused(_ input: RenderInput, width: CGFloat, in webView: WKWebView) {
+            guard refusedDocumentKey != input.documentKey || reloadLimiter.allowsReload(at: now()) else { return }
+            refusedDocumentKey = nil
             performDocumentLoad(input, width: width, in: webView)
         }
 
@@ -250,7 +260,7 @@ struct HTMLWebView: UIViewRepresentable {
                         in: webView
                     )
                 } else {
-                    performDocumentLoad(pendingRenderInput, width: quantizedWidth, in: webView)
+                    loadUnlessRefused(pendingRenderInput, width: quantizedWidth, in: webView)
                 }
                 return
             }
@@ -378,6 +388,7 @@ struct HTMLWebView: UIViewRepresentable {
             renderSession.invalidate()
             lastContentKey = nil
             loadedDocumentKey = nil
+            refusedDocumentKey = nil
             loadedRenderInput = nil
             pendingRenderInput = nil
             lastObservedWidth = 0
@@ -416,9 +427,9 @@ struct HTMLWebView: UIViewRepresentable {
             loadedDocumentKey = nil
             pendingInitialDocumentLoads = 0
 
-            guard let input = pendingRenderInput ?? loadedRenderInput,
-                  reloadLimiter.allowsReload()
-            else {
+            guard let input = pendingRenderInput ?? loadedRenderInput else { return }
+            guard reloadLimiter.allowsReload(at: now()) else {
+                refusedDocumentKey = input.documentKey
                 return
             }
             syncRender(input: input, in: webView)
@@ -683,7 +694,7 @@ struct HTMLWebView: UIViewRepresentable {
         func fallbackPressedLinkURL() -> URL? {
             guard Date().timeIntervalSince(lastPressedLinkAt) <= HTMLWebView.linkPressFallbackWindow,
                   let url = lastPressedLinkURL,
-                  HTMLWebNavigationPolicy.isAllowedUserURL(url)
+                  HTMLContentLink.isOpenable(url)
             else {
                 return nil
             }
@@ -692,7 +703,7 @@ struct HTMLWebView: UIViewRepresentable {
 
         func normalizedURL(from rawURL: String) -> URL? {
             guard let url = HTMLURLNormalizer.normalize(rawURL),
-                  HTMLWebNavigationPolicy.isAllowedUserURL(url)
+                  HTMLContentLink.isOpenable(url)
             else {
                 return nil
             }
