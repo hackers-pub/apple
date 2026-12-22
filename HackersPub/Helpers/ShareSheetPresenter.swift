@@ -101,6 +101,11 @@ struct ShareSheetPresentationCaller {
     }
 
     func present(items: [Any], from view: UIView? = nil) async -> ShareSheetPresentationError? {
+        #if DEBUG
+            // The share sheet fetches a preview of every URL it is given.
+            let urls = items.compactMap { $0 as? URL }
+            if urls.contains(where: E2ELaunchConfiguration.refusesToOpen) { return nil }
+        #endif
         do {
             switch try await presenter.present(items: items, from: view) {
             case .success:

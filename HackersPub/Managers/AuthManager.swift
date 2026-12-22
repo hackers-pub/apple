@@ -151,8 +151,8 @@ class AuthManager {
     private convenience init() {
         self.init(
             client: apolloClient,
-            sessionCredentialStore: KeychainHelper.shared,
-            sessionInvalidationStore: UserDefaultsSessionInvalidationStore.shared,
+            sessionCredentialStore: Self.launchCredentialStore,
+            sessionInvalidationStore: Self.launchInvalidationStore,
             setMonitoringIdentity: { identity in
                 SentrySDK.setUser(identity.map {
                     let user = User(userId: $0.uuid)
@@ -166,6 +166,20 @@ class AuthManager {
         Task {
             await loadSession()
         }
+    }
+
+    private static var launchCredentialStore: any SessionCredentialStore {
+        #if DEBUG
+            if let store = E2ESessionStore.launched { return store }
+        #endif
+        return KeychainHelper.shared
+    }
+
+    private static var launchInvalidationStore: any SessionInvalidationStore {
+        #if DEBUG
+            if let store = E2ESessionStore.launched { return store }
+        #endif
+        return UserDefaultsSessionInvalidationStore.shared
     }
 
     init(

@@ -112,6 +112,10 @@ struct FontSettingsSnapshot: Equatable {
 
         func makeUIView(context: Context) -> WKWebView {
             let webView = WKWebView(frame: .zero, configuration: HTMLWebSecurityConfiguration.make())
+            #if DEBUG
+                // WebKit's own link preview would load the page outside the production blocker.
+                if E2ELaunchConfiguration.current != nil { webView.allowsLinkPreview = false }
+            #endif
             webView.isOpaque = false
             webView.backgroundColor = .clear
             webView.navigationDelegate = context.coordinator

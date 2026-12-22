@@ -404,6 +404,5 @@ enum ActorRelationshipService {
 
 func actorProfileURL(handle: String) -> URL? {
     let normalized = handle.hasPrefix("@") ? handle : "@\(handle)"
-    let encoded = normalized.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? normalized
-    return URL(string: "https://hackers.pub/\(encoded)")
+    return AppOrigin.current.webURL(path: normalized)
 }

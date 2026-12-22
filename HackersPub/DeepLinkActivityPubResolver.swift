@@ -40,8 +40,6 @@ enum DeepLinkActivityPubResolver {
         )
     }
 
-    private static let baseOrigin = URL(string: "https://hackers.pub")!
-
     static func resolve(
         pageURL: String,
         activityPubURL: String?,
@@ -122,7 +120,7 @@ enum DeepLinkActivityPubResolver {
 
         let resolved: URL?
         if trimmed.hasPrefix("/") {
-            resolved = URL(string: trimmed, relativeTo: baseOrigin)?.absoluteURL
+            resolved = URL(string: trimmed, relativeTo: AppOrigin.current.baseURL)?.absoluteURL
         } else {
             resolved = URL(string: trimmed)
         }

@@ -211,6 +211,9 @@ final class RedirectURLProbe: @unchecked Sendable {
             preconditionFailure("URLSessionConfiguration must support copying")
         }
         copiedConfiguration.timeoutIntervalForRequest = timeoutInterval
+        #if DEBUG
+            E2ELaunchConfiguration.installBlocker(in: copiedConfiguration)
+        #endif
         self.configuration = copiedConfiguration
         self.timeoutInterval = timeoutInterval
     }

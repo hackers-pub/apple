@@ -62,7 +62,7 @@ struct CustomInterceptorProvider: InterceptorProvider {
 }
 
 // Configure Apollo client with custom network transport and persistent SQLite store
-private let url = URL(string: "https://hackers.pub/graphql")!
+private let url = AppOrigin.current.graphQLURL
 private let urlSession: URLSession = {
     // Use a dedicated session that bypasses local HTTP response caching so
     // pull-to-refresh always fetches fresh timeline data from the network.
@@ -73,6 +73,9 @@ private let urlSession: URLSession = {
         "Cache-Control": "no-cache",
         "Pragma": "no-cache"
     ]
+    #if DEBUG
+        E2ELaunchConfiguration.installBlocker(in: configuration)
+    #endif
     return URLSession(configuration: configuration)
 }()
 
@@ -123,10 +126,17 @@ struct ApolloCacheConfiguration: Sendable {
     static let app = ApolloCacheConfiguration(
         fileURL: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent(directoryName, isDirectory: true)
-            .appendingPathComponent(fileName),
+            .appendingPathComponent(appFileName),
         legacyFileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
             .appendingPathComponent(fileName)
     )
+
+    private static var appFileName: String {
+        #if DEBUG
+            if let fileName = E2ELaunchConfiguration.apolloCacheFileName { return fileName }
+        #endif
+        return fileName
+    }
 
     let fileURL: URL?
     let legacyFileURL: URL?

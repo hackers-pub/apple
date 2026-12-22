@@ -126,6 +126,9 @@ final class ExternalURLRouter {
     }
 
     func open(_ url: URL) {
+        #if DEBUG
+            if E2ELaunchConfiguration.refusesToOpen(url) { return }
+        #endif
         switch ExternalURLOpeningPolicy.action(
             for: url,
             useInAppBrowser: useInAppBrowser
@@ -140,6 +143,9 @@ final class ExternalURLRouter {
     }
 
     func openInApp(_ url: URL) {
+        #if DEBUG
+            if E2ELaunchConfiguration.refusesToOpen(url) { return }
+        #endif
         switch ExternalURLOpeningPolicy.action(
             for: url,
             useInAppBrowser: true,

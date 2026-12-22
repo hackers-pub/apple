@@ -216,7 +216,7 @@ enum DeepLinkPostResolver {
         guard segment.hasPrefix("@") else { return nil }
         let handle = String(segment.dropFirst())
         guard !handle.isEmpty else { return nil }
-        return handle.contains("@") ? handle : "\(handle)@hackers.pub"
+        return handle.contains("@") ? handle : "\(handle)@\(AppOrigin.current.handleHost)"
     }
 
     private static func normalizedHandle(_ value: String) -> String {

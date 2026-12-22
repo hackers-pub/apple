@@ -54,6 +54,9 @@ enum HTMLWebNavigationPolicy {
         else {
             return false
         }
+        #if DEBUG
+            if E2ELaunchConfiguration.refusesProduction(url) { return false }
+        #endif
         return true
     }
 }

@@ -64,6 +64,9 @@ enum RendererWebViewNavigationPolicy {
 
 enum SafariPreviewPolicy {
     static func url(for url: URL) -> URL? {
-        ExternalURLOpeningPolicy.isWebURL(url) ? url : nil
+        #if DEBUG
+            if E2ELaunchConfiguration.refusesToOpen(url) { return nil }
+        #endif
+        return ExternalURLOpeningPolicy.isWebURL(url) ? url : nil
     }
 }

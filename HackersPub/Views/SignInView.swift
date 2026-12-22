@@ -139,7 +139,7 @@ struct SignInView: View {
         defer { isLoading = false }
 
         do {
-            let verifyUrl = "https://hackers.pub/sign/in/{token}?code={code}"
+            let verifyUrl = "\(AppOrigin.current.baseURL.absoluteString)/sign/in/{token}?code={code}"
 
             let token = try await authManager.loginByUsername(
                 username: username,

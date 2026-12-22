@@ -1,8 +1,6 @@
 import Foundation
 
 enum HackersPubURLRouter {
-    private static let host = "hackers.pub"
-    private static let supportedHosts: Set<String> = [host, "www.hackers.pub"]
     private static let customScheme = "hackerspub"
     private static let uuidPattern = #"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"#
     private static let yearPattern = #"^\d{4}$"#
@@ -35,9 +33,13 @@ enum HackersPubURLRouter {
     }
 
     static func isHackersPubWebURL(_ url: URL) -> Bool {
+        let origin = AppOrigin.current
+        // Production also answers on www and on plain HTTP; any other origin has exactly one form.
+        guard origin == .production else { return origin.contains(url) }
+
         guard let scheme = url.scheme?.lowercased() else { return false }
         guard let urlHost = url.host?.lowercased() else { return false }
-        guard supportedHosts.contains(urlHost) else { return false }
+        guard urlHost == origin.host || urlHost == "www.\(origin.host)" else { return false }
 
         switch scheme {
         case "https":
@@ -256,9 +258,20 @@ enum HackersPubURLRouter {
         }
         guard let authority = CustomSchemeAuthority(components: components) else { return nil }
 
-        var segments = authority.segment.map { [$0] } ?? []
+        var segments = authority.segment.map { [$0 + originPortSuffix(for: components)] } ?? []
         segments.append(contentsOf: DeepLinkURLPath.decodedSegments(from: url))
         return segments
+    }
+
+    /// Handles carry no port, except those of an origin that has one, such as `@alice@localhost:18620`.
+    private static func originPortSuffix(for components: URLComponents) -> String {
+        let origin = AppOrigin.current
+        guard let port = origin.port,
+              components.user != nil,
+              components.port == port,
+              components.host?.lowercased() == origin.host
+        else { return "" }
+        return ":\(port)"
     }
 
     private static func postURL(fromCustomSchemeSegments segments: [String]) -> String? {
@@ -266,9 +279,11 @@ enum HackersPubURLRouter {
         let encodedSegments = segments.map {
             $0.addingPercentEncoding(withAllowedCharacters: allowedCharacters) ?? $0
         }
+        let origin = AppOrigin.current
         var components = URLComponents()
-        components.scheme = "https"
-        components.host = host
+        components.scheme = origin.baseURL.scheme
+        components.host = origin.host
+        components.port = origin.port
         components.percentEncodedPath = "/" + encodedSegments.joined(separator: "/")
         return components.url?.absoluteString
     }
@@ -281,7 +296,7 @@ enum HackersPubURLRouter {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let handle = trimmed.hasPrefix("@") ? String(trimmed.dropFirst()) : trimmed
         guard !handle.isEmpty else { return nil }
-        return handle.contains("@") ? handle : "\(handle)@\(host)"
+        return handle.contains("@") ? handle : "\(handle)@\(AppOrigin.current.handleHost)"
     }
 
     private static func queryValue(_ name: String, in url: URL) -> String? {

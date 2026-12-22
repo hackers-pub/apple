@@ -20,6 +20,9 @@ struct HackersPubApp: App {
     @State private var browserSheetPresentation = BrowserSheetPresentationAdapter(router: .shared)
 
     init() {
+        #if DEBUG
+            E2ELaunchConfiguration.installAtLaunch()
+        #endif
         setupSentry()
         UserDefaults.standard.register(defaults: [
             "markdownMaxLength": 300
@@ -32,7 +35,11 @@ struct HackersPubApp: App {
     var body: some Scene {
         WindowGroup {
             SentryTracedView("Home") {
-                ContentView()
+                #if DEBUG
+                    E2EPreparationGate { ContentView() }
+                #else
+                    ContentView()
+                #endif
             }
                 .environment(authManager)
                 .environment(navigationCoordinator)
@@ -70,6 +77,9 @@ struct HackersPubApp: App {
     }
 
     private func setupSentry() {
+        #if DEBUG
+            guard E2ELaunchConfiguration.current == nil else { return }
+        #endif
         guard let dsn = Bundle.main.object(forInfoDictionaryKey: "SentryDSN") as? String,
               !dsn.isEmpty else { return }
         let gitCommit = Bundle.main.object(forInfoDictionaryKey: "SentryGitCommit") as? String
