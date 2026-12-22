@@ -2,8 +2,17 @@ import SwiftUI
 
 /// Tells at the top of a feed that its rows could not be refreshed.
 struct RefreshErrorBanner: View {
-    let error: UserFacingError
-    let retry: () -> Void
+    private let text: String
+    private let retry: () -> Void
+
+    init(message: String, retry: @escaping () -> Void) {
+        text = message
+        self.retry = retry
+    }
+
+    init(error: UserFacingError, retry: @escaping () -> Void) {
+        self.init(message: error.localizedDescription, retry: retry)
+    }
 
     var body: some View {
         // Side by side when the text fits, stacked for large text sizes.
@@ -27,7 +36,7 @@ struct RefreshErrorBanner: View {
     }
 
     private var message: some View {
-        Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+        Label(text, systemImage: "exclamationmark.triangle")
             .font(.subheadline)
     }
 

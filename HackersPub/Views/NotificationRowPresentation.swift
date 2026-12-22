@@ -63,11 +63,9 @@ struct NotificationRowPresentation {
         self.post = post
     }
 
-    func message(for notification: NotificationItem) -> NotificationFormattedMessage {
+    func message(for notification: NotificationItem) -> String {
         NotificationMessageFormatter.format(
-            actors: notification.actors.edges.map {
-                NotificationActorDisplayName(nameHTML: $0.node.name, handle: $0.node.handle)
-            },
+            actorNames: notification.actors.edges.map { notificationActorName($0.node) },
             kind: kind,
             hasMoreActors: notification.actors.pageInfo.hasNextPage
         )

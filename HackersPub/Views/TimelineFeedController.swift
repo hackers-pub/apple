@@ -17,6 +17,9 @@ func isTimelineCancellation(_ error: Error) -> Bool {
     return urlError.code == .cancelled
 }
 
+/// The server refuses timeline pages with more posts.
+private let maximumTimelinePageSize = 250
+
 func applyTimelinePostContentEvent<Edge>(
     _ event: PostContentEvent,
     host: PostContentListHost = .timeline,
@@ -39,6 +42,11 @@ func applyTimelinePostContentEvent<Edge>(
     state.removeEdges(withIdentifiers: Set(rowIDs)) { identity($0).rowID }
 }
 
+enum TimelineStalenessPolicy {
+    /// How long a feed counts as current after its top was loaded.
+    static let interval: TimeInterval = 5 * 60
+}
+
 struct TimelineFeedConnection<Edge> {
     let edges: [Edge]
     let pageInfo: TimelinePageInfo
@@ -53,7 +61,7 @@ struct TimelineFeedResponse<Edge> {
 struct TimelineFeedSource<Edge> {
     typealias InitialResponseHandler = @MainActor (TimelineFeedResponse<Edge>) -> Void
     typealias InitialFetcher = @MainActor (@escaping InitialResponseHandler) async throws -> Void
-    typealias RefreshPageFetcher = @MainActor (String?, Int) async throws -> TimelineFeedResponse<Edge>
+    typealias RefreshPageFetcher = @MainActor (_ count: Int) async throws -> TimelineFeedResponse<Edge>
     typealias PaginationFetcher = @MainActor (String) async throws -> TimelineFeedResponse<Edge>
 
     let fetchInitial: InitialFetcher
@@ -80,6 +88,11 @@ final class TimelineFeedController<Edge> {
     private let taskOwner = TimelineViewTaskOwner()
 
     @ObservationIgnored private let visibility: PostRowVisibility
+    @ObservationIgnored private let now: () -> Date
+    /// When the server last told what is at the top of the feed.
+    @ObservationIgnored private var topCheckedAt: Date?
+    /// The server has posts above the loaded ones.
+    private(set) var hasNewPosts = false
 
     private(set) var timelineState = TimelineState<Edge>()
     /// Kept here so that a feed that is switched away from keeps its place.
@@ -101,9 +114,11 @@ final class TimelineFeedController<Edge> {
     init(
         source: TimelineFeedSource<Edge>,
         pageSize: Int = 20,
-        visibility: PostRowVisibility = PostRowVisibility()
+        visibility: PostRowVisibility = PostRowVisibility(),
+        now: @escaping () -> Date = { .now }
     ) {
         self.source = source
+        self.now = now
         self.visibility = visibility
         self.pageSize = pageSize
     }
@@ -157,7 +172,9 @@ final class TimelineFeedController<Edge> {
                 && (self.timelineState.pendingNewerCursor ?? self.timelineState.startCursor) != nil:
                 await self.loadNewerPage()
             default:
-                await self.refresh()
+                // Already in a task of its own. Waiting for another one would keep this request
+                // open after the refresh, and a load of more posts right then would be ignored.
+                await self.performRefresh()
             }
         }
     }
@@ -177,7 +194,13 @@ final class TimelineFeedController<Edge> {
         }
     }
 
+    /// Finishes even if the caller is cancelled: SwiftUI cancels a pull to refresh as soon as the list
+    /// is drawn again, which the start of the refresh itself causes.
     func refresh() async {
+        await Task { await performRefresh() }.value
+    }
+
+    private func performRefresh() async {
         guard let owner = refreshReplayDriver.currentOwner else { return }
 
         if timelineState.edges.isEmpty, timelineState.shouldLoadInitial {
@@ -192,6 +215,34 @@ final class TimelineFeedController<Edge> {
         guard let request else { return }
         _ = await fetchFreshExtent(for: request, owner: owner)
         await continueThroughFilteredPages()
+    }
+
+    /// Looks for posts above a feed that has not been updated for a while. The
+    /// rows stay as they are until the reader asks for the new ones.
+    func checkForNewPosts() async {
+        guard source.host != .bookmarks, !hasNewPosts, !timelineState.isLoading,
+              let checkedAt = topCheckedAt,
+              now().timeIntervalSince(checkedAt) >= TimelineStalenessPolicy.interval
+        else { return }
+        guard let cursor = timelineState.startCursor else {
+            // An empty feed has no place to lose.
+            requestRefresh()
+            return
+        }
+        // A failed check is repeated on the next return.
+        guard let response = try? await seeding({ try await source.fetchNewer(cursor) }),
+              let connection = response.connection,
+              topCheckedAt == checkedAt, timelineState.startCursor == cursor
+        else { return }
+        topCheckedAt = now()
+        hasNewPosts = connection.edges.contains { !isHidden($0) }
+    }
+
+    func showNewPosts() async {
+        await refresh()
+        if !hasNewPosts {
+            scrollPositionID = visibleState.edges.first.map(source.identifier)
+        }
     }
 
     func handlePostContentNotification(_ notification: Notification) {
@@ -251,9 +302,7 @@ final class TimelineFeedController<Edge> {
             else {
                 return
             }
-            outcome = timelineState.edges.isEmpty
-                ? .failure(source.errorFallback)
-                : .partialSuccess(TimelineRefreshWarning.localizedMessage)
+            outcome = timelineState.edges.isEmpty ? .failure(message(for: error)) : .partialSuccess(message(for: error))
         }
     }
 
@@ -279,37 +328,22 @@ final class TimelineFeedController<Edge> {
         let disposition = responseDisposition(for: response)
 
         switch disposition {
-        case .usable:
+        case .usable, .usableWithWarning:
             guard let connection = response.connection else { return .failure(source.errorFallback) }
-            let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
             _ = timelineState.applyRefreshSnapshot(
                 TimelineRefreshSnapshot(
-                    edges: filteredEdges,
+                    edges: timelineState.filteringDeleted(connection.edges, identity: source.identity),
                     pageInfo: connection.pageInfo,
-                    completeness: .authoritative
+                    isPartial: disposition == .usableWithWarning
                 ),
                 identifier: source.identifier,
                 for: request
             )
             receivedUsableResponse = true
-            return .success
-        case let .usableWithWarning(message):
-            guard let connection = response.connection else {
-                return .partialSuccess(TimelineRefreshWarning.localizedMessage)
+            if !response.isCached {
+                topWasLoaded()
             }
-            let warning = TimelineRefreshWarning.graphQLPartialResponse(debugMessage: message)
-            let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
-            _ = timelineState.applyRefreshSnapshot(
-                TimelineRefreshSnapshot(
-                    edges: filteredEdges,
-                    pageInfo: connection.pageInfo,
-                    completeness: .partial(warning)
-                ),
-                identifier: source.identifier,
-                for: request
-            )
-            receivedUsableResponse = true
-            return .partialSuccess(warning.message)
+            return disposition == .usable ? .success : .partialSuccess(TimelineRefreshWarning.localizedMessage)
         case .failure:
             return receivedUsableResponse || !timelineState.edges.isEmpty
                 ? .partialSuccess(TimelineRefreshWarning.localizedMessage)
@@ -348,32 +382,20 @@ final class TimelineFeedController<Edge> {
         }
 
         do {
-            let coordinator = TimelineRefreshCoordinator(
-                pageSize: pageSize,
-                identifier: source.identifier,
-                limits: .production,
-                fetchPage: fetchRefreshPage
-            )
-            let snapshot = try await coordinator.load(targetCount: refreshTargetCount())
+            let count = min(max(timelineState.edges.count, pageSize), maximumTimelinePageSize)
+            let response = try await seeding { try await source.fetchRefreshPage(count) }
             guard timelineState.isCurrent(request),
                   !Task.isCancelled,
                   refreshReplayDriver.isActive(owner)
             else { return .cancelled }
+            guard let connection = response.connection else {
+                throw ServiceResponseError.unexpectedResponse
+            }
 
-            guard refreshReplayDriver.withActiveOwner(owner, perform: {
-                let filteredSnapshot = TimelineRefreshSnapshot(
-                    edges: timelineState.filteringDeleted(snapshot.edges, identity: source.identity),
-                    pageInfo: snapshot.pageInfo,
-                    completeness: snapshot.completeness
-                )
-                _ = timelineState.applyRefreshSnapshot(
-                    filteredSnapshot,
-                    identifier: source.identifier,
-                    for: request
-                )
-                return true
-            }) == true else { return .cancelled }
-            outcome = snapshot.warningMessage.map(TimelineRequestOutcome.partialSuccess) ?? .success
+            guard let refreshOutcome = refreshReplayDriver.withActiveOwner(owner, perform: {
+                applyRefreshedFirstPage(connection, isPartial: !response.errorMessages.isEmpty, request: request)
+            }) else { return .cancelled }
+            outcome = refreshOutcome
             operationResult = .completed
         } catch {
             guard timelineState.isCurrent(request),
@@ -382,40 +404,40 @@ final class TimelineFeedController<Edge> {
             else {
                 return .cancelled
             }
-            outcome = timelineState.edges.isEmpty
-                ? .failure(error.localizedDescription)
-                : .partialSuccess(error.localizedDescription)
+            outcome = timelineState.edges.isEmpty ? .failure(message(for: error)) : .partialSuccess(message(for: error))
             operationResult = .completed
         }
         return operationResult
     }
 
-    private func refreshTargetCount() -> Int {
-        let refreshLimits = TimelineRefreshLimits.production
-        let maxRowTarget = max(1, refreshLimits.maxUniqueRows - pageSize)
-        let maxPageTarget = pageSize * max(1, refreshLimits.maxPages - 1)
-        return min(timelineState.edges.count, min(maxRowTarget, maxPageTarget))
+    private func applyRefreshedFirstPage(
+        _ connection: TimelineFeedConnection<Edge>,
+        isPartial: Bool,
+        request: TimelineRequestToken
+    ) -> TimelineRequestOutcome {
+        let edges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
+        topWasLoaded()
+        guard isPartial else {
+            timelineState.mergeFirstPage(
+                edges,
+                pageInfo: connection.pageInfo,
+                identifier: source.identifier,
+                cursor: source.cursor,
+                for: request
+            )
+            return .success
+        }
+        timelineState.applyRefreshSnapshot(
+            TimelineRefreshSnapshot(edges: edges, pageInfo: connection.pageInfo, isPartial: true),
+            identifier: source.identifier,
+            for: request
+        )
+        return .partialSuccess(TimelineRefreshWarning.localizedMessage)
     }
 
-    private func fetchRefreshPage(
-        _ cursor: String?,
-        _ pageSize: Int
-    ) async throws -> TimelineRefreshPage<Edge> {
-        let response = try await timelineRefreshResponse(userMessage: source.errorFallback) {
-            try await seeding { try await source.fetchRefreshPage(cursor, pageSize) }
-        }
-        guard let connection = response.connection else {
-            throw TimelineRefreshError(
-                userMessage: source.errorFallback,
-                debugMessage: response.errorMessages.first
-            )
-        }
-
-        return TimelineRefreshPage(
-            edges: connection.edges,
-            pageInfo: connection.pageInfo,
-            warning: TimelineRefreshWarning.graphQLPartialResponse(debugMessages: response.errorMessages)
-        )
+    private func topWasLoaded() {
+        topCheckedAt = now()
+        hasNewPosts = false
     }
 
     private func loadMorePage() async {
@@ -452,12 +474,18 @@ final class TimelineFeedController<Edge> {
             else {
                 return
             }
-            outcome = .partialSuccess(error.localizedDescription)
+            outcome = .partialSuccess(message(for: error))
         }
     }
 }
 
 private extension TimelineFeedController {
+    /// Safe to show: it never contains the server's or the system's own text.
+    func message(for error: any Error) -> String {
+        UserFacingErrorMapper.map(error, context: source.host == .bookmarks ? .bookmarks : .timeline)
+            .localizedDescription
+    }
+
     func isHidden(_ edge: Edge) -> Bool {
         let subject = source.subject(edge)
         if source.host == .bookmarks,
@@ -514,7 +542,7 @@ private extension TimelineFeedController {
                 for: request
             )
             return olderPageOutcome(.success)
-        case let .usableWithWarning(message):
+        case .usableWithWarning:
             if let connection = response.connection, !connection.edges.isEmpty {
                 let filteredEdges = timelineState.filteringDeleted(connection.edges, identity: source.identity)
                 _ = timelineState.appendPage(
@@ -524,9 +552,9 @@ private extension TimelineFeedController {
                     for: request
                 )
             }
-            return .partialSuccess(message)
-        case let .failure(message):
-            return .partialSuccess(message)
+            return .partialSuccess(TimelineRefreshWarning.localizedMessage)
+        case .failure:
+            return .partialSuccess(source.errorFallback)
         }
     }
 
@@ -574,7 +602,7 @@ private extension TimelineFeedController {
             else {
                 return
             }
-            outcome = .partialSuccess(error.localizedDescription)
+            outcome = .partialSuccess(message(for: error))
         }
     }
 
@@ -587,13 +615,13 @@ private extension TimelineFeedController {
             guard let connection = response.connection else { return .failure(source.errorFallback) }
             mergeNewerConnection(connection, for: request)
             return .success
-        case let .usableWithWarning(message):
+        case .usableWithWarning:
             if let connection = response.connection, !connection.edges.isEmpty {
                 mergeNewerConnection(connection, for: request)
             }
-            return .partialSuccess(message)
-        case let .failure(message):
-            return .partialSuccess(message)
+            return .partialSuccess(TimelineRefreshWarning.localizedMessage)
+        case .failure:
+            return .partialSuccess(source.errorFallback)
         }
     }
 
@@ -623,8 +651,7 @@ private extension TimelineFeedController {
             hasConnection: response.connection != nil,
             incomingCount: response.connection?.edges.count ?? 0,
             hasExistingContent: !timelineState.edges.isEmpty,
-            graphQLErrorMessages: response.errorMessages,
-            fallbackMessage: source.errorFallback
+            hasErrors: !response.errorMessages.isEmpty
         )
     }
 }

@@ -47,6 +47,8 @@ typealias NotificationUnreadCountFetcher = @MainActor (NotificationReadSession) 
 private struct NotificationReadBoundary: Hashable {
     let session: NotificationReadSession
     let notificationUUID: String
+    /// A notification that gains activity keeps its UUID and gets a new date.
+    let created: String
 }
 
 enum NotificationReadError: LocalizedError {
@@ -147,6 +149,7 @@ final class NotificationReadState {
 
     func markDisplayedNotificationsAsRead(
         upTo notificationUUID: String,
+        created: String,
         for session: NotificationReadSession?
     ) async -> NotificationReadMarkOutcome {
         activate(session)
@@ -154,7 +157,8 @@ final class NotificationReadState {
 
         let boundary = NotificationReadBoundary(
             session: session,
-            notificationUUID: notificationUUID
+            notificationUUID: notificationUUID,
+            created: created
         )
         // swiftlint:disable opening_brace
         if !completedBoundaries.contains(boundary),

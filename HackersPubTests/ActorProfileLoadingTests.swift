@@ -99,6 +99,34 @@ struct ActorProfileLoadingTests {
         #expect(transport.requests.map(\.after) == ["c-end", nil])
     }
 
+    @Test("BUG-15q: a profile reached through another domain keeps working under its canonical handle")
+    func aliasedHandle() async throws {
+        let (model, _) = try await makeModel(
+            profile([PostJSON.note("a")]),
+            [Self.profileQuery: [.data(profile([PostJSON.note("b"), PostJSON.note("a")])
+                .replacing("@bob@example.com", with: "@bob@alias.example"))]]
+        )
+        await model.posts.loadIfNeeded()
+        await model.refresh(.posts)
+        #expect(ids(model) == ["b", "a"])
+        #expect(model.actor.handle == "@bob@alias.example")
+    }
+
+    @Test("A refresh updates the counts of posts that are already known")
+    func refreshUpdatesCounts() async throws {
+        let (model, _) = try await makeModel(
+            profile([PostJSON.note("a")]),
+            [Self.profileQuery: [.data(profile([PostJSON.note("a").replacing(/"shares": \d+/, with: "\"shares\": 41")]))]]
+        )
+        let entry = visibility.interactions.entry(for: PostInteractionSeed(
+            postID: "a", actorID: "ada", viewerHasShared: false, viewerHasBookmarked: false,
+            shares: 1, quotes: 0, replies: 0, reactions: 0
+        ))
+        await model.posts.loadIfNeeded()
+        await model.refresh(.posts)
+        #expect(entry.shares == 41)
+    }
+
     @Test("A first page that does not reach the loaded rows replaces them")
     func disjointRefreshReplaces() async throws {
         let (model, _) = try await makeModel(

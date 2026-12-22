@@ -9,7 +9,7 @@ struct NotificationPostPreviewTests {
         let preview = NotificationPostPreview(
             postID: "  post-42  ",
             author: PostPreviewAuthor(
-                name: "<strong>Ada</strong>",
+                name: "Ada <b>",
                 handle: "@ada@example.com",
                 avatarURL: "https://example.com/ada.png"
             ),
@@ -35,7 +35,7 @@ struct NotificationPostPreviewTests {
         #expect(presentation.action == .openDetail(postID: "post-42"))
         #expect(presentation.title == "Preview title")
         #expect(presentation.body == "Summary content")
-        #expect(presentation.authorName == "Ada")
+        #expect(presentation.authorName == "Ada <b>")
         #expect(presentation.authorHandle == "@ada@example.com")
         #expect(presentation.published == "2026-07-12T10:30:00Z")
         #expect(presentation.thumbnailURL == URL(string: "https://example.com/thumb.png"))
@@ -56,6 +56,47 @@ struct NotificationPostPreviewTests {
         )
 
         #expect(NotificationPostPreviewPresentation(preview: preview).body == "Use <b> when 1 &lt; 2")
+    }
+
+    private func media(_ name: String, type: String = "image/png", sensitive: Bool = false) -> PostPreviewMedia {
+        PostPreviewMedia(
+            url: "https://example.com/\(name)",
+            thumbnailURL: nil,
+            alt: name,
+            mimeType: type,
+            sensitive: sensitive
+        )
+    }
+
+    private func presentation(
+        summary: String? = nil,
+        sensitive: Bool = false,
+        media: [PostPreviewMedia]
+    ) -> NotificationPostPreviewPresentation {
+        NotificationPostPreviewPresentation(preview: NotificationPostPreview(
+            postID: "post", author: nil, title: nil, published: nil, excerpt: summary ?? "",
+            summary: summary, sensitive: sensitive, media: media
+        ))
+    }
+
+    @Test("PRIV-2: a sensitive post shows its warning and no image")
+    func sensitivePost() {
+        let result = presentation(summary: "Spiders", sensitive: true, media: [media("spider.png")])
+        #expect(result.isSensitive)
+        #expect(result.body == "Spiders")
+        #expect(result.thumbnailURL == nil)
+        #expect(!result.accessibilityLabel.contains("spider.png"))
+    }
+
+    @Test("PRIV-2: a sensitive image is skipped, and a video without a thumbnail is not an image")
+    func sensitiveMedia() {
+        let result = presentation(media: [
+            media("hidden.png", sensitive: true), media("clip.mp4", type: "video/mp4"), media("shown.png")
+        ])
+        #expect(!result.isSensitive)
+        #expect(result.thumbnailURL == URL(string: "https://example.com/shown.png"))
+        #expect(result.thumbnailAlt == "shown.png")
+        #expect(presentation(media: [media("hidden.png", sensitive: true)]).thumbnailURL == nil)
     }
 
     @Test("[POST-20][TL-10] nil and partial preview fields degrade without a navigation action")
@@ -99,34 +140,6 @@ struct NotificationPostPreviewTests {
         #expect(blankPresentation.thumbnailURL == nil)
         #expect(invalidIdentity.route == nil)
         #expect(invalidPresentation.action == nil)
-    }
-
-    @Test("[POST-20][TL-10] avatar accessibility labels preserve emoji alt text and fall back to handles")
-    func avatarAccessibilityLabelsUsePlainNamesOrHandles() {
-        let actorNameWithCustomEmoji = #"<img alt=":wave:" src="https://e.t/w"><strong>Ada</strong>"#
-
-        #expect(
-            notificationActorAccessibilityLabel(name: actorNameWithCustomEmoji, handle: "@ada@example.com")
-                == ":wave: Ada"
-        )
-        #expect(
-            notificationActorAccessibilityLabel(
-                name: #"<img class="emoji" alt=":wave:" src="https://example.com/wave.png">"#,
-                handle: "@ada@example.com"
-            ) == ":wave:"
-        )
-        #expect(
-            notificationActorAccessibilityLabel(
-                name: #"<img class="emoji" src="https://example.com/wave.png">"#,
-                handle: "@ada@example.com"
-            ) == "@ada@example.com"
-        )
-        #expect(
-            notificationActorAccessibilityLabel(
-                name: #"<img alt="   " src="https://example.com/wave.png">"#,
-                handle: "@ada@example.com"
-            ) == "@ada@example.com"
-        )
     }
 
     @Test("FUN-18: previewPlainText preserves img alt text, strips unsafe blocks, and decodes &amp; last")

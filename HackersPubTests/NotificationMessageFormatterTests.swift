@@ -10,21 +10,21 @@ struct NotificationMessageFormatterTests {
                 actorNames: ["Ada"],
                 kind: .followed,
                 localized: english
-            ).accessibilityText == "Ada followed you"
+            ) == "Ada followed you"
         )
         #expect(
             NotificationMessageFormatter.format(
                 actorNames: ["Ada", "Grace"],
                 kind: .reacted,
                 localized: english
-            ).accessibilityText == "Ada and Grace reacted to your note"
+            ) == "Ada and Grace reacted to your note"
         )
         #expect(
             NotificationMessageFormatter.format(
                 actorNames: ["Ada", "Grace", "Linus"],
                 kind: .shared,
                 localized: english
-            ).accessibilityText == "Ada and 2 others shared your note"
+            ) == "Ada and 2 others shared your note"
         )
     }
 
@@ -46,10 +46,10 @@ struct NotificationMessageFormatterTests {
             localized: korean
         )
 
-        #expect(one.accessibilityText == "홍길동님이 팔로우했습니다")
-        #expect(two.accessibilityText == "홍길동님과 김코덱스님이 답글을 남겼습니다")
-        #expect(many.accessibilityText == "홍길동님 외 2명이 반응했습니다")
-        #expect(!many.accessibilityText.contains("명님"))
+        #expect(one == "홍길동님이 팔로우했습니다")
+        #expect(two == "홍길동님과 김코덱스님이 답글을 남겼습니다")
+        #expect(many == "홍길동님 외 2명이 반응했습니다")
+        #expect(!many.contains("명님"))
     }
 
     @Test("SOC-11: every post and relationship variant chooses a complete localized template")
@@ -85,7 +85,7 @@ struct NotificationMessageFormatterTests {
                     actorNames: ["Ada"],
                     kind: kind,
                     localized: english
-                ).accessibilityText == expected
+                ) == expected
             )
         }
     }
@@ -108,16 +108,16 @@ struct NotificationMessageFormatterTests {
                         localized: localize
                     )
 
-                    #expect(!message.accessibilityText.hasPrefix("notifications.message."))
-                    #expect(!message.accessibilityText.contains("%"))
-                    #expect(message.accessibilityText.contains("Ada"))
+                    #expect(!message.hasPrefix("notifications.message."))
+                    #expect(!message.contains("%"))
+                    #expect(message.contains("Ada"))
                 }
             }
         }
     }
 
     @Test("L5: five actors with hasMoreActors renders 4+ others in English and 외 4명 이상 in Korean")
-    func fiveActorsWithHasMoreActorsRendersPlusCopyInHtmlAndAccessibilityText() {
+    func fiveActorsWithMoreShowAnOpenCount() {
         let fiveEnglishActors = ["Ada", "Grace", "Linus", "Margaret", "Ken"]
         let fiveKoreanActors = ["홍길동", "김코덱스", "이테스트", "박개발", "최스위프트"]
 
@@ -127,8 +127,7 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: true,
             localized: english
         )
-        #expect(enMore.html == "Ada and 4+ others followed you")
-        #expect(enMore.accessibilityText == "Ada and 4+ others followed you")
+        #expect(enMore == "Ada and 4+ others followed you")
 
         let enExact = NotificationMessageFormatter.format(
             actorNames: fiveEnglishActors,
@@ -136,8 +135,7 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: false,
             localized: english
         )
-        #expect(enExact.html == "Ada and 4 others followed you")
-        #expect(enExact.accessibilityText == "Ada and 4 others followed you")
+        #expect(enExact == "Ada and 4 others followed you")
 
         let koMore = NotificationMessageFormatter.format(
             actorNames: fiveKoreanActors,
@@ -145,8 +143,7 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: true,
             localized: korean
         )
-        #expect(koMore.html == "홍길동님 외 4명 이상이 팔로우했습니다")
-        #expect(koMore.accessibilityText == "홍길동님 외 4명 이상이 팔로우했습니다")
+        #expect(koMore == "홍길동님 외 4명 이상이 팔로우했습니다")
 
         let koExact = NotificationMessageFormatter.format(
             actorNames: fiveKoreanActors,
@@ -154,47 +151,11 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: false,
             localized: korean
         )
-        #expect(koExact.html == "홍길동님 외 4명이 팔로우했습니다")
-        #expect(koExact.accessibilityText == "홍길동님 외 4명이 팔로우했습니다")
+        #expect(koExact == "홍길동님 외 4명이 팔로우했습니다")
     }
 
-    @Test("L5: hasMoreActors preserves HTML sanitization and emoji accessibility with 5 actors")
-    func fiveActorsWithHasMoreActorsHandlesHTMLAndEdgeCounts() {
-        let richActors = [
-            NotificationActorDisplayName(
-                nameHTML: #"Ada <img src="https://cdn.example.com/wave.png" alt=":wave:">"#,
-                handle: "@ada@example.com"
-            ),
-            NotificationActorDisplayName(nameHTML: nil, handle: "@grace@example.com"),
-            NotificationActorDisplayName(nameHTML: nil, handle: "@linus@example.com"),
-            NotificationActorDisplayName(nameHTML: nil, handle: "@margaret@example.com"),
-            NotificationActorDisplayName(nameHTML: nil, handle: "@ken@example.com"),
-        ]
-
-        let richMore = NotificationMessageFormatter.format(
-            actors: richActors,
-            kind: .reacted,
-            hasMoreActors: true,
-            localized: english
-        )
-        #expect(
-            richMore.html
-                == #"Ada <img src="https://cdn.example.com/wave.png" alt=":wave:"> and 4+ others reacted to your note"#
-        )
-        #expect(richMore.accessibilityText == "Ada :wave: and 4+ others reacted to your note")
-
-        let richExact = NotificationMessageFormatter.format(
-            actors: richActors,
-            kind: .reacted,
-            hasMoreActors: false,
-            localized: english
-        )
-        #expect(
-            richExact.html
-                == #"Ada <img src="https://cdn.example.com/wave.png" alt=":wave:"> and 4 others reacted to your note"#
-        )
-        #expect(richExact.accessibilityText == "Ada :wave: and 4 others reacted to your note")
-
+    @Test("L5: one or two actors never show an open count")
+    func openCountNeedsThreeActors() {
         // 1 or 2 actors never produce "0+ others" or "1+ others" even if hasMoreActors is true.
         let oneMore = NotificationMessageFormatter.format(
             actorNames: ["Ada"],
@@ -202,7 +163,7 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: true,
             localized: english
         )
-        #expect(oneMore.accessibilityText == "Ada followed you")
+        #expect(oneMore == "Ada followed you")
 
         let twoMore = NotificationMessageFormatter.format(
             actorNames: ["Ada", "Grace"],
@@ -210,7 +171,7 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: true,
             localized: english
         )
-        #expect(twoMore.accessibilityText == "Ada and Grace followed you")
+        #expect(twoMore == "Ada and Grace followed you")
 
         // 3 actors with hasMoreActors uses manyPlus.
         let threeMore = NotificationMessageFormatter.format(
@@ -219,192 +180,7 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: true,
             localized: english
         )
-        #expect(threeMore.accessibilityText == "Ada and 2+ others shared your note")
-    }
-
-    @Test("SOC-11/FUN-18: malicious remote HTML names strip unsafe markup without double-escaping or corrupting VoiceOver")
-    func maliciousNamesAreSafeForHTMLAndCompleteForAccessibility() {
-        let maliciousName = #"<b>Ada & &amp; "Grace" 'Linus'</b>"#
-        let expectedVoiceOverName = #"Ada & & "Grace" 'Linus'"#
-        let localizers: [(String) -> String] = [english, korean]
-
-        for localize in localizers {
-            for kind in NotificationMessageKind.allCases {
-                let message = NotificationMessageFormatter.format(
-                    actors: [NotificationActorDisplayName(nameHTML: maliciousName, handle: "@ada@example.com")],
-                    kind: kind,
-                    localized: localize
-                )
-                let key = "notifications.message.\(kind.localizationComponent).one"
-                let expectedPlainText = String(format: localize(key), arguments: [expectedVoiceOverName])
-
-                #expect(!message.html.contains("<b>"))
-                #expect(!message.html.contains("</b>"))
-                #expect(!message.html.contains("&amp;amp;"))
-                #expect(message.html.contains(#"Ada &amp; &amp; "Grace" 'Linus'"#))
-                #expect(message.accessibilityText == expectedPlainText)
-            }
-        }
-    }
-
-    @Test("FUN-18: HTML entities in actor display names are not double-escaped and decode with &amp; last")
-    func htmlEntitiesInActorNamesAreNotDoubleEscapedAndDecodeForVoiceOver() {
-        let ampersandMessage = NotificationMessageFormatter.format(
-            actors: [NotificationActorDisplayName(nameHTML: "Ada &amp; Grace", handle: "@ada@example.com")],
-            kind: .followed,
-            localized: english
-        )
-        #expect(ampersandMessage.html == "Ada &amp; Grace followed you")
-        #expect(ampersandMessage.accessibilityText == "Ada & Grace followed you")
-
-        let nestedEntityMessage = NotificationMessageFormatter.format(
-            actors: [NotificationActorDisplayName(nameHTML: "Ada &amp;lt;3", handle: "@ada@example.com")],
-            kind: .followed,
-            localized: english
-        )
-        #expect(nestedEntityMessage.html == "Ada &amp;lt;3 followed you")
-        #expect(nestedEntityMessage.accessibilityText == "Ada &lt;3 followed you")
-
-        let quoteEntitiesMessage = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(
-                    nameHTML: "O&#39;Reilly &amp; Co&#x27;s &quot;Lab&quot;",
-                    handle: "@oreilly@example.com"
-                ),
-            ],
-            kind: .mentioned,
-            localized: english
-        )
-        #expect(quoteEntitiesMessage.html == "O&#39;Reilly &amp; Co&#x27;s &quot;Lab&quot; mentioned you")
-        #expect(quoteEntitiesMessage.accessibilityText == #"O'Reilly & Co's "Lab" mentioned you"#)
-    }
-
-    @Test("FUN-18: custom emoji img tags render safely in HTML and preserve alt text in VoiceOver")
-    func customEmojiImagesRenderInHTMLAndPreserveAltTextForVoiceOver() {
-        let message = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(
-                    nameHTML: #"Ada <img class="emoji" src="https://cdn.example.com/wave.png" alt=":wave:" width="20" height="20" onerror="alert(1)">"#,
-                    handle: "@ada@example.com"
-                ),
-            ],
-            kind: .reacted,
-            localized: english
-        )
-
-        #expect(
-            message.html
-                == #"Ada <img src="https://cdn.example.com/wave.png" alt=":wave:" width="20" height="20"> reacted to your note"#
-        )
-        #expect(!message.html.contains("onerror"))
-        #expect(!message.html.contains("class="))
-        #expect(message.accessibilityText == "Ada :wave: reacted to your note")
-    }
-
-    @Test("FUN-18: emoji-only actor names preserve valid images and fall back to handle when VoiceOver text is empty")
-    func emojiOnlyActorNamesKeepImageAndUseAltOrHandleFallbackForVoiceOver() {
-        let withAlt = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(
-                    nameHTML: #"<img class="emoji" src="https://cdn.example.com/wave.png" alt=":wave:">"#,
-                    handle: "@wave@example.com"
-                ),
-            ],
-            kind: .followed,
-            localized: english
-        )
-        #expect(withAlt.html == #"<img src="https://cdn.example.com/wave.png" alt=":wave:"> followed you"#)
-        #expect(withAlt.accessibilityText == ":wave: followed you")
-
-        let withoutAlt = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(
-                    nameHTML: #"<img class="emoji" src="https://cdn.example.com/wave.png">"#,
-                    handle: "@wave@example.com"
-                ),
-            ],
-            kind: .followed,
-            localized: english
-        )
-        #expect(withoutAlt.html == #"<img src="https://cdn.example.com/wave.png"> followed you"#)
-        #expect(withoutAlt.accessibilityText == "@wave@example.com followed you")
-
-        let disallowedImageScheme = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(
-                    nameHTML: #"<img src="javascript:alert(1)" alt=":evil:">"#,
-                    handle: "@wave@example.com"
-                ),
-            ],
-            kind: .followed,
-            localized: english
-        )
-        #expect(disallowedImageScheme.html == "@wave@example.com followed you")
-        #expect(disallowedImageScheme.accessibilityText == "@wave@example.com followed you")
-    }
-
-    @Test("FUN-18: hostile script, style, iframe, and link tags are stripped safely")
-    func hostileScriptStyleIframeAndLinksAreStrippedSafely() {
-        let mixed = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(
-                    nameHTML: #"<script>alert(1)</script><style>body{display:none}</style><iframe src="https://evil.test">x</iframe><a href="shortcuts://run-shortcut?name=Bad">Ada</a>"#,
-                    handle: "@ada@example.com"
-                ),
-            ],
-            kind: .followed,
-            localized: english
-        )
-        #expect(mixed.html == "Ada followed you")
-        #expect(!mixed.html.contains("shortcuts://"))
-        #expect(!mixed.html.contains("<script"))
-        #expect(!mixed.html.contains("<a"))
-        #expect(mixed.accessibilityText == "Ada followed you")
-
-        let scriptOnly = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(
-                    nameHTML: #"<script>alert(1)</script>"#,
-                    handle: "@ada@example.com"
-                ),
-            ],
-            kind: .followed,
-            localized: english
-        )
-        #expect(scriptOnly.html == "@ada@example.com followed you")
-        #expect(scriptOnly.accessibilityText == "@ada@example.com followed you")
-    }
-
-    @Test("FUN-18: plain-text handle fallbacks escape HTML without altering VoiceOver text")
-    func plainTextHandleFallbackEscapesHTMLWithoutAlteringVoiceOver() {
-        let specialHandle = #"<b>@ada & "grace" 'linus'</b>"#
-        let nilNameMessage = NotificationMessageFormatter.format(
-            actors: [NotificationActorDisplayName(nameHTML: nil, handle: specialHandle)],
-            kind: .followed,
-            localized: english
-        )
-        #expect(
-            nilNameMessage.html
-                == "&lt;b&gt;@ada &amp; &quot;grace&quot; &#39;linus&#39;&lt;/b&gt; followed you"
-        )
-        #expect(nilNameMessage.accessibilityText == "\(specialHandle) followed you")
-
-        let blankHTMLMessage = NotificationMessageFormatter.format(
-            actors: [
-                NotificationActorDisplayName(nameHTML: "   &nbsp;   ", handle: "@ada@example.com"),
-                NotificationActorDisplayName(
-                    nameHTML: #"<img src="https://cdn.example.com/wave.png" alt=":wave:"> Grace"#,
-                    handle: "@grace@example.com"
-                ),
-            ],
-            kind: .reacted,
-            localized: english
-        )
-        #expect(
-            blankHTMLMessage.html
-                == #"@ada@example.com and <img src="https://cdn.example.com/wave.png" alt=":wave:"> Grace reacted to your note"#
-        )
-        #expect(blankHTMLMessage.accessibilityText == "@ada@example.com and :wave: Grace reacted to your note")
+        #expect(threeMore == "Ada and 2+ others shared your note")
     }
 
     @Test("SOC-11: the shipped tables hold a complete sentence for every kind and actor count", arguments: ["en", "ko"])
@@ -421,7 +197,7 @@ struct NotificationMessageFormatterTests {
                     kind: kind,
                     hasMoreActors: hasMore,
                     localized: { table.localizedString(forKey: $0, value: nil, table: nil) }
-                ).accessibilityText
+                )
                 #expect(text.contains("Ada"))
                 #expect(!text.contains("%"))
                 #expect(!text.hasPrefix("notifications."))

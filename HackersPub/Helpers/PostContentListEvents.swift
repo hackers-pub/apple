@@ -61,20 +61,6 @@ enum PostContentListEventRouter {
     }
 }
 
-enum PostBookmarkContentEventRouter {
-    static func bookmarkedState(
-        from event: PostContentEvent,
-        targetPostID: String
-    ) -> Bool? {
-        guard case let .bookmarkChanged(postID, isBookmarked) = event,
-              postID == targetPostID
-        else {
-            return nil
-        }
-        return isBookmarked
-    }
-}
-
 enum PostContentEvent: Equatable {
     case replyCreated(parentPostID: String, replyPostID: String)
     case postDeleted(postID: String)
@@ -104,24 +90,5 @@ enum PostContentEventCenter {
 
     static func event(from notification: Notification) -> PostContentEvent? {
         notification.object as? PostContentEvent
-    }
-}
-
-@MainActor
-enum PostBookmarkChangePropagation {
-    static func resolve(
-        postID: String,
-        authoritativeState: Bool?,
-        fallbackState: Bool,
-        onChange: ((String, Bool) -> Void)?,
-        center: NotificationCenter = .default
-    ) -> Bool {
-        guard let authoritativeState else { return fallbackState }
-        onChange?(postID, authoritativeState)
-        PostContentEventCenter.publish(
-            .bookmarkChanged(postID: postID, isBookmarked: authoritativeState),
-            center: center
-        )
-        return authoritativeState
     }
 }

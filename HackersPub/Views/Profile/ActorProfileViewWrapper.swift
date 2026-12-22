@@ -108,11 +108,9 @@ struct ActorProfileViewWrapper: View {
                 applyFailure(.graphQL, for: request, context: context)
                 return
             }
+            // The handle can differ from the requested one: a server can serve
+            // several domains and answers with the canonical handle.
             guard let actorData = response.data?.actorByHandle else {
-                applyFailure(.notFound, for: request, context: context)
-                return
-            }
-            guard context.matches(handle: actorData.handle) else {
                 applyFailure(.notFound, for: request, context: context)
                 return
             }

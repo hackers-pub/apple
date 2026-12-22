@@ -18,6 +18,7 @@ struct NotificationReadStateTests {
         let marking = Task { @MainActor in
             await state.markDisplayedNotificationsAsRead(
                 upTo: "newest-visible-uuid",
+                created: "2026-01-01T00:00:00Z",
                 for: session
             )
         }
@@ -44,12 +45,13 @@ struct NotificationReadStateTests {
         )
 
         let firstView = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", for: session)
+            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: "2026-01-01T00:00:00Z", for: session)
         }
         await backend.waitForMarkCount(1)
 
         let reconstructedViewOutcome = await state.markDisplayedNotificationsAsRead(
             upTo: "uuid-a",
+            created: "2026-01-01T00:00:00Z",
             for: session
         )
         #expect(reconstructedViewOutcome == .ignored)
@@ -63,6 +65,16 @@ struct NotificationReadStateTests {
         #expect(state.unreadCount == 1)
     }
 
+    @Test("BUG-15p: new activity on a notification that was read marks it again")
+    func newActivityIsMarkedAgain() async {
+        var marks: [String] = []
+        let state = NotificationReadState(mark: { marks.append($0) }, fetchUnreadCount: { _ in 0 })
+        for created in ["2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"] {
+            _ = await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: created, for: session)
+        }
+        #expect(marks == ["uuid-a", "uuid-a"])
+    }
+
     @Test func queuesOnlyTheLatestBoundaryWhileAnOlderMarkIsInFlight() async {
         let backend = ControlledNotificationMarkBackend()
         let state = NotificationReadState(
@@ -71,12 +83,12 @@ struct NotificationReadStateTests {
         )
 
         let processing = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", for: session)
+            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: "2026-01-01T00:00:00Z", for: session)
         }
         await backend.waitForMarkCount(1)
 
-        let middleOutcome = await state.markDisplayedNotificationsAsRead(upTo: "uuid-b", for: session)
-        let latestOutcome = await state.markDisplayedNotificationsAsRead(upTo: "uuid-c", for: session)
+        let middleOutcome = await state.markDisplayedNotificationsAsRead(upTo: "uuid-b", created: "2026-01-01T00:00:00Z", for: session)
+        let latestOutcome = await state.markDisplayedNotificationsAsRead(upTo: "uuid-c", created: "2026-01-01T00:00:00Z", for: session)
         #expect(middleOutcome == .ignored)
         #expect(latestOutcome == .ignored)
         #expect(backend.markedUUIDs == ["uuid-a"])
@@ -102,12 +114,12 @@ struct NotificationReadStateTests {
         )
 
         let staleSessionMark = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "same-uuid", for: session)
+            await state.markDisplayedNotificationsAsRead(upTo: "same-uuid", created: "2026-01-01T00:00:00Z", for: session)
         }
         await backend.waitForMarkCount(1)
 
         let currentSessionMark = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "same-uuid", for: nextSession)
+            await state.markDisplayedNotificationsAsRead(upTo: "same-uuid", created: "2026-01-01T00:00:00Z", for: nextSession)
         }
         await backend.waitForMarkCount(2)
         #expect(backend.markedUUIDs == ["same-uuid", "same-uuid"])
@@ -133,7 +145,7 @@ struct NotificationReadStateTests {
         await state.refreshUnreadCount(for: session)
 
         let failing = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", for: session)
+            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: "2026-01-01T00:00:00Z", for: session)
         }
         await backend.waitForMarkCount(1)
         backend.fail(request: 0, with: NotificationReadStateTestError.markFailed)
@@ -145,7 +157,7 @@ struct NotificationReadStateTests {
         #expect(state.presentation.readErrorMessage != nil)
 
         let retrying = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", for: session)
+            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: "2026-01-01T00:00:00Z", for: session)
         }
         await backend.waitForMarkCount(2)
         backend.succeed(request: 1)
@@ -172,7 +184,7 @@ struct NotificationReadStateTests {
         )
         await state.refreshUnreadCount(for: session)
 
-        let outcome = await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", for: session)
+        let outcome = await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: "2026-01-01T00:00:00Z", for: session)
 
         let didFail: Bool
         if case .failed = outcome {
@@ -196,7 +208,7 @@ struct NotificationReadStateTests {
         await state.refreshUnreadCount(for: session)
 
         let marking = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", for: session)
+            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: "2026-01-01T00:00:00Z", for: session)
         }
         await backend.waitForMarkCount(1)
         let inFlightCountRequest = state.beginUnreadRequest(for: session)
@@ -244,7 +256,7 @@ struct NotificationReadStateTests {
         await state.refreshUnreadCount(for: session)
 
         let task = Task { @MainActor in
-            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", for: session)
+            await state.markDisplayedNotificationsAsRead(upTo: "uuid-a", created: "2026-01-01T00:00:00Z", for: session)
         }
         task.cancel()
 

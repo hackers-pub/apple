@@ -76,6 +76,16 @@ struct NotificationRowPresentationTests {
         }
     }
 
+    @Test("BUG-15n: names are plain text, with entities decoded once")
+    func actorNames() async throws {
+        let item = try await notification("FollowNotification")
+        let actor = try #require(item.actors.edges.first?.node)
+        #expect(notificationActorName(actor) == "actor0")
+        let presentation = try #require(NotificationRowPresentation(item))
+        #expect(presentation.message(for: item)
+            == NotificationMessageFormatter.format(actorNames: ["actor0"], kind: .followed))
+    }
+
     @Test("An unknown type has no presentation")
     func unknownType() async throws {
         #expect(try await NotificationRowPresentation(notification("FutureNotification")) == nil)
@@ -86,11 +96,11 @@ struct NotificationRowPresentationTests {
         let exact = try await notification("FollowNotification", actors: 3)
         let open = try await notification("FollowNotification", actors: 3, hasMoreActors: true)
         let presentation = try #require(NotificationRowPresentation(exact))
-        let actors = (0 ..< 3).map { NotificationActorDisplayName(nameHTML: "actor\($0)", handle: "") }
+        let actors = ["actor0", "actor1", "actor2"]
         #expect(presentation.message(for: exact)
-            == NotificationMessageFormatter.format(actors: actors, kind: .followed, hasMoreActors: false))
+            == NotificationMessageFormatter.format(actorNames: actors, kind: .followed, hasMoreActors: false))
         #expect(presentation.message(for: open)
-            == NotificationMessageFormatter.format(actors: actors, kind: .followed, hasMoreActors: true))
+            == NotificationMessageFormatter.format(actorNames: actors, kind: .followed, hasMoreActors: true))
         #expect(presentation.message(for: exact) != presentation.message(for: open))
     }
 }

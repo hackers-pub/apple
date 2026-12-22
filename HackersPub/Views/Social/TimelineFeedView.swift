@@ -34,6 +34,8 @@ struct TimelineFeedView<Edge>: View {
     var initialLoadEnabled = true
     /// Whether the feed can contain posts that the viewer just wrote.
     var followsNewPosts = true
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineFeedContent(
@@ -49,6 +51,19 @@ struct TimelineFeedView<Edge>: View {
             loadNewer: controller.loadNewer,
             loadMore: controller.loadMore
         )
+        .overlay(alignment: .top) {
+            if controller.hasNewPosts {
+                NewPostsButton(action: showNewPosts)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .default, value: controller.hasNewPosts)
+        // Runs when the feed appears and when the app becomes active again.
+        .task(id: scenePhase == .active) {
+            if scenePhase == .active {
+                await controller.checkForNewPosts()
+            }
+        }
         .task {
             await controller.supervise(initialLoadEnabled: initialLoadEnabled)
         }
@@ -60,5 +75,31 @@ struct TimelineFeedView<Edge>: View {
         .onDisappear {
             controller.cancelAll()
         }
+    }
+
+    private func showNewPosts() {
+        Task {
+            await controller.showNewPosts()
+        }
+    }
+}
+
+private struct NewPostsButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(NSLocalizedString("timeline.newPosts", comment: "Shows the new posts"), systemImage: "arrow.up")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+                // Outside the capsule, so that it can be tapped easily without looking large.
+                .minimumHitTarget()
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+        .accessibilityIdentifier("timeline.newPosts")
     }
 }

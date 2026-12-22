@@ -115,6 +115,28 @@ struct NotificationFeedControllerTests {
         #expect(server.marks == ["uuid-new"])
     }
 
+    @Test("BUG-14: a list is brought up to date whenever it appears, and when a push arrives")
+    func refreshTriggers() async throws {
+        let controller = server.controller
+        try await server.answer(["a"])
+        await controller.notificationDidArrive()
+        #expect(server.requests.isEmpty, "A list that was never shown stays unloaded")
+
+        await controller.listDidChange(session: alice, isActive: true, readState: server.readState)
+        #expect(server.rowIDs == ["a"])
+
+        try await server.answer(["push", "a"])
+        await controller.notificationDidArrive()
+        #expect(server.rowIDs == ["push", "a"])
+
+        // The app goes to the background and returns, or a push opens the tab.
+        await controller.listDidChange(session: alice, isActive: false, readState: server.readState)
+        try await server.answer(["back", "push", "a"])
+        await controller.listDidChange(session: alice, isActive: true, readState: server.readState)
+        #expect(server.rowIDs == ["back", "push", "a"])
+        #expect(server.requests.count == 3)
+    }
+
     @Test("Only a visible newest row marks notifications as read")
     func marksOnlyWhatTheReaderSees() async throws {
         try await server.answer(["new", "old"])

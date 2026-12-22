@@ -36,6 +36,61 @@ struct TimelineStateTests {
         #expect(current != stale)
     }
 
+    /// Loads rows from a string like "a b c": the ID is also the cursor.
+    private func loaded(_ ids: String) throws -> TimelineState<TimelineFixture> {
+        var state = TimelineState<TimelineFixture>()
+        let begun = state.beginInitial()
+        let request = try #require(begun)
+        state.replaceFirstPage(
+            rows(ids),
+            pageInfo: pageInfo(hasNextPage: true, startCursor: "start", endCursor: "loaded-end"),
+            identifier: \.id,
+            for: request
+        )
+        state.finish(request, outcome: .success)
+        return state
+    }
+
+    /// "a@2" is row "a" with another cursor, as after another boost.
+    private func rows(_ ids: String) -> [TimelineFixture] {
+        ids.split(separator: " ").map { item in
+            TimelineFixture(id: String(item.prefix(1)), title: String(item), cursor: String(item))
+        }
+    }
+
+    @Test("BUG-15: a refreshed first page keeps the rows below it", arguments: [
+        // New rows on top; everything loaded below the page stays.
+        ("a b c d", "x a b", true, "x a b c d", "loaded-end"),
+        // "b" was deleted on the server.
+        ("a b c d", "x a c", true, "x a c d", "loaded-end"),
+        // "d" was boosted again and moved up. Its old place is no anchor.
+        ("a b c d", "d@2 a b", true, "d@2 a b c", "loaded-end"),
+        // Only a moved row matches, so posts are missing between "y" and "a".
+        ("a b c d", "b@2 x y", true, "b@2 x y", "page-end"),
+        // Nothing connects the page to the loaded rows.
+        ("a b", "x y", true, "x y", "page-end"),
+        // The page is the whole feed.
+        ("a b c", "a b", false, "a b", "page-end"),
+        ("a b", "x a b c", true, "x a b c", "page-end")
+    ])
+    func mergeFirstPage(existing: String, page: String, hasNextPage: Bool, expected: String, endCursor: String) throws {
+        var state = try loaded(existing)
+        let begun = state.beginRefresh()
+        let request = try #require(begun)
+        let applied = state.mergeFirstPage(
+            rows(page),
+            pageInfo: pageInfo(hasNextPage: hasNextPage, startCursor: "page-start", endCursor: "page-end"),
+            identifier: \.id,
+            cursor: \.cursor,
+            for: request
+        )
+        #expect(applied)
+        #expect(state.edges.map(\.title).joined(separator: " ") == expected)
+        #expect(state.endCursor == endCursor)
+        #expect(state.hasNextPage == hasNextPage)
+        #expect(state.startCursor == "page-start")
+    }
+
     @Test func staleRequestCannotApplyOrFinishOverNewerGeneration() {
         var state = TimelineState<TimelineFixture>()
         let staleRequest = state.beginInitial()
@@ -217,7 +272,7 @@ struct TimelineStateTests {
             TimelineRefreshSnapshot(
                 edges: [TimelineFixture(id: "cached", title: "network update", cursor: "network-cached")],
                 pageInfo: pageInfo(hasNextPage: true, startCursor: "network-cached", endCursor: "network-cached"),
-                completeness: .partial(.graphQLPartialResponse(debugMessage: "field unavailable"))
+                isPartial: true
             ),
             identifier: \.id,
             for: request
@@ -235,11 +290,10 @@ struct TimelineStateTests {
             hasConnection: true,
             incomingCount: 1,
             hasExistingContent: true,
-            graphQLErrorMessages: ["field unavailable"],
-            fallbackMessage: "Timeline unavailable"
+            hasErrors: true
         )
 
-        #expect(disposition == .usableWithWarning("field unavailable"))
+        #expect(disposition == .usableWithWarning)
     }
 
     @Test func successfulEmptyConnectionRemainsAnExplicitEmptyState() {
@@ -247,8 +301,7 @@ struct TimelineStateTests {
             hasConnection: true,
             incomingCount: 0,
             hasExistingContent: false,
-            graphQLErrorMessages: [],
-            fallbackMessage: "Timeline unavailable"
+            hasErrors: false
         )
 
         #expect(disposition == .usable)
@@ -279,11 +332,10 @@ struct TimelineStateTests {
             hasConnection: false,
             incomingCount: 0,
             hasExistingContent: false,
-            graphQLErrorMessages: ["timeline unavailable"],
-            fallbackMessage: "Timeline unavailable"
+            hasErrors: true
         )
 
-        #expect(disposition == .failure("timeline unavailable"))
+        #expect(disposition == .failure)
     }
 
     @Test func partialRefreshSnapshotOnEmptyStateAppliesFirstPageInfoForPagination() {
@@ -298,9 +350,7 @@ struct TimelineStateTests {
                 TimelineFixture(id: "b", title: "B", cursor: "b")
             ],
             pageInfo: pageInfo(hasNextPage: true, startCursor: "a", endCursor: "b"),
-            completeness: .partial(
-                TimelineRefreshWarning.graphQLPartialResponse(debugMessage: "partial field error")
-            )
+            isPartial: true
         )
 
         let applied = state.applyRefreshSnapshot(snapshot, identifier: \.id, for: request)

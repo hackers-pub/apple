@@ -208,7 +208,7 @@ struct TimelineState<Edge> {
     ) -> Bool {
         guard isCurrent(request) else { return false }
 
-        if snapshot.isAuthoritative {
+        if !snapshot.isPartial {
             edges = TimelineMergePolicy.unique(snapshot.edges, identifier: identifier)
             applyFirstPageInfo(snapshot.pageInfo)
         } else {
@@ -222,6 +222,53 @@ struct TimelineState<Edge> {
             }
         }
         return true
+    }
+
+    /// Applies a complete first page. Loaded rows below it stay, so the reader
+    /// keeps their place, and rows inside its range that it lacks are dropped.
+    /// If nothing connects the page to the loaded rows, it replaces them, because
+    /// posts would be missing in between.
+    @discardableResult
+    mutating func mergeFirstPage(
+        _ incoming: [Edge],
+        pageInfo: TimelinePageInfo,
+        identifier: (Edge) -> String,
+        cursor: (Edge) -> String,
+        for request: TimelineRequestToken
+    ) -> Bool {
+        guard isCurrent(request) else { return false }
+
+        let page = TimelineMergePolicy.unique(incoming, identifier: identifier)
+        let rowsBelow = pageInfo.hasNextPage ? loadedRows(below: page, identifier: identifier, cursor: cursor) : []
+        edges = page + rowsBelow
+        if rowsBelow.isEmpty {
+            applyFirstPageInfo(pageInfo)
+        } else {
+            hasPreviousPage = pageInfo.hasPreviousPage && pageInfo.startCursor != nil
+            pendingNewerCursor = nil
+            startCursor = pageInfo.startCursor
+            isOlderPaginationStalled = false
+        }
+        return true
+    }
+
+    private func loadedRows(
+        below page: [Edge],
+        identifier: (Edge) -> String,
+        cursor: (Edge) -> String
+    ) -> [Edge] {
+        let loadedIndices = Dictionary(
+            edges.enumerated().map { (identifier($1), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        // A row whose cursor changed moved up, for example after another boost,
+        // so its old position says nothing about where the page ends.
+        let lastMatchingRow = page.last { row in
+            loadedIndices[identifier(row)].map { cursor(edges[$0]) == cursor(row) } ?? false
+        }
+        guard let lastMatch = lastMatchingRow.flatMap({ loadedIndices[identifier($0)] }) else { return [] }
+        let pageIDs = Set(page.map(identifier))
+        return edges[(lastMatch + 1)...].filter { !pageIDs.contains(identifier($0)) }
     }
 
     @discardableResult

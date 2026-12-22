@@ -22,9 +22,12 @@ final class StubNetworkTransport: NetworkTransport {
     private let answers: Mutex<[String: [Answer]]>
     private let sent = Mutex<[Request]>([])
 
+    private let isCached: Bool
+
     /// Keyed by operation name.
-    init(_ answers: [String: [Answer]]) {
+    init(_ answers: [String: [Answer]], isCached: Bool = false) {
         self.answers = Mutex(answers)
+        self.isCached = isCached
     }
 
     var requests: [Request] {
@@ -66,7 +69,7 @@ final class StubNetworkTransport: NetworkTransport {
             }
             return next
         }
-        return AsyncThrowingStream { continuation in
+        return AsyncThrowingStream { [isCached] continuation in
             Task {
                 do {
                     let data: Operation.Data?
@@ -87,7 +90,7 @@ final class StubNetworkTransport: NetworkTransport {
                         data: data,
                         extensions: nil,
                         errors: errors,
-                        source: .server,
+                        source: isCached ? .cache : .server,
                         dependentKeys: nil
                     ))
                     continuation.finish()

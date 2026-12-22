@@ -4,17 +4,43 @@ import Observation
 @Observable
 @MainActor
 final class SearchRecentStore {
-    static let storageKey = "recentSearches"
+    /// Older versions kept everyone's searches here.
+    private static let sharedKey = "recentSearches"
     private static let maximumSearches = 10
 
     private let defaults: UserDefaults
-    private let key: String
+    private var accountID: String?
+    private var key: String {
+        Self.key(forAccount: accountID)
+    }
 
-    private(set) var searches: [String]
+    private(set) var searches: [String] = []
 
-    init(defaults: UserDefaults = .standard) {
+    /// - Parameter accountID: `nil` for a guest.
+    init(defaults: UserDefaults = .standard, accountID: String? = nil) {
         self.defaults = defaults
-        key = Self.storageKey
+        self.accountID = accountID
+        // Nobody can tell whose searches these are.
+        defaults.removeObject(forKey: Self.sharedKey)
+        load()
+    }
+
+    func showSearches(ofAccount accountID: String?) {
+        guard accountID != self.accountID else { return }
+        self.accountID = accountID
+        load()
+    }
+
+    /// Call when a session ends. Without a known account, its searches were kept as a guest's.
+    static func purge(accountID: String?, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(forAccount: accountID))
+    }
+
+    private static func key(forAccount accountID: String?) -> String {
+        accountID.map { "\(sharedKey).account.\($0)" } ?? "\(sharedKey).guest"
+    }
+
+    private func load() {
         #if DEBUG
             if UITestLaunchConfiguration.seedsRecentSearch {
                 searches = ["UI test recent search"]

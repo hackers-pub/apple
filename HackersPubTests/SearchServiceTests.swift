@@ -82,6 +82,32 @@ struct SearchServiceTests {
         #expect(transport.requests.allSatisfy { $0.behavior == .NetworkFirst })
     }
 
+    @Test("A search updates known posts, but not from the offline cache")
+    func searchSeedsTheStore() async throws {
+        let visibility = makeVisibility()
+        let name = HackersPub.SearchPostQuery.operationName
+        func page(shares: Int) -> StubNetworkTransport.Answer {
+            let post = PostJSON.note("a").replacing(/"shares": \d+/, with: "\"shares\": \(shares)")
+            return .data(#"{"searchPost": \#(PostJSON.connection([post]))}"#)
+        }
+        let network = SearchNetwork.live(
+            client: StubNetworkTransport([name: [page(shares: 5), page(shares: 7)]]).makeClient(),
+            visibility: visibility
+        )
+        _ = try await network.searchPosts("swift", nil)
+        let entry = try #require(visibility.interactions.entry(forID: "a"))
+        #expect(entry.shares == 5)
+        _ = try await network.searchPosts("swift", nil)
+        #expect(entry.shares == 7)
+
+        let cached = SearchNetwork.live(
+            client: StubNetworkTransport([name: [page(shares: 1)]], isCached: true).makeClient(),
+            visibility: visibility
+        )
+        #expect(try await cached.searchPosts("swift", nil).matches.count == 1)
+        #expect(entry.shares == 7)
+    }
+
     @Test func objectURLUsesAtMostOnePostByURLResolution() async throws {
         let url = "https://remote.example/posts/one"
         let network = SearchNetworkSpy(objectURL: url, postID: "resolved-post")

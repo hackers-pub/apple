@@ -2,11 +2,22 @@ import Kingfisher
 import SwiftUI
 
 private struct ActorRelationshipTagsView: View {
+    let isRequested: Bool
     let followsViewer: Bool
     let viewerBlocks: Bool
 
     var body: some View {
         HStack(spacing: 8) {
+            if isRequested {
+                Text(NSLocalizedString("profile.tag.requested", comment: "Follow request awaits approval"))
+                    .font(.caption2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.secondary.opacity(0.15))
+                    .foregroundStyle(.secondary)
+                    .clipShape(Capsule())
+            }
+
             if followsViewer {
                 Text(NSLocalizedString("profile.tag.followsViewer", comment: "Follows viewer tag"))
                     .font(.caption2)
@@ -295,8 +306,11 @@ struct ActorProfileView: View {
                 .clipShape(Circle())
 
             VStack(spacing: 8) {
-                if let name = actor.name {
-                    HTMLTextView(html: name, font: .title)
+                let name = ActorNameFormatter.plain(name: actor.name, rawName: actor.rawName, handle: actor.handle)
+                if name != actor.handle {
+                    Text(name)
+                        .font(.title)
+                        .multilineTextAlignment(.center)
                 }
 
                 HStack(spacing: 8) {
@@ -306,6 +320,7 @@ struct ActorProfileView: View {
 
                     if canShowRelationshipControls {
                         ActorRelationshipTagsView(
+                            isRequested: model.relationship.snapshot.followState == .pending,
                             followsViewer: model.relationship.snapshot.followsViewer,
                             viewerBlocks: model.relationship.snapshot.viewerBlocks
                         )

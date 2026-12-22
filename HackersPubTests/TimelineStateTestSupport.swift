@@ -10,7 +10,7 @@ extension TimelineState {
         for request: TimelineRequestToken
     ) -> Bool {
         applyRefreshSnapshot(
-            TimelineRefreshSnapshot(edges: incoming, pageInfo: pageInfo, completeness: .authoritative),
+            TimelineRefreshSnapshot(edges: incoming, pageInfo: pageInfo),
             identifier: identifier,
             for: request
         )

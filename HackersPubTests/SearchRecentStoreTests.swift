@@ -45,6 +45,30 @@ struct SearchRecentStoreTests {
         #expect(SearchRecentStore(defaults: defaults).searches.isEmpty)
     }
 
+    @Test("PRIV-5: each account has its own searches, and the shared list of older versions is dropped")
+    func searchesBelongToOneAccount() {
+        let (defaults, suiteName) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(try? JSONEncoder().encode(["someone's"]), forKey: "recentSearches")
+
+        let store = SearchRecentStore(defaults: defaults)
+        #expect(store.searches.isEmpty)
+        #expect(defaults.data(forKey: "recentSearches") == nil)
+        store.record("guest")
+        store.showSearches(ofAccount: "alice")
+        #expect(store.searches.isEmpty)
+        store.record("alice's")
+        store.showSearches(ofAccount: "bob")
+        #expect(store.searches.isEmpty)
+        store.showSearches(ofAccount: "alice")
+        #expect(store.searches == ["alice's"])
+        store.showSearches(ofAccount: nil)
+        #expect(store.searches == ["guest"])
+
+        SearchRecentStore.purge(accountID: "alice", defaults: defaults)
+        #expect(SearchRecentStore(defaults: defaults, accountID: "alice").searches.isEmpty)
+    }
+
     private func makeDefaults() -> (UserDefaults, String) {
         let suiteName = "SearchRecentStoreTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!

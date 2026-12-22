@@ -1,3 +1,4 @@
+import Apollo
 import Foundation
 @testable import HackersPub
 import Testing
@@ -77,7 +78,7 @@ struct TimelineFeedControllerTests {
         await waitUntil { controller.timelineState.edges.map(\.id) == ["cached"] }
         controller.requestRefresh()
         await waitUntil {
-            fixture.refreshCursors == [nil] && controller.timelineState.edges.map(\.id) == ["fresh"]
+            fixture.refreshCounts == [20] && controller.timelineState.edges.map(\.id) == ["fresh"]
         }
 
         controller.cancelAll()
@@ -203,7 +204,7 @@ struct TimelineFeedControllerRegressionTests {
                     endCursor: "target"
                 )
             ],
-            onFetchRefreshPage: { _, _ in
+            onFetchRefreshPage: { _ in
                 await refreshGate.wait()
                 return refreshPayload
             }
@@ -317,38 +318,89 @@ struct TimelineFeedControllerRegressionTests {
         await supervisor.value
     }
 
-    @Test func pullToRefreshWith200LoadedRowsCompletesAuthoritativelyWithoutWarning() async {
-        let initialEdges = (0 ..< 200).map { makeTimelineEdge("old-\($0)") }
+    @Test("PERF-6, BUG-15: one request refreshes a long feed, and rows below its range stay", arguments: [
+        (loaded: 5, requested: 20), (loaded: 200, requested: 200), (loaded: 300, requested: 250)
+    ])
+    func longFeedRefresh(loaded: Int, requested: Int) async {
+        let initialEdges = (0 ..< loaded).map { makeTimelineEdge("post-\($0)") }
         let fixture = TimelineFeedControllerFixture(
             initialResponses: [
-                makeTimelineResponse(initialEdges, hasNextPage: true, startCursor: "old-0", endCursor: "old-199")
+                makeTimelineResponse(initialEdges, hasNextPage: true, startCursor: "post-0", endCursor: "end")
             ],
-            onFetchRefreshPage: { cursor, pageSize in
-                let pageIndex = cursor.flatMap { Int($0.replacingOccurrences(of: "page-", with: "")) } ?? 0
-                let start = pageIndex * pageSize
-                let pageEdges = (start ..< (start + pageSize)).map { makeTimelineEdge("fresh-\($0)") }
-                return makeTimelineResponse(
-                    pageEdges,
-                    hasNextPage: true,
-                    startCursor: pageEdges.first?.cursor,
-                    endCursor: "page-\(pageIndex + 1)"
-                )
+            onFetchRefreshPage: { count in
+                let edges = [makeTimelineEdge("new")] + initialEdges.prefix(count - 1)
+                return makeTimelineResponse(edges, hasNextPage: true, startCursor: "new", endCursor: "page-end")
             }
         )
         let controller = TimelineFeedController(source: fixture.source, pageSize: 20)
         let supervisor = Task { @MainActor in await controller.supervise() }
-        await waitUntilTimeline { controller.timelineState.edges.count == 200 && !controller.timelineState.isLoading }
+        await waitUntilTimeline {
+            controller.timelineState.edges.count == loaded && !controller.timelineState.isLoading
+        }
 
         await controller.refresh()
 
+        #expect(fixture.refreshCounts == [requested])
+        #expect(controller.timelineState.edges.map(\.id) == ["new"] + initialEdges.map(\.id))
         #expect(controller.timelineState.errorMessage == nil)
-        #expect(controller.timelineState.failedRequestKind == nil)
-        #expect(controller.timelineState.edges.count == 140)
-        #expect(controller.timelineState.edges.first?.id == "fresh-0")
-        #expect(controller.timelineState.edges.last?.id == "fresh-139")
-        #expect(controller.timelineState.hasNextPage)
         #expect(controller.timelineState.canLoadMore)
-        #expect(fixture.refreshCursors.count == 7)
+        controller.cancelAll()
+        await supervisor.value
+    }
+
+    @Test("PERF-7: the cached page is on screen while the network request runs")
+    func cachedPageShowsAtOnce() async {
+        let gate = AsyncGate()
+        let network = makeTimelineResponse(
+            [makeTimelineEdge("network")], hasNextPage: false, startCursor: nil, endCursor: nil
+        )
+        var cached = makeTimelineResponse(
+            [makeTimelineEdge("cached")], hasNextPage: true, startCursor: nil, endCursor: nil
+        )
+        cached.isCached = true
+        let fixture = TimelineFeedControllerFixture(initialResponses: [cached], onFetchInitial: { receive, responses in
+            responses.forEach(receive)
+            await gate.wait()
+            receive(network)
+        })
+        let controller = TimelineFeedController(source: fixture.source)
+        let supervisor = Task { @MainActor in await controller.supervise() }
+        await waitUntilTimeline { gate.isWaiting }
+        #expect(controller.visibleState.edges.map(\.id) == ["cached"])
+        #expect(TimelineFeedPresentationState(timelineState: controller.visibleState).phase == .content)
+        gate.release()
+        await waitUntilTimeline { controller.visibleState.edges.map(\.id) == ["network"] }
+        controller.cancelAll()
+        await supervisor.value
+    }
+
+    @Test("A failed request never shows the system's or the server's own text")
+    func errorsAreMapped() async {
+        let fixture = TimelineFeedControllerFixture(
+            initialResponses: [
+                makeTimelineResponse(
+                    [makeTimelineEdge("a")], hasPreviousPage: true, hasNextPage: true, startCursor: "a", endCursor: "a"
+                )
+            ],
+            onFetchRefreshPage: { _ in throw URLError(.notConnectedToInternet) },
+            onFetchOlder: { _ in throw ServiceResponseError.graphQL([GraphQLError(["message": "secret detail"])]) },
+            onFetchNewer: { _ in throw URLError(.timedOut) }
+        )
+        let controller = TimelineFeedController(source: fixture.source)
+        let supervisor = Task { @MainActor in await controller.supervise() }
+        await waitUntilTimeline { controller.timelineState.hasLoadedInitial && !controller.timelineState.isLoading }
+        func text(_ category: UserFacingError.Category) -> String {
+            UserFacingError(category: category, context: .timeline).localizedDescription
+        }
+
+        await controller.refresh()
+        #expect(controller.timelineState.errorMessage == text(.offline))
+        controller.loadMore()
+        await waitUntilTimeline { controller.timelineState.failedRequestKind == .older }
+        #expect(controller.timelineState.errorMessage == text(.unknown))
+        controller.loadNewer()
+        await waitUntilTimeline { controller.timelineState.failedRequestKind == .newer }
+        #expect(controller.timelineState.errorMessage == text(.timedOut))
         controller.cancelAll()
         await supervisor.value
     }
@@ -386,7 +438,7 @@ struct TimelineFeedControllerRegressionTests {
             !controller.timelineState.isLoading && controller.timelineState.edges.map(\.id) == ["a", "b"]
         }
         #expect(fixture.olderCursors == ["a", "a"])
-        #expect(fixture.refreshCursors.isEmpty)
+        #expect(fixture.refreshCounts.isEmpty)
 
         controller.loadNewer()
         await waitUntilTimeline {
@@ -403,7 +455,7 @@ struct TimelineFeedControllerRegressionTests {
             !controller.timelineState.isLoading && controller.timelineState.edges.map(\.id) == ["new", "a", "b"]
         }
         #expect(fixture.newerCursors == ["a", "a"])
-        #expect(fixture.refreshCursors.isEmpty)
+        #expect(fixture.refreshCounts.isEmpty)
         #expect(controller.timelineState.errorMessage == nil)
         #expect(controller.timelineState.failedRequestKind == nil)
 
@@ -435,7 +487,7 @@ struct TimelineFeedControllerRegressionTests {
         await waitUntilTimeline {
             !controller.timelineState.isLoading && controller.timelineState.edges.map(\.id) == ["refreshed"]
         }
-        #expect(fixture.refreshCursors == [nil, nil])
+        #expect(fixture.refreshCounts == [20, 20])
 
         controller.loadMore()
         await waitUntilTimeline {
@@ -453,10 +505,92 @@ struct TimelineFeedControllerRegressionTests {
                 && controller.timelineState.edges.map(\.id) == ["published", "refreshed"]
         }
         #expect(fixture.olderCursors == ["refreshed"])
-        #expect(fixture.refreshCursors == [nil, nil, nil])
+        #expect(fixture.refreshCounts == [20, 20, 20])
         #expect(controller.timelineState.errorMessage == nil)
         #expect(controller.timelineState.failedRequestKind == nil)
 
+        controller.cancelAll()
+        await supervisor.value
+    }
+}
+
+@MainActor
+private final class TestClock {
+    var now = Date(timeIntervalSince1970: 0)
+}
+
+@MainActor
+@Suite("UX-5a: new posts")
+struct TimelineNewPostsTests {
+    private let clock = TestClock()
+
+    private func makeFeed(
+        newer: [TimelineFeedControllerFixture.Edge]
+    ) -> (TimelineFeedController<TimelineFeedControllerFixture.Edge>, TimelineFeedControllerFixture) {
+        let old = makeTimelineEdge("old")
+        let fixture = TimelineFeedControllerFixture(
+            initialResponses: [makeTimelineResponse([old], hasNextPage: true, startCursor: "old", endCursor: "old")],
+            newerResponse: makeTimelineResponse(newer, hasNextPage: true, startCursor: nil, endCursor: nil),
+            refreshResponse: makeTimelineResponse(
+                newer + [old], hasNextPage: true, startCursor: "top", endCursor: "old"
+            )
+        )
+        let clock = clock
+        return (TimelineFeedController(source: fixture.source, now: { clock.now }), fixture)
+    }
+
+    @Test("A stale feed offers new posts, keeps its rows, and shows them on request")
+    func offersNewPosts() async {
+        let (controller, fixture) = makeFeed(newer: [makeTimelineEdge("new")])
+        let supervisor = Task { await controller.supervise() }
+        await waitUntilTimeline { controller.timelineState.hasLoadedInitial && !controller.timelineState.isLoading }
+
+        clock.now += TimelineStalenessPolicy.interval - 1
+        await controller.checkForNewPosts()
+        #expect(fixture.newerCursors.isEmpty, "The feed is still current")
+
+        clock.now += 1
+        await controller.checkForNewPosts()
+        #expect(fixture.newerCursors == ["old"])
+        #expect(controller.hasNewPosts)
+        #expect(controller.visibleState.edges.map(\.id) == ["old"])
+        #expect(fixture.refreshCounts.isEmpty)
+
+        controller.scrollPositionID = "old"
+        await controller.showNewPosts()
+        #expect(controller.visibleState.edges.map(\.id) == ["new", "old"])
+        #expect(controller.scrollPositionID == "new")
+        #expect(!controller.hasNewPosts)
+        controller.cancelAll()
+        await supervisor.value
+    }
+
+    @Test("Nothing is offered when nothing is new, and the next check waits again")
+    func nothingNew() async {
+        let (controller, fixture) = makeFeed(newer: [])
+        let supervisor = Task { await controller.supervise() }
+        await waitUntilTimeline { controller.timelineState.hasLoadedInitial && !controller.timelineState.isLoading }
+        clock.now += TimelineStalenessPolicy.interval
+        await controller.checkForNewPosts()
+        await controller.checkForNewPosts()
+        #expect(!controller.hasNewPosts)
+        #expect(fixture.newerCursors == ["old"])
+        controller.cancelAll()
+        await supervisor.value
+    }
+
+    @Test("A failed refresh keeps the offer and the reader's place")
+    func failedRefresh() async {
+        let (controller, fixture) = makeFeed(newer: [makeTimelineEdge("new")])
+        let supervisor = Task { await controller.supervise() }
+        await waitUntilTimeline { controller.timelineState.hasLoadedInitial && !controller.timelineState.isLoading }
+        clock.now += TimelineStalenessPolicy.interval
+        await controller.checkForNewPosts()
+        fixture.refreshResponse = nil
+        controller.scrollPositionID = "old"
+        await controller.showNewPosts()
+        #expect(controller.hasNewPosts)
+        #expect(controller.scrollPositionID == "old")
         controller.cancelAll()
         await supervisor.value
     }
@@ -498,7 +632,7 @@ struct TimelineFeedSeedingTests {
         let controller = TimelineFeedController(
             source: TimelineFeedSource<String>(
                 fetchInitial: { receive in receive(page()) },
-                fetchRefreshPage: { _, _ in page() },
+                fetchRefreshPage: { _ in page() },
                 fetchOlder: { _ in page() },
                 fetchNewer: { _ in page() },
                 identifier: { $0 },
@@ -588,13 +722,13 @@ private final class TimelineFeedControllerFixture {
             [TimelineFeedResponse<Edge>]
         ) async throws -> Void
     )?
-    var onFetchRefreshPage: (@MainActor (String?, Int) async throws -> TimelineFeedResponse<Edge>)?
+    var onFetchRefreshPage: (@MainActor (Int) async throws -> TimelineFeedResponse<Edge>)?
     var onFetchOlder: (@MainActor (String) async throws -> TimelineFeedResponse<Edge>)?
     var onFetchNewer: (@MainActor (String) async throws -> TimelineFeedResponse<Edge>)?
     private(set) var initialLoadCount = 0
     private(set) var olderCursors: [String] = []
     private(set) var newerCursors: [String] = []
-    private(set) var refreshCursors: [String?] = []
+    private(set) var refreshCounts: [Int] = []
 
     init(
         initialResponses: [TimelineFeedResponse<Edge>],
@@ -607,7 +741,7 @@ private final class TimelineFeedControllerFixture {
                 [TimelineFeedResponse<Edge>]
             ) async throws -> Void
         )? = nil,
-        onFetchRefreshPage: (@MainActor (String?, Int) async throws -> TimelineFeedResponse<Edge>)? = nil,
+        onFetchRefreshPage: (@MainActor (Int) async throws -> TimelineFeedResponse<Edge>)? = nil,
         onFetchOlder: (@MainActor (String) async throws -> TimelineFeedResponse<Edge>)? = nil,
         onFetchNewer: (@MainActor (String) async throws -> TimelineFeedResponse<Edge>)? = nil
     ) {
@@ -631,10 +765,10 @@ private final class TimelineFeedControllerFixture {
                     self.initialResponses.forEach(receive)
                 }
             },
-            fetchRefreshPage: { cursor, pageSize in
-                self.refreshCursors.append(cursor)
+            fetchRefreshPage: { count in
+                self.refreshCounts.append(count)
                 if let onFetchRefreshPage = self.onFetchRefreshPage {
-                    return try await onFetchRefreshPage(cursor, pageSize)
+                    return try await onFetchRefreshPage(count)
                 }
                 return try self.response(self.refreshResponse)
             },
@@ -940,7 +1074,7 @@ struct TimelineFilteredPaginationTests {
             !trigger.shouldAutoTriggerOnCanLoadMoreChange(
                 lastRowID: "a",
                 canLoadMore: state.canLoadMore,
-                errorMessage: state.errorMessage
+                failedRequestKind: controller.timelineState.failedRequestKind
             )
         )
         trigger.rowDidDisappear(rowID: "a")

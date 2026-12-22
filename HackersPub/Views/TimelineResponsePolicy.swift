@@ -1,9 +1,7 @@
-import Foundation
-
 enum TimelineResponseDisposition: Equatable {
     case usable
-    case usableWithWarning(String)
-    case failure(String)
+    case usableWithWarning
+    case failure
 }
 
 enum TimelineResponsePolicy {
@@ -11,22 +9,10 @@ enum TimelineResponsePolicy {
         hasConnection: Bool,
         incomingCount: Int,
         hasExistingContent: Bool,
-        graphQLErrorMessages: [String],
-        fallbackMessage: String
+        hasErrors: Bool
     ) -> TimelineResponseDisposition {
-        let message = graphQLErrorMessages
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first(where: { !$0.isEmpty }) ?? fallbackMessage
-
-        guard !graphQLErrorMessages.isEmpty else {
-            return hasConnection ? .usable : .failure(fallbackMessage)
-        }
-
-        let hasUsableContent = incomingCount > 0 || hasExistingContent
-        guard hasConnection, hasUsableContent else {
-            return .failure(message)
-        }
-
-        return .usableWithWarning(message)
+        guard hasConnection else { return .failure }
+        guard hasErrors else { return .usable }
+        return incomingCount > 0 || hasExistingContent ? .usableWithWarning : .failure
     }
 }

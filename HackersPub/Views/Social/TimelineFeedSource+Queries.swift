@@ -39,8 +39,11 @@ extension TimelineFeedSource {
         post: @escaping (Edge) -> HackersPub.PostFields,
         sharerID: @escaping (Edge) -> String? = { _ in nil }
     ) where Query.ResponseFormat == SingleResponseFormat {
-        let feedResponse: (GraphQLResponse<Query>) -> TimelineFeedResponse<Edge> = { response in
-            TimelineFeedResponse(
+        let feedResponse: (GraphQLResponse<Query>) throws -> TimelineFeedResponse<Edge> = { response in
+            if response.data == nil, let errors = response.errors, !errors.isEmpty {
+                throw ServiceResponseError.graphQL(errors)
+            }
+            return TimelineFeedResponse(
                 connection: response.data.map(connection),
                 errorMessages: timelineGraphQLErrorMessages(response.errors),
                 isCached: response.source == .cache
@@ -56,10 +59,10 @@ extension TimelineFeedSource {
                     cachePolicy: .cacheAndNetwork
                 )
                 for try await response in responses {
-                    receive(feedResponse(response))
+                    try receive(feedResponse(response))
                 }
             },
-            fetchRefreshPage: { cursor, count in try await fetch(.first(count, after: cursor)) },
+            fetchRefreshPage: { count in try await fetch(.first(count, after: nil)) },
             fetchOlder: { cursor in try await fetch(.first(pageSize, after: cursor)) },
             fetchNewer: { cursor in try await fetch(.last(pageSize, before: cursor)) },
             identifier: { post($0).id },

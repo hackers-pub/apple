@@ -47,6 +47,12 @@ final class NotificationFeedController {
         feedState.items
     }
 
+    /// Changes with a new first row and when the first row gains activity, which
+    /// keeps its identity and only moves its date.
+    var newestActivity: [String]? {
+        notifications.first.map { [$0.node.uuid, $0.node.created] }
+    }
+
     var pendingGapInsertionIndex: Int? {
         feedState.pendingGapInsertionIndex
     }
@@ -55,8 +61,9 @@ final class NotificationFeedController {
         feedState.isGapLoading
     }
 
-    /// Call when the session changes and when a list appears or disappears. A
-    /// list that is not on screen drops another account's rows but requests
+    /// Call when the session changes and when a list appears or disappears, which
+    /// includes the app becoming active. A list that appears is brought up to
+    /// date. A list that is not on screen drops another account's rows but requests
     /// nothing: the unread badge has its own request.
     func listDidChange(
         session: NotificationReadSession?,
@@ -66,8 +73,11 @@ final class NotificationFeedController {
         if loadedSession != session {
             reset()
         }
-        if isActive {
+        guard isActive else { return }
+        if loadedSession == nil {
             await load(for: session, readState: readState)
+        } else {
+            await loader.refresh()
         }
     }
 
@@ -90,6 +100,12 @@ final class NotificationFeedController {
             await loader.refresh()
         }
         await loader.refresh()
+    }
+
+    /// Call when a push for the signed-in account arrives while the app is open. A
+    /// list that was never shown stays unloaded; it loads when it appears.
+    func notificationDidArrive() async {
+        await refresh()
     }
 
     func loadGap() async {
@@ -128,7 +144,11 @@ final class NotificationFeedController {
         else { return }
         // A cancelled view task must not abandon a mark that was already sent.
         await Task {
-            _ = await readState.markDisplayedNotificationsAsRead(upTo: newest.uuid, for: session)
+            _ = await readState.markDisplayedNotificationsAsRead(
+                upTo: newest.uuid,
+                created: newest.created,
+                for: session
+            )
         }.value
     }
 

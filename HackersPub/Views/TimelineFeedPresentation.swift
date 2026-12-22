@@ -12,6 +12,9 @@ struct TimelineFeedPresentationState: Equatable {
     let showsLoadNewer: Bool
     let isLoadingNewer: Bool
     let isLoadingMore: Bool
+    /// Shown above the rows: the top of the feed could not be updated.
+    let topErrorMessage: String?
+    /// Shown below the rows: older posts could not be loaded.
     let inlineErrorMessage: String?
 
     init(timelineState: TimelineState<some Any>) {
@@ -35,7 +38,10 @@ struct TimelineFeedPresentationState: Equatable {
         showsLoadNewer = timelineState.hasPreviousPage
         isLoadingNewer = timelineState.isLoadingNewer
         isLoadingMore = timelineState.isLoadingMore
-        inlineErrorMessage = timelineState.edges.isEmpty ? nil : timelineState.errorMessage
+        let errorMessage = timelineState.edges.isEmpty ? nil : timelineState.errorMessage
+        let isOlderFailure = timelineState.failedRequestKind == .older
+        topErrorMessage = isOlderFailure ? nil : errorMessage
+        inlineErrorMessage = isOlderFailure ? errorMessage : nil
     }
 }
 
@@ -65,9 +71,9 @@ struct TimelineLoadMoreTriggerState: Equatable {
     func shouldAutoTriggerOnCanLoadMoreChange(
         lastRowID: String?,
         canLoadMore: Bool,
-        errorMessage: String?
+        failedRequestKind: TimelineRequestKind?
     ) -> Bool {
-        canLoadMore && isBottomRowVisible(lastRowID: lastRowID) && errorMessage == nil
+        canLoadMore && isBottomRowVisible(lastRowID: lastRowID) && failedRequestKind != .older
     }
 }
 
@@ -173,11 +179,16 @@ struct TimelineFeedContent<
             .frame(maxWidth: .infinity)
         }
         .scrollPosition(id: $scrollPositionID)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let message = presentation.topErrorMessage {
+                RefreshErrorBanner(message: message, retry: retry)
+            }
+        }
         .onChange(of: timelineState.canLoadMore) { _, canLoadMore in
             if loadMoreTrigger.shouldAutoTriggerOnCanLoadMoreChange(
                 lastRowID: lastEdgeID,
                 canLoadMore: canLoadMore,
-                errorMessage: timelineState.errorMessage
+                failedRequestKind: timelineState.failedRequestKind
             ) {
                 loadMore()
             }
@@ -186,7 +197,7 @@ struct TimelineFeedContent<
             if loadMoreTrigger.shouldAutoTriggerOnCanLoadMoreChange(
                 lastRowID: newLastEdgeID,
                 canLoadMore: timelineState.canLoadMore,
-                errorMessage: timelineState.errorMessage
+                failedRequestKind: timelineState.failedRequestKind
             ) {
                 loadMore()
             }

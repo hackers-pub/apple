@@ -52,14 +52,6 @@ struct NotificationsView: View {
         NavigationStack(path: navigationCoordinator.pathBinding(for: .notifications)) {
             managedFeed
                 .navigationTitle(NSLocalizedString("nav.notifications", comment: "Notifications navigation title"))
-                .onChange(of: navigationCoordinator.currentTab) { _, newValue in
-                    // The first load may have begun just now, because the tab appeared.
-                    guard newValue == .notifications,
-                          let session, controller.loadedSession == session,
-                          controller.loader.phase != .loading(.first)
-                    else { return }
-                    refresh()
-                }
                 .toolbar {
                     ToolbarItem(placement: .navigation) {
                         ViewerProfileButton()
@@ -144,8 +136,15 @@ struct NotificationsView: View {
             .onChange(of: isActive) {
                 markVisibleAsRead()
             }
-            .onChange(of: controller.notifications.first?.node.uuid) {
+            .onChange(of: controller.newestActivity) {
                 markVisibleAsRead()
+            }
+            .task {
+                for await _ in NotificationCenter.default.notifications(
+                    named: .pushArrivedWhileNotificationsVisible
+                ).map({ _ in }) where isActive {
+                    await controller.notificationDidArrive()
+                }
             }
     }
 

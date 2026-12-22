@@ -32,6 +32,7 @@ struct NotificationPostPreviewRoute: Equatable {
 }
 
 struct PostPreviewAuthor: Equatable {
+    /// Plain text.
     let name: String?
     let handle: String?
     let avatarURL: URL?
@@ -59,7 +60,7 @@ struct PostPreviewMedia: Equatable {
     }
 
     var displayURL: URL? {
-        thumbnailURL ?? url
+        thumbnailURL ?? (mimeType.hasPrefix("image/") ? url : nil)
     }
 }
 
@@ -97,7 +98,11 @@ struct NotificationPostPreview: PostPreviewProtocol, Equatable {
         self.init(
             postID: post.id,
             author: PostPreviewAuthor(
-                name: post.actor.name,
+                name: ActorNameFormatter.plain(
+                    name: post.actor.name,
+                    rawName: post.actor.rawName,
+                    handle: post.actor.handle
+                ),
                 handle: post.actor.handle,
                 avatarURL: post.actor.avatarUrl
             ),
@@ -135,9 +140,12 @@ struct NotificationPostPreviewPresentation: Equatable {
     let thumbnailURL: URL?
     let thumbnailAlt: String?
     let action: NotificationPostPreviewAction?
+    /// The author asked for a warning. The body is then the warning itself, and
+    /// the thumbnail is left out; the opened post offers to show both.
+    let isSensitive: Bool
 
     init(preview: any PostPreviewProtocol) {
-        let authorName = preview.author?.name.flatMap(previewPlainText)
+        let authorName = preview.author?.name.flatMap(nonemptyPreviewText)
         let authorHandle = preview.author?.handle.flatMap(nonemptyPreviewText)
 
         if let authorName {
@@ -154,14 +162,19 @@ struct NotificationPostPreviewPresentation: Equatable {
         body = preview.summary.flatMap(previewPlainText) ?? preview.excerpt.flatMap(collapsedPreviewText)
         published = nonemptyPreviewText(preview.published)
 
-        let thumbnail = preview.media.first { $0.displayURL != nil }
+        isSensitive = preview.sensitive
+        let thumbnail = preview.sensitive ? nil : preview.media.first { !$0.sensitive && $0.displayURL != nil }
         thumbnailURL = thumbnail?.displayURL
         thumbnailAlt = thumbnail?.alt.flatMap(previewPlainText)
         action = preview.route.map { .openDetail(postID: $0.postID) }
     }
 
     var accessibilityLabel: String {
-        [authorName, title, body, thumbnailAlt, published]
+        [
+            authorName, title,
+            isSensitive ? NSLocalizedString("sensitive.post.title", comment: "Hidden post heading") : nil,
+            body, thumbnailAlt, published
+        ]
             .compactMap { $0 }
             .joined(separator: ", ")
     }

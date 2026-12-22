@@ -73,7 +73,7 @@ struct TimelineFeedPresentationTests {
             trigger.shouldAutoTriggerOnCanLoadMoreChange(
                 lastRowID: "row-20",
                 canLoadMore: true,
-                errorMessage: nil
+                failedRequestKind: nil
             )
         )
 
@@ -82,7 +82,7 @@ struct TimelineFeedPresentationTests {
             !trigger.shouldAutoTriggerOnCanLoadMoreChange(
                 lastRowID: "row-40",
                 canLoadMore: true,
-                errorMessage: nil
+                failedRequestKind: nil
             )
         )
 
@@ -93,7 +93,7 @@ struct TimelineFeedPresentationTests {
             !trigger.shouldAutoTriggerOnCanLoadMoreChange(
                 lastRowID: "row-20",
                 canLoadMore: true,
-                errorMessage: nil
+                failedRequestKind: nil
             )
         )
     }
@@ -109,7 +109,7 @@ struct TimelineFeedPresentationTests {
             !trigger.shouldAutoTriggerOnCanLoadMoreChange(
                 lastRowID: "row-20",
                 canLoadMore: true,
-                errorMessage: "Offline"
+                failedRequestKind: .older
             )
         )
 
@@ -151,6 +151,32 @@ struct TimelineFeedPresentationTests {
         #expect(state.isOlderPaginationStalled)
         #expect(!state.needsFilteredContinuation)
         #expect(TimelineFeedPresentationState(timelineState: state).phase == .empty)
+    }
+
+    @Test("UX-5b: only a failed older page is reported below the rows", arguments: [
+        TimelineRequestKind.refresh, .newer, .older
+    ])
+    func errorPlacement(kind: TimelineRequestKind) throws {
+        var state = TimelineState<Fixture>()
+        let begun = state.beginInitial()
+        let initial = try #require(begun)
+        state.replaceFirstPage(
+            [Fixture(id: "a", cursor: "a")],
+            pageInfo: TimelinePageInfo(hasPreviousPage: true, hasNextPage: true, startCursor: "a", endCursor: "a"),
+            identifier: \.id,
+            for: initial
+        )
+        state.finish(initial, outcome: .success)
+        let started = switch kind {
+        case .newer: state.beginNewer()
+        case .older: state.beginMore()
+        case .initial, .refresh: state.beginRefresh()
+        }
+        try state.finish(#require(started), outcome: .partialSuccess("failed"))
+
+        let presentation = TimelineFeedPresentationState(timelineState: state)
+        #expect(presentation.topErrorMessage == (kind == .older ? nil : "failed"))
+        #expect(presentation.inlineErrorMessage == (kind == .older ? "failed" : nil))
     }
 
     private func pageInfo() -> TimelinePageInfo {

@@ -52,6 +52,7 @@ import Foundation
 
 struct SearchActor: Identifiable, Hashable {
     let id: String
+    /// Plain text; `nil` when there is only the handle.
     let name: String?
     let handle: String
     let avatarURL: String
@@ -63,12 +64,17 @@ struct SearchActor: Identifiable, Hashable {
         self.avatarURL = avatarURL
     }
 
+    private init(id: String, name: String?, rawName: String?, handle: String, avatarURL: String) {
+        let plainName = ActorNameFormatter.plain(name: name, rawName: rawName, handle: handle)
+        self.init(id: id, name: plainName == handle ? nil : plainName, handle: handle, avatarURL: avatarURL)
+    }
+
     init(_ actor: HackersPub.PostFields.Actor) {
-        self.init(id: actor.id, name: actor.name, handle: actor.handle, avatarURL: actor.avatarUrl)
+        self.init(id: actor.id, name: actor.name, rawName: actor.rawName, handle: actor.handle, avatarURL: actor.avatarUrl)
     }
 
     init(_ actor: HackersPub.SearchActorsByHandleQuery.Data.SearchActorsByHandle) {
-        self.init(id: actor.id, name: actor.name, handle: actor.handle, avatarURL: actor.avatarUrl)
+        self.init(id: actor.id, name: actor.name, rawName: actor.rawName, handle: actor.handle, avatarURL: actor.avatarUrl)
     }
 }
 
@@ -128,16 +134,20 @@ struct SearchNetwork {
         SearchNetwork(
             searchPosts: { query, cursor in
                 let generation = visibility.interactions.beginFetch()
-                let connection = try await client.data(
+                let response = try await client.response(
                     of: HackersPub.SearchPostQuery(
                         query: query,
                         first: 20,
                         after: cursor.map { .some($0) } ?? nil
                     ),
                     cachePolicy: .networkFirst
-                ).searchPost
+                )
+                let connection = response.data.searchPost
                 let posts = connection.edges.map(\.node.fragments.postFields)
-                visibility.seed(posts, generation: generation)
+                // Offline, the cache answers with what was known before.
+                if !response.isCached {
+                    visibility.seed(posts, generation: generation)
+                }
                 return SearchPostPage(
                     matches: posts.map(SearchPostMatch.init(post:)),
                     endCursor: connection.pageInfo.endCursor,

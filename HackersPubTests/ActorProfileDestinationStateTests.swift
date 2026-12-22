@@ -74,12 +74,4 @@ struct ActorProfileDestinationStateTests {
         #expect(ActorProfileDestinationFailure.graphQL.localizationKey == "profile.destination.error.unavailable")
         #expect(ActorProfileDestinationFailure.transport.localizationKey == "profile.destination.error.unavailable")
     }
-
-    @Test func destinationContextMatchesCanonicalHandleSpellingsOnly() {
-        let context = ActorProfileDestinationContext(handle: " @Alice@Example.COM ", accountID: nil)
-
-        #expect(context.matches(handle: "alice@example.com"))
-        #expect(context.matches(handle: "@@ALICE@EXAMPLE.COM"))
-        #expect(!context.matches(handle: "bob@example.com"))
-    }
 }

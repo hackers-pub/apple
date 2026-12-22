@@ -3,17 +3,6 @@ import Foundation
 struct ActorProfileDestinationContext: Equatable, Hashable, Sendable {
     let handle: String
     let accountID: String?
-
-    func matches(handle returnedHandle: String) -> Bool {
-        Self.canonicalHandle(handle) == Self.canonicalHandle(returnedHandle)
-    }
-
-    private static func canonicalHandle(_ handle: String) -> String {
-        handle
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .drop(while: { $0 == "@" })
-            .lowercased()
-    }
 }
 
 struct ActorProfileDestinationRequest: Equatable, Sendable {

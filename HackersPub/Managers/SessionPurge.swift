@@ -30,8 +30,8 @@ extension SessionPurgeStep {
     }
 
     static func recentSearches(_ defaults: UserDefaults = .standard) -> SessionPurgeStep {
-        SessionPurgeStep(name: "recentSearches") { _ in
-            defaults.removeObject(forKey: SearchRecentStore.storageKey)
+        SessionPurgeStep(name: "recentSearches") { account in
+            SearchRecentStore.purge(accountID: account?.id, defaults: defaults)
         }
     }
 

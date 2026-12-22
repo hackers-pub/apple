@@ -274,6 +274,9 @@ struct SearchView: View {
                     }
                 }
             }
+            .onChange(of: authManager.accountIdentity?.id, initial: true) { _, accountID in
+                recentSearchStore.showSearches(ofAccount: accountID)
+            }
             .onChange(of: searchText) { _, newValue in
                 handleSearchTextChange(newValue)
             }
@@ -440,7 +443,8 @@ struct SearchResultRow: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         if let name = actor.name {
-                            HTMLTextView(html: name, font: .headline)
+                            Text(name)
+                                .font(.headline)
                         }
                         Text(actor.handle)
                             .font(.subheadline)
@@ -456,9 +460,8 @@ struct SearchResultRow: View {
     }
 
     private func actorAccessibilityLabel(_ actor: SearchActor) -> String {
-        let name = actor.name.map(HTMLVisibleTextFallback.text(from:)) ?? ""
-        return [name, actor.handle]
-            .filter { !$0.isEmpty }
+        [actor.name, actor.handle]
+            .compactMap(\.self)
             .joined(separator: ", ")
     }
 }

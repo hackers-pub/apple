@@ -116,7 +116,7 @@ struct PushNotificationIntegrationTests {
         )
         readState.beginMarkedRead = { { counts.append($0) } }
 
-        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
+        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", created: "2026-01-01T00:00:00Z", for: session)
 
         #expect(outcome == .marked)
         #expect(counts == [0])
@@ -130,7 +130,7 @@ struct PushNotificationIntegrationTests {
         )
         readState.beginMarkedRead = { { counts.append($0) } }
 
-        _ = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
+        _ = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", created: "2026-01-01T00:00:00Z", for: session)
 
         #expect(counts.isEmpty)
     }
@@ -155,7 +155,7 @@ struct PushNotificationIntegrationTests {
             }
         }
 
-        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
+        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", created: "2026-01-01T00:00:00Z", for: session)
 
         #expect(outcome == .marked)
         #expect(center.removedDeliveredCount == 0)
@@ -178,7 +178,7 @@ struct PushNotificationIntegrationTests {
             }
         }
 
-        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", for: session)
+        let outcome = await readState.markDisplayedNotificationsAsRead(upTo: "uuid-1", created: "2026-01-01T00:00:00Z", for: session)
 
         #expect(outcome == .marked)
         #expect(center.deliveredIdentifiers == ["old-1", "old-2"])

@@ -4,8 +4,8 @@ import SwiftUI
 
 typealias NotificationItem = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node
 
-func notificationActorAccessibilityLabel(name: String?, handle: String) -> String {
-    name.flatMap(previewPlainText) ?? handle
+func notificationActorName(_ actor: NotificationItem.Actors.Edge.Node) -> String {
+    ActorNameFormatter.plain(name: actor.name, rawName: actor.rawName, handle: actor.handle)
 }
 
 enum NotificationNavigationAction {
@@ -34,9 +34,7 @@ struct NotificationRowView: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(
-                        notificationActorAccessibilityLabel(name: firstActor.name, handle: firstActor.handle)
-                    )
+                    .accessibilityLabel(notificationActorName(firstActor))
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -55,13 +53,12 @@ struct NotificationRowView: View {
     @ViewBuilder
     private var notificationContent: some View {
         if let presentation = NotificationRowPresentation(notification) {
-            let message = presentation.message(for: notification)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .top, spacing: 12) {
                     icon(for: presentation)
                         .frame(width: 20, height: 20)
-                    HTMLTextView(html: message.html, font: .subheadline)
-                        .accessibilityLabel(message.accessibilityText)
+                    Text(presentation.message(for: notification))
+                        .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 switch presentation.post {
@@ -187,13 +184,18 @@ private struct NotificationPostPreviewView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            if presentation.isSensitive {
+                Label(NSLocalizedString("sensitive.post.title", comment: "Hidden post heading"), systemImage: "eye.slash")
+                    .font(.caption.bold())
+            }
+
             if let body = presentation.body {
                 Text(body)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
+            } else if !presentation.isSensitive {
                 Text(NSLocalizedString("notifications.post.previewUnavailable", comment: "Unavailable post preview"))
                     .font(.caption)
                     .foregroundStyle(.secondary)

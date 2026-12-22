@@ -72,6 +72,20 @@ struct TimelineFeedVisibilityTests {
         #expect(transport.requests.dropFirst().allSatisfy { $0.behavior == .NetworkOnly })
     }
 
+    @Test("A pull to refresh whose task SwiftUI cancels still loads the new rows")
+    func cancelledPullStillRefreshes() async {
+        let (controller, transport) = bookmarkFeed([
+            bookmarks([PostJSON.note("a")]), bookmarks([PostJSON.note("b"), PostJSON.note("a")])
+        ])
+        await supervising(controller) {
+            let pull = Task { await controller.refresh() }
+            pull.cancel()
+            await pull.value
+            #expect(ids(controller) == ["b", "a"])
+        }
+        #expect(transport.requests.count == 2)
+    }
+
     @Test("Removing a bookmark hides the row; a rolled back change brings it back")
     func unbookmarkedRowsAreHidden() async throws {
         let (controller, _) = bookmarkFeed([bookmarks([PostJSON.note("a"), PostJSON.note("b")])])
@@ -83,21 +97,41 @@ struct TimelineFeedVisibilityTests {
         }
     }
 
+    @Test("A refresh updates the counts of rows that are already known, also of a boosted original")
+    func refreshUpdatesCounts() async throws {
+        func answer(shares: Int) -> StubNetworkTransport.Answer {
+            let boost = PostJSON.boost("boost", by: "bob", of: (id: "original", author: "carol"))
+            return bookmarks([PostJSON.note("a"), boost].map {
+                $0.replacing(/"shares": \d+/, with: "\"shares\": \(shares)")
+            })
+        }
+        let (controller, _) = bookmarkFeed([answer(shares: 3), answer(shares: 8)])
+        try await supervising(controller) {
+            let note = try #require(visibility.interactions.entry(forID: "a"))
+            let original = try #require(visibility.interactions.entry(forID: "original"))
+            #expect(note.shares == 3)
+            #expect(original.shares == 3)
+            await controller.refresh()
+            #expect(note.shares == 8)
+            #expect(original.shares == 8)
+        }
+    }
+
     @Test("BUG-15b: a bookmark added elsewhere refreshes without cutting the loaded list")
     func newBookmarkMerges() async throws {
         let (controller, transport) = bookmarkFeed([
             bookmarks([PostJSON.note("b")], end: "b-end"),
             bookmarks([PostJSON.note("c")], end: "c-end"),
-            bookmarks([PostJSON.note("a")], end: "a-end"),
-            bookmarks([PostJSON.note("b"), PostJSON.note("c")], end: "c-end")
+            bookmarks([PostJSON.note("a"), PostJSON.note("b")], end: "refresh-end")
         ])
         await supervising(controller) {
             controller.loadMore()
             await expectEventually { ids(controller) == ["b", "c"] }
             controller.handlePostContentNotification(bookmarkChange("a", true))
             await expectEventually { ids(controller) == ["a", "b", "c"] }
+            #expect(controller.timelineState.endCursor == "c-end")
         }
-        #expect(transport.requests.map(\.after) == [nil, "b-end", nil, "a-end"])
+        #expect(transport.requests.map(\.after) == [nil, "b-end", nil])
     }
 
     @Test("A bookmark added while the feed is off screen shows when it returns")

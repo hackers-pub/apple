@@ -7,6 +7,14 @@ extension ApolloClient {
         of query: Query,
         cachePolicy: CachePolicy.Query.SingleResponse
     ) async throws -> Query.Data where Query.ResponseFormat == SingleResponseFormat {
+        try await response(of: query, cachePolicy: cachePolicy).data
+    }
+
+    /// The same, and whether the data came from the cache.
+    func response<Query: GraphQLQuery>(
+        of query: Query,
+        cachePolicy: CachePolicy.Query.SingleResponse
+    ) async throws -> (data: Query.Data, isCached: Bool) where Query.ResponseFormat == SingleResponseFormat {
         let response = try await fetch(query: query, cachePolicy: cachePolicy)
         if let errors = response.errors, !errors.isEmpty {
             throw ServiceResponseError.graphQL(errors)
@@ -14,6 +22,6 @@ extension ApolloClient {
         guard let data = response.data else {
             throw ServiceResponseError.unexpectedResponse
         }
-        return data
+        return (data, response.source == .cache)
     }
 }

@@ -33,10 +33,20 @@ struct SessionPurgeTests {
         let suite = "SessionPurgeTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        SearchRecentStore(defaults: defaults).record("secret")
+        let alice = CachedAccountIdentity(
+            id: "alice", uuid: "alice", username: "alice", handle: "@alice@hackers.pub", avatarURL: nil
+        )
+        for accountID in ["alice", "bob", nil] {
+            SearchRecentStore(defaults: defaults, accountID: accountID).record("secret")
+        }
 
+        await SessionPurgeStep.recentSearches(defaults).run(alice)
+        #expect(SearchRecentStore(defaults: defaults, accountID: "alice").searches.isEmpty)
+        #expect(SearchRecentStore(defaults: defaults, accountID: "bob").searches == ["secret"])
+        #expect(SearchRecentStore(defaults: defaults).searches == ["secret"])
+
+        // The server never confirmed the account, so its searches were kept as a guest's.
         await SessionPurgeStep.recentSearches(defaults).run(nil)
-
         #expect(SearchRecentStore(defaults: defaults).searches.isEmpty)
     }
 
