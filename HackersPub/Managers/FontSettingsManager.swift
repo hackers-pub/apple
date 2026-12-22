@@ -5,100 +5,44 @@ import UIKit
 @MainActor
 final class FontSettingsManager: ObservableObject {
     static let shared = FontSettingsManager()
+    nonisolated static let systemFontName = "System"
+
+    private let defaults: UserDefaults
 
     /// User preferences stored in UserDefaults with manual publishing
     @Published var selectedFontName: String {
         didSet {
-            UserDefaults.standard.set(selectedFontName, forKey: "selectedFontName")
+            defaults.set(selectedFontName, forKey: "selectedFontName")
         }
     }
 
     @Published var fontSizeMultiplier: Double {
         didSet {
-            UserDefaults.standard.set(fontSizeMultiplier, forKey: "fontSizeMultiplier")
+            defaults.set(fontSizeMultiplier, forKey: "fontSizeMultiplier")
         }
     }
 
     @Published var useSystemDynamicType: Bool {
         didSet {
-            UserDefaults.standard.set(useSystemDynamicType, forKey: "useSystemDynamicType")
+            defaults.set(useSystemDynamicType, forKey: "useSystemDynamicType")
         }
     }
 
-    private(set) var commonFonts: [String] = []
-    private(set) var allAvailableFonts: [String] = []
-
-    private init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         // Load saved preferences
-        selectedFontName = UserDefaults.standard.string(forKey: "selectedFontName") ?? "System"
+        selectedFontName = defaults.string(forKey: "selectedFontName") ?? Self.systemFontName
         fontSizeMultiplier =
-            UserDefaults.standard.double(forKey: "fontSizeMultiplier") != 0
-                ? UserDefaults.standard.double(forKey: "fontSizeMultiplier")
+            defaults.double(forKey: "fontSizeMultiplier") != 0
+                ? defaults.double(forKey: "fontSizeMultiplier")
                 : 1.0
-        useSystemDynamicType = UserDefaults.standard.object(forKey: "useSystemDynamicType") as? Bool ?? true
-
-        loadAllAvailableFonts()
-        setupCommonFonts()
-    }
-
-    /// Load all fonts available on the device
-    private func loadAllAvailableFonts() {
-        var families = Set<String>()
-        var allFonts = Set<String>()
-
-        // Always include System as the first option
-        allFonts.insert("System")
-
-        for familyName in UIFont.familyNames.sorted() {
-            families.insert(familyName)
-            let fontNames = UIFont.fontNames(forFamilyName: familyName)
-            for fontName in fontNames {
-                allFonts.insert(fontName)
-            }
-        }
-
-        allAvailableFonts = Array(allFonts).sorted { font1, font2 in
-            if font1 == "System" {
-                return true
-            }
-            if font2 == "System" {
-                return false
-            }
-            return font1.localizedCaseInsensitiveCompare(font2) == .orderedAscending
-        }
-    }
-
-    /// Setup common fonts from detected fonts
-    private func setupCommonFonts() {
-        // List of commonly used font families (will be filtered by what's actually available)
-        let commonFamilyNames = [
-            "System",
-            "New York",
-            "Arial",
-            "Helvetica",
-            "Helvetica Neue",
-            "Times New Roman",
-            "Courier",
-            "Courier New",
-            "Avenir",
-            "Avenir Next"
-        ]
-
-        var common = [String]()
-
-        for fontName in commonFamilyNames {
-            if fontName == "System" || isFontAvailable(fontName) {
-                common.append(fontName)
-            }
-        }
-
-        commonFonts = common
+        useSystemDynamicType = defaults.object(forKey: "useSystemDynamicType") as? Bool ?? true
     }
 
     /// Get font name for CSS
     var cssFontFamily: String {
         switch selectedFontName {
-        case "System":
+        case Self.systemFontName:
             return "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
 
         default:
@@ -112,8 +56,13 @@ final class FontSettingsManager: ObservableObject {
         return Self.resolvedUIFont(named: selectedFontName, size: size, weight: weight)
     }
 
-    nonisolated static func resolvedUIFont(named fontName: String, size: CGFloat, weight: UIFont.Weight) -> UIFont {
-        guard fontName != "System" else {
+    nonisolated static func resolvedUIFont(
+        named fontName: String,
+        size: CGFloat,
+        weight: UIFont.Weight,
+        facesOfFamily: (String) -> [String] = UIFont.fontNames(forFamilyName:)
+    ) -> UIFont {
+        guard fontName != Self.systemFontName else {
             return UIFont.systemFont(ofSize: size, weight: weight)
         }
 
@@ -123,7 +72,7 @@ final class FontSettingsManager: ObservableObject {
 
         let requestedWeight = weight.rawValue
         let baseDistance = abs(Self.fontWeight(for: baseFont) - requestedWeight)
-        let closestFamilyFace = UIFont.fontNames(forFamilyName: baseFont.familyName)
+        let closestFamilyFace = facesOfFamily(baseFont.familyName)
             .compactMap { UIFont(name: $0, size: size) }
             .min { lhs, rhs in
                 abs(Self.fontWeight(for: lhs) - requestedWeight) < abs(Self.fontWeight(for: rhs) - requestedWeight)
@@ -151,11 +100,12 @@ final class FontSettingsManager: ObservableObject {
     func font(for textStyle: UIFont.TextStyle) -> Font {
         let size = scaledSize(for: textStyle)
 
-        if selectedFontName == "System" {
+        if selectedFontName == Self.systemFontName {
             return .system(size: size)
         }
 
-        return .custom(selectedFontName, size: size)
+        // The size already follows Dynamic Type, so it must not scale again.
+        return .custom(selectedFontName, fixedSize: size)
     }
 
     /// Get scaled font size based on user preference
@@ -185,15 +135,8 @@ final class FontSettingsManager: ObservableObject {
         }
     }
 
-    func isFontAvailable(_ fontName: String) -> Bool {
-        if fontName == "System" {
-            return true
-        }
-        return UIFont(name: fontName, size: 12) != nil
-    }
-
     func resetToDefaults() {
-        selectedFontName = "System"
+        selectedFontName = Self.systemFontName
         fontSizeMultiplier = 1.0
         useSystemDynamicType = true
     }

@@ -5,6 +5,7 @@ struct FontPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
     @State private var fontCategory: FontCategory = .common
+    @State private var catalog: FontCatalog?
 
     enum FontCategory: String, CaseIterable, Identifiable {
         case common
@@ -25,20 +26,13 @@ struct FontPickerView: View {
     }
 
     private var filteredFonts: [String] {
-        let fontsToFilter: [String]
-
-        switch fontCategory {
-        case .common:
-            fontsToFilter = fontSettings.commonFonts
-        case .all:
-            fontsToFilter = fontSettings.allAvailableFonts
+        guard let catalog else { return [] }
+        let fonts = switch fontCategory {
+        case .common: catalog.common
+        case .all: catalog.all
         }
-
-        if searchText.isEmpty {
-            return fontsToFilter
-        } else {
-            return fontsToFilter.filter { $0.localizedCaseInsensitiveContains(searchText) }
-        }
+        guard !searchText.isEmpty else { return fonts }
+        return fonts.filter { $0.localizedStandardContains(searchText) }
     }
 
     var body: some View {
@@ -56,12 +50,22 @@ struct FontPickerView: View {
             }
 
             Section {
+                if catalog == nil {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
                 ForEach(filteredFonts, id: \.self) { fontName in
                     fontRow(for: fontName)
                 }
             } header: {
-                Text(String(format: NSLocalizedString("fontPicker.fontsCount", comment: "Fonts count"), filteredFonts.count))
+                if catalog != nil {
+                    Text(L10nPlural.string("fontPicker.fontsCount", filteredFonts.count))
+                }
             }
+        }
+        .task {
+            guard catalog == nil else { return }
+            catalog = await FontCatalog.installed()
         }
         .navigationTitle(NSLocalizedString("fontPicker.title", comment: "Font picker title"))
         #if os(iOS)
@@ -78,7 +82,10 @@ struct FontPickerView: View {
         case .common:
             return NSLocalizedString("fontPicker.footer.common", comment: "Common fonts footer")
         case .all:
-            return String(format: NSLocalizedString("fontPicker.footer.all", comment: "All fonts footer"), fontSettings.allAvailableFonts.count)
+            return String(
+                format: NSLocalizedString("fontPicker.footer.all", comment: "All fonts footer"),
+                catalog?.all.count ?? 0
+            )
         }
     }
 
@@ -112,15 +119,13 @@ struct FontPickerView: View {
     }
 
     private func previewFont(for fontName: String, size: CGFloat) -> Font {
-        fontName == "System" ? .system(size: size) : .custom(fontName, size: size)
+        fontName == FontSettingsManager.systemFontName ? .system(size: size) : .custom(fontName, size: size)
     }
 }
 
-struct FontPickerView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationStack {
-            FontPickerView()
-                .environmentObject(FontSettingsManager.shared)
-        }
+#Preview {
+    NavigationStack {
+        FontPickerView()
+            .environmentObject(FontSettingsManager.shared)
     }
 }
