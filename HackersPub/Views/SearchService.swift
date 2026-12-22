@@ -63,7 +63,7 @@ struct SearchActor: Identifiable, Hashable {
         self.avatarURL = avatarURL
     }
 
-    init(_ actor: HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node.Actor) {
+    init(_ actor: HackersPub.PostFields.Actor) {
         self.init(id: actor.id, name: actor.name, handle: actor.handle, avatarURL: actor.avatarUrl)
     }
 
@@ -90,7 +90,7 @@ struct SearchPostMatch {
         self.postIdentity = SearchPostIdentity(value: postIdentity)
     }
 
-    init(post: HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node) {
+    init(post: HackersPub.PostFields) {
         self.init(result: .post(post), actor: SearchActor(post.actor), postIdentity: post.id)
     }
 }
@@ -132,11 +132,11 @@ struct SearchNetwork {
     @MainActor
     static let live = SearchNetwork(
         searchPosts: { query in
-            let response = try await apolloClient.fetch(query: HackersPub.SearchPostQuery(query: query))
+            let response = try await apolloClient.fetch(query: HackersPub.SearchPostQuery(query: query, first: nil, after: nil))
             if let error = response.errors?.first {
                 throw error
             }
-            return response.data?.searchPost.edges.map { SearchPostMatch(post: $0.node) } ?? []
+            return response.data?.searchPost.edges.map { SearchPostMatch(post: $0.node.fragments.postFields) } ?? []
         },
         searchActors: { prefix in
             let response = try await apolloClient.fetch(

@@ -10,25 +10,11 @@ protocol PostPreviewProtocol {
     var author: PostPreviewAuthor? { get }
     var title: String? { get }
     var published: String? { get }
-    var content: String? { get }
+    /// Plain text from the server; empty for a sensitive post without a warning.
+    var excerpt: String? { get }
     var summary: String? { get }
+    var sensitive: Bool { get }
     var media: [PostPreviewMedia] { get }
-}
-
-/// The intentionally narrow projection supplied by the eight notification GraphQL
-/// post selections. It has no viewer flags, reactions, bookmarks, or mutations.
-protocol NotificationPostPreviewSource {
-    var notificationPostPreviewFields: NotificationPostPreviewFields { get }
-}
-
-struct NotificationPostPreviewFields: Equatable {
-    let postID: String?
-    let author: PostPreviewAuthor?
-    let title: String?
-    let published: String?
-    let content: String?
-    let summary: String?
-    let media: [PostPreviewMedia]
 }
 
 struct NotificationPostPreviewRoute: Equatable {
@@ -61,11 +47,15 @@ struct PostPreviewMedia: Equatable {
     let url: URL?
     let thumbnailURL: URL?
     let alt: String?
+    let mimeType: String
+    let sensitive: Bool
 
-    init(url: String?, thumbnailURL: String?, alt: String?) {
+    init(url: String?, thumbnailURL: String?, alt: String?, mimeType: String, sensitive: Bool) {
         self.url = previewImageURL(from: url)
         self.thumbnailURL = previewImageURL(from: thumbnailURL)
         self.alt = alt
+        self.mimeType = mimeType
+        self.sensitive = sensitive
     }
 
     var displayURL: URL? {
@@ -78,8 +68,9 @@ struct NotificationPostPreview: PostPreviewProtocol, Equatable {
     let author: PostPreviewAuthor?
     let title: String?
     let published: String?
-    let content: String?
+    let excerpt: String?
     let summary: String?
+    let sensitive: Bool
     let media: [PostPreviewMedia]
 
     init(
@@ -87,29 +78,43 @@ struct NotificationPostPreview: PostPreviewProtocol, Equatable {
         author: PostPreviewAuthor?,
         title: String?,
         published: String?,
-        content: String?,
+        excerpt: String?,
         summary: String?,
+        sensitive: Bool,
         media: [PostPreviewMedia]
     ) {
         route = NotificationPostPreviewRoute(postID: postID)
         self.author = author
         self.title = title
         self.published = published
-        self.content = content
+        self.excerpt = excerpt
         self.summary = summary
+        self.sensitive = sensitive
         self.media = media
     }
 
-    init<Source: NotificationPostPreviewSource>(_ source: Source) {
-        let fields = source.notificationPostPreviewFields
+    init(_ post: HackersPub.NotificationPostPreviewFields) {
         self.init(
-            postID: fields.postID,
-            author: fields.author,
-            title: fields.title,
-            published: fields.published,
-            content: fields.content,
-            summary: fields.summary,
-            media: fields.media
+            postID: post.id,
+            author: PostPreviewAuthor(
+                name: post.actor.name,
+                handle: post.actor.handle,
+                avatarURL: post.actor.avatarUrl
+            ),
+            title: post.name,
+            published: post.published,
+            excerpt: post.excerpt,
+            summary: post.summary,
+            sensitive: post.sensitive,
+            media: post.media.map {
+                PostPreviewMedia(
+                    url: $0.url,
+                    thumbnailURL: $0.thumbnailUrl,
+                    alt: $0.alt,
+                    mimeType: $0.type,
+                    sensitive: $0.sensitive
+                )
+            }
         )
     }
 }
@@ -146,7 +151,7 @@ struct NotificationPostPreviewPresentation: Equatable {
         }
 
         title = preview.title.flatMap(previewPlainText)
-        body = preview.summary.flatMap(previewPlainText) ?? preview.content.flatMap(previewPlainText)
+        body = preview.summary.flatMap(previewPlainText) ?? preview.excerpt.flatMap(collapsedPreviewText)
         published = nonemptyPreviewText(preview.published)
 
         let thumbnail = preview.media.first { $0.displayURL != nil }
@@ -464,6 +469,11 @@ private func readPreviewAttributeValue(
 private func appendPreviewSpaceSeparator(to outputBytes: inout [UInt8]) {
     guard outputBytes.last?.isHTMLWhitespace != true else { return }
     outputBytes.append(HTMLASCII.space)
+}
+
+/// The excerpt is already plain text, so markup characters in it are content.
+private func collapsedPreviewText(_ value: String) -> String? {
+    nonemptyPreviewText(value.split(whereSeparator: \.isWhitespace).joined(separator: " "))
 }
 
 func nonemptyPreviewText(_ value: String?) -> String? {

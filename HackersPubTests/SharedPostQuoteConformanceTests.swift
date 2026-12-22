@@ -8,9 +8,15 @@ struct SharedPostQuoteConformanceTests {
             name: "Quoted title",
             published: "2026-07-12T10:30:00Z",
             content: "<p>Quoted body</p>",
+            summary: "Quoted summary",
+            excerpt: "Quoted body",
+            url: "https://example.com/quote-42",
+            sensitive: true,
+            visibility: .unlisted,
             actor: StubActor(
                 id: "actor-7",
                 name: "Quoted author",
+                rawName: "Quoted author",
                 handle: "@quoted@example.com",
                 avatarUrl: "https://example.com/avatar.png"
             ),
@@ -20,7 +26,9 @@ struct SharedPostQuoteConformanceTests {
                     thumbnailUrl: "https://example.com/thumb.png",
                     alt: "description",
                     width: 640,
-                    height: 480
+                    height: 480,
+                    mimeType: "image/png",
+                    sensitive: true
                 )
             ]
         )
@@ -37,62 +45,26 @@ struct SharedPostQuoteConformanceTests {
         #expect(presentation.actor.name == quote.actor.name)
         #expect(presentation.actor.handle == quote.actor.handle)
         #expect(presentation.actor.avatarUrl == quote.actor.avatarUrl)
+        #expect(presentation.summary == quote.summary)
+        #expect(presentation.excerpt == quote.excerpt)
+        #expect(presentation.url == quote.url)
+        #expect(presentation.sensitive)
+        #expect(presentation.visibility == .unlisted)
         #expect(presentation.media.count == 1)
+        #expect(presentation.media[0].mimeType == "image/png")
+        #expect(presentation.media[0].sensitive)
         #expect(presentation.media[0].url == quote.media[0].url)
         #expect(presentation.media[0].thumbnailUrl == quote.media[0].thumbnailUrl)
         #expect(presentation.media[0].alt == quote.media[0].alt)
         #expect(presentation.media[0].width == quote.media[0].width)
         #expect(presentation.media[0].height == quote.media[0].height)
     }
-
-    @Test func sharedPostSelectionsExposeOneLevelQuoteCards() {
-        requireQuoteCard(
-            HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.self,
-            quote: HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.self,
-            quote: HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.self,
-            quote: HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node.SharedPost.self,
-            quote: HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.ActorByHandleQuery.Data.ActorByHandle.Posts.Edge.Node.SharedPost.self,
-            quote: HackersPub.ActorByHandleQuery.Data.ActorByHandle.Posts.Edge.Node.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.ProfilePostFields.SharedPost.self,
-            quote: HackersPub.ProfilePostFields.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.PostDetailQuery.Data.Node.AsPost.SharedPost.self,
-            quote: HackersPub.PostDetailQuery.Data.Node.AsPost.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.PostDetailQuery.Data.Node.AsPost.Replies.Edge.Node.SharedPost.self,
-            quote: HackersPub.PostDetailQuery.Data.Node.AsPost.Replies.Edge.Node.SharedPost.QuotedPost.self
-        )
-        requireQuoteCard(
-            HackersPub.PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.self,
-            quote: HackersPub.PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node.SharedPost.QuotedPost.self
-        )
-    }
-
-    private func requireQuoteCard<P: PostProtocol, Q: QuotedPostProtocol>(
-        _: P.Type,
-        quote _: Q.Type
-    ) where P.QuotedPostType == Q {}
 }
 
 private struct StubActor: ActorProtocol, Equatable {
     let id: String
     let name: String?
+    let rawName: String?
     let handle: String
     let avatarUrl: String
 }
@@ -103,6 +75,8 @@ private struct StubMedium: MediaProtocol, Equatable {
     let alt: String?
     let width: Int?
     let height: Int?
+    let mimeType: String
+    let sensitive: Bool
 }
 
 private struct StubQuotedPost: QuotedPostProtocol, Equatable {
@@ -110,6 +84,11 @@ private struct StubQuotedPost: QuotedPostProtocol, Equatable {
     let name: String?
     let published: String
     let content: String
+    let summary: String?
+    let excerpt: String
+    let url: String?
+    let sensitive: Bool
+    let visibility: PostVisibilityKind
     let actor: StubActor
     let media: [StubMedium]
 }
@@ -126,7 +105,7 @@ private final class StubPost: PostProtocol {
     let name: String? = nil
     let published = "2026-07-12T10:00:00Z"
     let content = "<p>Shared body</p>"
-    let actor = StubActor(id: "shared-actor", name: nil, handle: "@shared@example.com", avatarUrl: "")
+    let actor = StubActor(id: "shared-actor", name: nil, rawName: nil, handle: "@shared@example.com", avatarUrl: "")
     let media: [StubMedium] = []
     let summary: String? = nil
     let excerpt = "Shared body"
@@ -137,6 +116,12 @@ private final class StubPost: PostProtocol {
     let engagementStats = StubEngagementStats()
     let viewerHasShared = false
     let viewerHasBookmarked = false
+    let viewerCanShare = true
+    let viewerCanQuote = true
+    let viewerCanReply = true
+    let sensitive = false
+    let visibility = PostVisibilityKind.public
+    let poll: PollSnapshot? = nil
     let mentionedHandles: [String] = []
     let isArticle = false
 

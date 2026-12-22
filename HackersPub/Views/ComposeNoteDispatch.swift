@@ -16,7 +16,8 @@ struct CreateNoteDispatchRequest {
             visibility: visibility,
             media: media.isEmpty ? [] : .some(media),
             replyTargetId: replyTargetID.map(GraphQLNullable.some) ?? .none,
-            quotedPostId: quotedPostID.map(GraphQLNullable.some) ?? .none
+            quotedPostId: quotedPostID.map(GraphQLNullable.some) ?? .none,
+            quotePolicy: .none
         )
     }
 }

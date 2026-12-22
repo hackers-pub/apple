@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "ArticleTranslationQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"query ArticleTranslationQuery($id: ID!, $language: Locale!) { node(id: $id) { __typename ... on Article { id contents(includeBeingTranslated: true, language: $language) { __typename id language title content summary toc beingTranslated url } } } }"#
+        #"query ArticleTranslationQuery($id: ID!, $language: Locale!) { node(id: $id) { __typename ... on Article { id contents(includeBeingTranslated: true, language: $language) { __typename id language title content summary toc beingTranslated originalLanguage url } } } }"#
       ))
 
     public var id: ID
@@ -103,6 +103,7 @@ public extension HackersPub {
               .field("summary", String?.self),
               .field("toc", HackersPub.JSON.self),
               .field("beingTranslated", Bool.self),
+              .field("originalLanguage", HackersPub.Locale?.self),
               .field("url", HackersPub.URL.self),
             ] }
             @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
@@ -122,6 +123,8 @@ public extension HackersPub {
             public var toc: HackersPub.JSON { __data["toc"] }
             /// Whether an LLM translation into this language is currently in progress. When `true`, the content may be incomplete.
             public var beingTranslated: Bool { __data["beingTranslated"] }
+            /// The source language this content was translated from. Non-null for every translated version, whether human-written or automatic; `null` for the original content.
+            public var originalLanguage: HackersPub.Locale? { __data["originalLanguage"] }
             /// Canonical URL for this language version. For the article's primary language this is `/@username/year/slug`; for other language versions it appends `/{language}` to that path.
             public var url: HackersPub.URL { __data["url"] }
           }

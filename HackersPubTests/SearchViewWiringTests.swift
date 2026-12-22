@@ -3,7 +3,7 @@ import Foundation
 @testable import HackersPub
 import Testing
 
-private typealias SearchPostNode = HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node
+private typealias SearchPostNode = HackersPub.PostFields
 
 struct SearchViewWiringTests {
     @Test @MainActor func automaticInputPolicySuppressesRouterEchoesAndForwardsToTheSession() async {

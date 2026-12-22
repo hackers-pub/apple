@@ -9,31 +9,40 @@ public extension HackersPub {
     public static let operationName: String = "SaveArticleDraftMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation SaveArticleDraftMutation($title: String!, $content: Markdown!, $tags: [String!]!, $id: ID) { saveArticleDraft( input: { title: $title, content: $content, tags: $tags, id: $id } ) { __typename ... on SaveArticleDraftPayload { draft { __typename id uuid title content contentHtml tags created updated } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
+        #"mutation SaveArticleDraftMutation($title: String!, $content: Markdown!, $tags: [String!]!, $id: ID, $uuid: UUID, $revision: Int) { saveArticleDraft( input: { title: $title content: $content tags: $tags id: $id uuid: $uuid revision: $revision } ) { __typename ... on SaveArticleDraftPayload { draft { __typename ...ArticleDraftFields } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } ... on ArticleDraftConflictError { currentRevision } ... on OrganizationPermissionError { message } } }"#,
+        fragments: [ArticleDraftFields.self]
       ))
 
     public var title: String
     public var content: Markdown
     public var tags: [String]
     public var id: GraphQLNullable<ID>
+    public var uuid: GraphQLNullable<UUID>
+    public var revision: GraphQLNullable<Int32>
 
     public init(
       title: String,
       content: Markdown,
       tags: [String],
-      id: GraphQLNullable<ID>
+      id: GraphQLNullable<ID>,
+      uuid: GraphQLNullable<UUID>,
+      revision: GraphQLNullable<Int32>
     ) {
       self.title = title
       self.content = content
       self.tags = tags
       self.id = id
+      self.uuid = uuid
+      self.revision = revision
     }
 
     @_spi(Unsafe) public var __variables: Variables? { [
       "title": title,
       "content": content,
       "tags": tags,
-      "id": id
+      "id": id,
+      "uuid": uuid,
+      "revision": revision
     ] }
 
     nonisolated public struct Data: HackersPub.SelectionSet {
@@ -46,7 +55,9 @@ public extension HackersPub {
           "title": .variable("title"),
           "content": .variable("content"),
           "tags": .variable("tags"),
-          "id": .variable("id")
+          "id": .variable("id"),
+          "uuid": .variable("uuid"),
+          "revision": .variable("revision")
         ]]),
       ] }
       @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
@@ -69,6 +80,8 @@ public extension HackersPub {
           .inlineFragment(AsSaveArticleDraftPayload.self),
           .inlineFragment(AsInvalidInputError.self),
           .inlineFragment(AsNotAuthenticatedError.self),
+          .inlineFragment(AsArticleDraftConflictError.self),
+          .inlineFragment(AsOrganizationPermissionError.self),
         ] }
         @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
           SaveArticleDraftMutation.Data.SaveArticleDraft.self
@@ -77,6 +90,8 @@ public extension HackersPub {
         public var asSaveArticleDraftPayload: AsSaveArticleDraftPayload? { _asInlineFragment() }
         public var asInvalidInputError: AsInvalidInputError? { _asInlineFragment() }
         public var asNotAuthenticatedError: AsNotAuthenticatedError? { _asInlineFragment() }
+        public var asArticleDraftConflictError: AsArticleDraftConflictError? { _asInlineFragment() }
+        public var asOrganizationPermissionError: AsOrganizationPermissionError? { _asInlineFragment() }
 
         /// SaveArticleDraft.AsSaveArticleDraftPayload
         ///
@@ -107,21 +122,17 @@ public extension HackersPub {
             @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ArticleDraft }
             @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
               .field("__typename", String.self),
-              .field("id", HackersPub.ID.self),
-              .field("uuid", HackersPub.UUID.self),
-              .field("title", String.self),
-              .field("content", HackersPub.Markdown.self),
-              .field("contentHtml", HackersPub.HTML.self),
-              .field("tags", [String].self),
-              .field("created", HackersPub.DateTime.self),
-              .field("updated", HackersPub.DateTime.self),
+              .fragment(ArticleDraftFields.self),
             ] }
             @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
-              SaveArticleDraftMutation.Data.SaveArticleDraft.AsSaveArticleDraftPayload.Draft.self
+              SaveArticleDraftMutation.Data.SaveArticleDraft.AsSaveArticleDraftPayload.Draft.self,
+              ArticleDraftFields.self
             ] }
 
             public var id: HackersPub.ID { __data["id"] }
             public var uuid: HackersPub.UUID { __data["uuid"] }
+            /// Optimistic concurrency token. Send it back as the `revision` input of `saveArticleDraft` (or `moveArticleDraftToOrganization` / `publishArticleDraft`) to update this exact version; a mismatch is reported as `ArticleDraftConflictError` instead of overwriting.
+            public var revision: Int { __data["revision"] }
             public var title: String { __data["title"] }
             public var content: HackersPub.Markdown { __data["content"] }
             /// The rendered HTML of the draft's markdown content. Draft media are resolved to their object storage URLs; note that those URLs are not access-controlled beyond being hard to guess, so a shared URL keeps working for anyone who already has it.
@@ -129,6 +140,13 @@ public extension HackersPub {
             public var tags: [String] { __data["tags"] }
             public var created: HackersPub.DateTime { __data["created"] }
             public var updated: HackersPub.DateTime { __data["updated"] }
+
+            public struct Fragments: FragmentContainer {
+              @_spi(Unsafe) public let __data: DataDict
+              @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+              public var articleDraftFields: ArticleDraftFields { _toFragment() }
+            }
           }
         }
 
@@ -170,6 +188,48 @@ public extension HackersPub {
           ] }
 
           public var notAuthenticated: String { __data["notAuthenticated"] }
+        }
+
+        /// SaveArticleDraft.AsArticleDraftConflictError
+        ///
+        /// Parent Type: `ArticleDraftConflictError`
+        nonisolated public struct AsArticleDraftConflictError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = SaveArticleDraftMutation.Data.SaveArticleDraft
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ArticleDraftConflictError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("currentRevision", Int.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            SaveArticleDraftMutation.Data.SaveArticleDraft.self,
+            SaveArticleDraftMutation.Data.SaveArticleDraft.AsArticleDraftConflictError.self
+          ] }
+
+          /// The revision currently stored on the server.
+          public var currentRevision: Int { __data["currentRevision"] }
+        }
+
+        /// SaveArticleDraft.AsOrganizationPermissionError
+        ///
+        /// Parent Type: `OrganizationPermissionError`
+        nonisolated public struct AsOrganizationPermissionError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = SaveArticleDraftMutation.Data.SaveArticleDraft
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.OrganizationPermissionError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("message", String.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            SaveArticleDraftMutation.Data.SaveArticleDraft.self,
+            SaveArticleDraftMutation.Data.SaveArticleDraft.AsOrganizationPermissionError.self
+          ] }
+
+          /// Human-readable diagnostic. Use `__typename` for stable branching.
+          public var message: String { __data["message"] }
         }
       }
     }

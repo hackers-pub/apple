@@ -9,7 +9,8 @@ public extension HackersPub {
     public static let operationName: String = "ActorRelationshipQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"query ActorRelationshipQuery($handle: String!) { actorByHandle(handle: $handle, allowLocalHandle: true) { __typename id handle isViewer viewerFollows followsViewer viewerBlocks } }"#
+        #"query ActorRelationshipQuery($handle: String!) { actorByHandle(handle: $handle, allowLocalHandle: true) { __typename id handle isViewer ...RelationshipFields } }"#,
+        fragments: [RelationshipFields.self]
       ))
 
     public var handle: String
@@ -51,12 +52,11 @@ public extension HackersPub {
           .field("id", HackersPub.ID.self),
           .field("handle", String.self),
           .field("isViewer", Bool.self),
-          .field("viewerFollows", Bool.self),
-          .field("followsViewer", Bool.self),
-          .field("viewerBlocks", Bool.self),
+          .fragment(RelationshipFields.self),
         ] }
         @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
-          ActorRelationshipQuery.Data.ActorByHandle.self
+          ActorRelationshipQuery.Data.ActorByHandle.self,
+          RelationshipFields.self
         ] }
 
         public var id: HackersPub.ID { __data["id"] }
@@ -64,12 +64,21 @@ public extension HackersPub {
         public var handle: String { __data["handle"] }
         /// True if this actor belongs to the selected viewer account. Always false for unauthenticated requests. Pass `actingAccountId` to compare against an organization account managed by the authenticated viewer.
         public var isViewer: Bool { __data["isViewer"] }
+        /// Follow state from the selected viewer account to this actor. Pending remote follows return `PENDING` until an `Accept` or `Reject` arrives. Unauthenticated requests and the selected viewer actor themselves return `NONE`. Pass `actingAccountId` for an organization perspective.
+        public var viewerFollowState: GraphQLEnum<HackersPub.ViewerFollowState> { __data["viewerFollowState"] }
         /// True if the selected viewer account has an accepted follow for this actor. Pending follow requests return `false`; use `viewerFollowState` to distinguish `PENDING` from `NONE`. Always false for unauthenticated requests or when the actor is the selected viewer actor themselves. Pass `actingAccountId` for an organization perspective.
         public var viewerFollows: Bool { __data["viewerFollows"] }
         /// True if this actor follows the selected viewer account. Always false for unauthenticated requests. Pass `actingAccountId` for an organization perspective.
         public var followsViewer: Bool { __data["followsViewer"] }
         /// True if the selected viewer account has blocked this actor. Always false for unauthenticated requests. Pass `actingAccountId` for an organization perspective.
         public var viewerBlocks: Bool { __data["viewerBlocks"] }
+
+        public struct Fragments: FragmentContainer {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public var relationshipFields: RelationshipFields { _toFragment() }
+        }
       }
     }
   }

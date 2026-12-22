@@ -453,7 +453,7 @@ enum PostEngagementMutationService {
     ) async throws -> PostReactionMutationResult {
         if adding {
             let response = try await apolloClient.perform(
-                mutation: HackersPub.AddReactionToPostMutation(postId: postID, emoji: emoji)
+                mutation: HackersPub.AddReactionToPostMutation(postId: postID, emoji: .some(emoji), customEmojiId: .none)
             )
             if let graphQLError = response.errors?.first {
                 throw PostReactionMutationError.server(graphQLError.message)
@@ -470,7 +470,7 @@ enum PostEngagementMutationService {
             }
         } else {
             let response = try await apolloClient.perform(
-                mutation: HackersPub.RemoveReactionFromPostMutation(postId: postID, emoji: emoji)
+                mutation: HackersPub.RemoveReactionFromPostMutation(postId: postID, emoji: .some(emoji), customEmojiId: .none)
             )
             if let graphQLError = response.errors?.first {
                 throw PostReactionMutationError.server(graphQLError.message)
@@ -562,14 +562,14 @@ enum PostReactionInfoService {
         }
 
         return PostReactionInfoResult(
-            infos: post.reactionGroups.map(info),
-            groups: post.reactionGroupsSnapshot,
+            infos: post.reactionDetails.map(info),
+            groups: post.fragments.postFields.reactionGroupsSnapshot,
             totalCount: post.engagementStats.reactions
         )
     }
 
     private static func info(
-        from group: HackersPub.PostDetailQuery.Data.Node.AsPost.ReactionGroup
+        from group: HackersPub.PostDetailQuery.Data.Node.AsPost.ReactionDetail
     ) -> ReactionGroupInfo {
         if let emojiGroup = group.asEmojiReactionGroup {
             return ReactionGroupInfo(

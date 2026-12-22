@@ -9,31 +9,35 @@ public extension HackersPub {
     public static let operationName: String = "PublishArticleDraftMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation PublishArticleDraftMutation($id: ID!, $slug: String!, $language: Locale!, $allowLlmTranslation: Boolean) { publishArticleDraft( input: { id: $id slug: $slug language: $language allowLlmTranslation: $allowLlmTranslation } ) { __typename ... on PublishArticleDraftPayload { article { __typename id name url } deletedDraftId } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
+        #"mutation PublishArticleDraftMutation($id: ID!, $slug: String!, $language: Locale!, $allowLlmTranslation: Boolean, $revision: Int) { publishArticleDraft( input: { id: $id slug: $slug language: $language allowLlmTranslation: $allowLlmTranslation revision: $revision } ) { __typename ... on PublishArticleDraftPayload { article { __typename id name url } deletedDraftId } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } ... on ArticleDraftConflictError { currentRevision } ... on ActorSuspendedError { suspendedUntil } ... on OrganizationPermissionError { message } } }"#
       ))
 
     public var id: ID
     public var slug: String
     public var language: Locale
     public var allowLlmTranslation: GraphQLNullable<Bool>
+    public var revision: GraphQLNullable<Int32>
 
     public init(
       id: ID,
       slug: String,
       language: Locale,
-      allowLlmTranslation: GraphQLNullable<Bool>
+      allowLlmTranslation: GraphQLNullable<Bool>,
+      revision: GraphQLNullable<Int32>
     ) {
       self.id = id
       self.slug = slug
       self.language = language
       self.allowLlmTranslation = allowLlmTranslation
+      self.revision = revision
     }
 
     @_spi(Unsafe) public var __variables: Variables? { [
       "id": id,
       "slug": slug,
       "language": language,
-      "allowLlmTranslation": allowLlmTranslation
+      "allowLlmTranslation": allowLlmTranslation,
+      "revision": revision
     ] }
 
     nonisolated public struct Data: HackersPub.SelectionSet {
@@ -46,7 +50,8 @@ public extension HackersPub {
           "id": .variable("id"),
           "slug": .variable("slug"),
           "language": .variable("language"),
-          "allowLlmTranslation": .variable("allowLlmTranslation")
+          "allowLlmTranslation": .variable("allowLlmTranslation"),
+          "revision": .variable("revision")
         ]]),
       ] }
       @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
@@ -69,6 +74,9 @@ public extension HackersPub {
           .inlineFragment(AsPublishArticleDraftPayload.self),
           .inlineFragment(AsInvalidInputError.self),
           .inlineFragment(AsNotAuthenticatedError.self),
+          .inlineFragment(AsArticleDraftConflictError.self),
+          .inlineFragment(AsActorSuspendedError.self),
+          .inlineFragment(AsOrganizationPermissionError.self),
         ] }
         @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
           PublishArticleDraftMutation.Data.PublishArticleDraft.self
@@ -77,6 +85,9 @@ public extension HackersPub {
         public var asPublishArticleDraftPayload: AsPublishArticleDraftPayload? { _asInlineFragment() }
         public var asInvalidInputError: AsInvalidInputError? { _asInlineFragment() }
         public var asNotAuthenticatedError: AsNotAuthenticatedError? { _asInlineFragment() }
+        public var asArticleDraftConflictError: AsArticleDraftConflictError? { _asInlineFragment() }
+        public var asActorSuspendedError: AsActorSuspendedError? { _asInlineFragment() }
+        public var asOrganizationPermissionError: AsOrganizationPermissionError? { _asInlineFragment() }
 
         /// PublishArticleDraft.AsPublishArticleDraftPayload
         ///
@@ -163,6 +174,69 @@ public extension HackersPub {
           ] }
 
           public var notAuthenticated: String { __data["notAuthenticated"] }
+        }
+
+        /// PublishArticleDraft.AsArticleDraftConflictError
+        ///
+        /// Parent Type: `ArticleDraftConflictError`
+        nonisolated public struct AsArticleDraftConflictError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = PublishArticleDraftMutation.Data.PublishArticleDraft
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ArticleDraftConflictError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("currentRevision", Int.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            PublishArticleDraftMutation.Data.PublishArticleDraft.self,
+            PublishArticleDraftMutation.Data.PublishArticleDraft.AsArticleDraftConflictError.self
+          ] }
+
+          /// The revision currently stored on the server.
+          public var currentRevision: Int { __data["currentRevision"] }
+        }
+
+        /// PublishArticleDraft.AsActorSuspendedError
+        ///
+        /// Parent Type: `ActorSuspendedError`
+        nonisolated public struct AsActorSuspendedError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = PublishArticleDraftMutation.Data.PublishArticleDraft
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ActorSuspendedError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("suspendedUntil", HackersPub.DateTime?.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            PublishArticleDraftMutation.Data.PublishArticleDraft.self,
+            PublishArticleDraftMutation.Data.PublishArticleDraft.AsActorSuspendedError.self
+          ] }
+
+          /// When the suspension ends, or `null` for a permanent suspension.
+          public var suspendedUntil: HackersPub.DateTime? { __data["suspendedUntil"] }
+        }
+
+        /// PublishArticleDraft.AsOrganizationPermissionError
+        ///
+        /// Parent Type: `OrganizationPermissionError`
+        nonisolated public struct AsOrganizationPermissionError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = PublishArticleDraftMutation.Data.PublishArticleDraft
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.OrganizationPermissionError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("message", String.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            PublishArticleDraftMutation.Data.PublishArticleDraft.self,
+            PublishArticleDraftMutation.Data.PublishArticleDraft.AsOrganizationPermissionError.self
+          ] }
+
+          /// Human-readable diagnostic. Use `__typename` for stable branching.
+          public var message: String { __data["message"] }
         }
       }
     }

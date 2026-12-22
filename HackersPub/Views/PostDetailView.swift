@@ -35,6 +35,7 @@ struct PostDetailQuotePresentation: QuotedPostProtocol, Equatable {
     struct Actor: ActorProtocol, Equatable {
         let id: String
         let name: String?
+        let rawName: String?
         let handle: String
         let avatarUrl: String
     }
@@ -45,6 +46,8 @@ struct PostDetailQuotePresentation: QuotedPostProtocol, Equatable {
         let alt: String?
         let width: Int?
         let height: Int?
+        let mimeType: String
+        let sensitive: Bool
     }
 
     let id: String
@@ -52,6 +55,11 @@ struct PostDetailQuotePresentation: QuotedPostProtocol, Equatable {
     let name: String?
     let published: String
     let content: String
+    let summary: String?
+    let excerpt: String
+    let url: String?
+    let sensitive: Bool
+    let visibility: PostVisibilityKind
     let actor: Actor
     let media: [Medium]
 
@@ -63,9 +71,15 @@ struct PostDetailQuotePresentation: QuotedPostProtocol, Equatable {
         name = quotedPost.name
         published = quotedPost.published
         content = quotedPost.content
+        summary = quotedPost.summary
+        excerpt = quotedPost.excerpt
+        url = quotedPost.url
+        sensitive = quotedPost.sensitive
+        visibility = quotedPost.visibility
         actor = Actor(
             id: quotedPost.actor.id,
             name: quotedPost.actor.name,
+            rawName: quotedPost.actor.rawName,
             handle: quotedPost.actor.handle,
             avatarUrl: quotedPost.actor.avatarUrl
         )
@@ -75,7 +89,9 @@ struct PostDetailQuotePresentation: QuotedPostProtocol, Equatable {
                 thumbnailUrl: $0.thumbnailUrl,
                 alt: $0.alt,
                 width: $0.width,
-                height: $0.height
+                height: $0.height,
+                mimeType: $0.mimeType,
+                sensitive: $0.sensitive
             )
         }
     }
@@ -322,7 +338,7 @@ struct PostDetailView: View {
     private func reconcileEngagementState(
         with fetchedPost: HackersPub.PostDetailQuery.Data.Node.AsPost
     ) {
-        let incomingState = PostEngagementState(post: fetchedPost)
+        let incomingState = PostEngagementState(post: fetchedPost.fragments.postFields)
         let targetChanged = engagementState?.target.postID != incomingState.target.postID
         engagementState = incomingState
 
@@ -604,14 +620,14 @@ struct PostDetailView: View {
                             .padding(.horizontal)
 
                             // Post title if present
-                            if let title = post.isArticle ? selectedArticleTitle ?? post.name : post.name {
+                            if let title = post.fragments.postFields.isArticle ? selectedArticleTitle ?? post.name : post.name {
                                 Text(title)
-                                    .font(post.isArticle ? .largeTitle : .title2)
+                                    .font(post.fragments.postFields.isArticle ? .largeTitle : .title2)
                                     .fontWeight(.bold)
                                     .padding(.horizontal)
                             }
 
-                            if post.isArticle {
+                            if post.fragments.postFields.isArticle {
                                 ArticleContentPane(
                                     html: selectedArticleContentHTML ?? post.content,
                                     toc: selectedArticleTOC,
@@ -671,7 +687,7 @@ struct PostDetailView: View {
                                         }
                                     }
 
-                                    if let url = post.resolvedShareURL, HTMLWebNavigationPolicy.isAllowedUserURL(url) {
+                                    if let url = post.fragments.postFields.resolvedShareURL, HTMLWebNavigationPolicy.isAllowedUserURL(url) {
                                         Button {
                                             externalURLRouter.open(url)
                                         } label: {
@@ -734,7 +750,7 @@ struct PostDetailView: View {
 
                                 Text("•")
                                     .foregroundStyle(.secondary)
-                                Image(systemName: visibilityIcon(post.visibility))
+                                Image(systemName: visibilityIcon(post.rawVisibility))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -842,7 +858,7 @@ struct PostDetailView: View {
                                 )
                             }
 
-                            if let shareURL = post.resolvedShareURL {
+                            if let shareURL = post.fragments.postFields.resolvedShareURL {
                                 ShareLink(item: shareURL) {
                                     Label(PostL10n.shareAction, systemImage: "square.and.arrow.up")
                                         .labelStyle(.iconOnly)
@@ -887,7 +903,7 @@ struct PostDetailView: View {
                                     .font(.headline)
                                     .padding(.horizontal)
 
-                                ForEach(replyEdges.map { $0.node }, id: \.id) { reply in
+                                ForEach(replyEdges.map(\.node.fragments.postFields), id: \.id) { reply in
                                     PostView(post: reply, showAuthor: true, disableNavigation: false)
                                         .padding(.horizontal)
                                     Divider()

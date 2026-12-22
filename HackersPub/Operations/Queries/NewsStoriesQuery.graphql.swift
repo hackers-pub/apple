@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "NewsStoriesQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"query NewsStoriesQuery($order: NewsOrder = POPULAR, $after: String, $first: Int = 25) { viewer { __typename id moderator } newsStories(order: $order, first: $first, after: $after) { __typename edges { __typename cursor node { __typename id uuid url title siteName description discussionCount latestActivityAt penalty image { __typename url alt width height } } } pageInfo { __typename hasNextPage endCursor } } }"#
+        #"query NewsStoriesQuery($order: NewsOrder = POPULAR, $after: String, $first: Int = 25) { viewer { __typename id moderator } newsStories(order: $order, first: $first, after: $after) { __typename edges { __typename cursor node { __typename id uuid url title siteName description discussionCount latestActivity penalty image { __typename url alt width height } } } pageInfo { __typename hasNextPage endCursor } } }"#
       ))
 
     public var order: GraphQLNullable<GraphQLEnum<NewsOrder>>
@@ -133,7 +133,7 @@ public extension HackersPub {
               .field("siteName", String?.self),
               .field("description", String?.self),
               .field("discussionCount", Int.self),
-              .field("latestActivityAt", HackersPub.DateTime?.self),
+              .field("latestActivity", HackersPub.DateTime?.self),
               .field("penalty", GraphQLEnum<HackersPub.NewsPenalty>?.self),
               .field("image", Image?.self),
             ] }
@@ -150,9 +150,8 @@ public extension HackersPub {
             public var description: String? { __data["description"] }
             /// Size of this link's federated discussion: its qualifying public direct linked sharing posts (non-bot accounts, or curated preferred sharers) plus their direct public (`public`/`unlisted`) replies and quotes.  Use this as the count of posts to read in the discussion (the `/news/{uuid}` page); unlike `postCount` it includes replies and quotes, but it does not include `Article` boosts that count only toward the score.  Counts direct children only (deeper nesting is not traversed) and is viewer-independent (public posts only).  Censored posts and posts by sanction-hidden actors are excluded, both as shares and as replies/quotes.
             public var discussionCount: Int { __data["discussionCount"] }
-            /// Deprecated compatibility alias for `latestActivity`. Use `latestActivity` for the freshest qualifying activity timestamp.
-            @available(*, deprecated, message: "Use `latestActivity` instead.")
-            public var latestActivityAt: HackersPub.DateTime? { __data["latestActivityAt"] }
+            /// Timestamp of the freshest activity on this link's qualifying shares (the share itself, a reply, a quote, or a reaction); shares are direct linked posts or boosts of `Article` posts backed by this link, public, uncensored, and authored by non-bot, sanction-visible accounts (or curated preferred sharers).  Censored replies/quotes and child posts by sanction-hidden actors do not refresh this timestamp.  A rapid repeat share by the same account does not refresh this (only a first share, a sufficiently-gapped re-share, or genuine replies/quotes/reactions do), so re-posting cannot keep a link pinned at the top.  `null` means the link is not a news story (no qualifying public share); such links are excluded from the feed.
+            public var latestActivity: HackersPub.DateTime? { __data["latestActivity"] }
             /// The moderator score penalty on this link (demoting it in the `POPULAR` feed).  `null` for non-moderators; moderators see `NONE` when the link is unpenalized.  Set it with `setNewsScorePenalty`.
             public var penalty: GraphQLEnum<HackersPub.NewsPenalty>? { __data["penalty"] }
             public var image: Image? { __data["image"] }

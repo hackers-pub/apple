@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "CreateNoteMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation CreateNoteMutation($content: Markdown!, $language: Locale!, $visibility: PostVisibility!, $media: [CreateNoteMediumInput!] = [], $replyTargetId: ID, $quotedPostId: ID) { createNote( input: { content: $content language: $language visibility: $visibility media: $media replyTargetId: $replyTargetId quotedPostId: $quotedPostId } ) { __typename ... on CreateNotePayload { note { __typename id content published } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
+        #"mutation CreateNoteMutation($content: Markdown!, $language: Locale!, $visibility: PostVisibility!, $media: [CreateNoteMediumInput!] = [], $replyTargetId: ID, $quotedPostId: ID, $quotePolicy: QuotePolicy) { createNote( input: { content: $content language: $language visibility: $visibility media: $media replyTargetId: $replyTargetId quotedPostId: $quotedPostId quotePolicy: $quotePolicy } ) { __typename ... on CreateNotePayload { note { __typename id content published } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } ... on ActorSuspendedError { suspendedUntil } ... on OrganizationPermissionError { message } } }"#
       ))
 
     public var content: Markdown
@@ -18,6 +18,7 @@ public extension HackersPub {
     public var media: GraphQLNullable<[CreateNoteMediumInput]>
     public var replyTargetId: GraphQLNullable<ID>
     public var quotedPostId: GraphQLNullable<ID>
+    public var quotePolicy: GraphQLNullable<GraphQLEnum<QuotePolicy>>
 
     public init(
       content: Markdown,
@@ -25,7 +26,8 @@ public extension HackersPub {
       visibility: GraphQLEnum<PostVisibility>,
       media: GraphQLNullable<[CreateNoteMediumInput]> = [],
       replyTargetId: GraphQLNullable<ID>,
-      quotedPostId: GraphQLNullable<ID>
+      quotedPostId: GraphQLNullable<ID>,
+      quotePolicy: GraphQLNullable<GraphQLEnum<QuotePolicy>>
     ) {
       self.content = content
       self.language = language
@@ -33,6 +35,7 @@ public extension HackersPub {
       self.media = media
       self.replyTargetId = replyTargetId
       self.quotedPostId = quotedPostId
+      self.quotePolicy = quotePolicy
     }
 
     @_spi(Unsafe) public var __variables: Variables? { [
@@ -41,7 +44,8 @@ public extension HackersPub {
       "visibility": visibility,
       "media": media,
       "replyTargetId": replyTargetId,
-      "quotedPostId": quotedPostId
+      "quotedPostId": quotedPostId,
+      "quotePolicy": quotePolicy
     ] }
 
     nonisolated public struct Data: HackersPub.SelectionSet {
@@ -56,7 +60,8 @@ public extension HackersPub {
           "visibility": .variable("visibility"),
           "media": .variable("media"),
           "replyTargetId": .variable("replyTargetId"),
-          "quotedPostId": .variable("quotedPostId")
+          "quotedPostId": .variable("quotedPostId"),
+          "quotePolicy": .variable("quotePolicy")
         ]]),
       ] }
       @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
@@ -78,6 +83,8 @@ public extension HackersPub {
           .inlineFragment(AsCreateNotePayload.self),
           .inlineFragment(AsInvalidInputError.self),
           .inlineFragment(AsNotAuthenticatedError.self),
+          .inlineFragment(AsActorSuspendedError.self),
+          .inlineFragment(AsOrganizationPermissionError.self),
         ] }
         @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
           CreateNoteMutation.Data.CreateNote.self
@@ -86,6 +93,8 @@ public extension HackersPub {
         public var asCreateNotePayload: AsCreateNotePayload? { _asInlineFragment() }
         public var asInvalidInputError: AsInvalidInputError? { _asInlineFragment() }
         public var asNotAuthenticatedError: AsNotAuthenticatedError? { _asInlineFragment() }
+        public var asActorSuspendedError: AsActorSuspendedError? { _asInlineFragment() }
+        public var asOrganizationPermissionError: AsOrganizationPermissionError? { _asInlineFragment() }
 
         /// CreateNote.AsCreateNotePayload
         ///
@@ -169,6 +178,48 @@ public extension HackersPub {
           ] }
 
           public var notAuthenticated: String { __data["notAuthenticated"] }
+        }
+
+        /// CreateNote.AsActorSuspendedError
+        ///
+        /// Parent Type: `ActorSuspendedError`
+        nonisolated public struct AsActorSuspendedError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = CreateNoteMutation.Data.CreateNote
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ActorSuspendedError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("suspendedUntil", HackersPub.DateTime?.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            CreateNoteMutation.Data.CreateNote.self,
+            CreateNoteMutation.Data.CreateNote.AsActorSuspendedError.self
+          ] }
+
+          /// When the suspension ends, or `null` for a permanent suspension.
+          public var suspendedUntil: HackersPub.DateTime? { __data["suspendedUntil"] }
+        }
+
+        /// CreateNote.AsOrganizationPermissionError
+        ///
+        /// Parent Type: `OrganizationPermissionError`
+        nonisolated public struct AsOrganizationPermissionError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = CreateNoteMutation.Data.CreateNote
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.OrganizationPermissionError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("message", String.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            CreateNoteMutation.Data.CreateNote.self,
+            CreateNoteMutation.Data.CreateNote.AsOrganizationPermissionError.self
+          ] }
+
+          /// Human-readable diagnostic. Use `__typename` for stable branching.
+          public var message: String { __data["message"] }
         }
       }
     }

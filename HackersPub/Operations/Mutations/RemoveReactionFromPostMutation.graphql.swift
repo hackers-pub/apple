@@ -9,23 +9,27 @@ public extension HackersPub {
     public static let operationName: String = "RemoveReactionFromPostMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation RemoveReactionFromPostMutation($postId: ID!, $emoji: String!) { removeReactionFromPost(input: { postId: $postId, emoji: $emoji }) { __typename ... on RemoveReactionFromPostPayload { success } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
+        #"mutation RemoveReactionFromPostMutation($postId: ID!, $emoji: String, $customEmojiId: ID) { removeReactionFromPost( input: { postId: $postId, emoji: $emoji, customEmojiId: $customEmojiId } ) { __typename ... on RemoveReactionFromPostPayload { success } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
       ))
 
     public var postId: ID
-    public var emoji: String
+    public var emoji: GraphQLNullable<String>
+    public var customEmojiId: GraphQLNullable<ID>
 
     public init(
       postId: ID,
-      emoji: String
+      emoji: GraphQLNullable<String>,
+      customEmojiId: GraphQLNullable<ID>
     ) {
       self.postId = postId
       self.emoji = emoji
+      self.customEmojiId = customEmojiId
     }
 
     @_spi(Unsafe) public var __variables: Variables? { [
       "postId": postId,
-      "emoji": emoji
+      "emoji": emoji,
+      "customEmojiId": customEmojiId
     ] }
 
     nonisolated public struct Data: HackersPub.SelectionSet {
@@ -36,7 +40,8 @@ public extension HackersPub {
       @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
         .field("removeReactionFromPost", RemoveReactionFromPost.self, arguments: ["input": [
           "postId": .variable("postId"),
-          "emoji": .variable("emoji")
+          "emoji": .variable("emoji"),
+          "customEmojiId": .variable("customEmojiId")
         ]]),
       ] }
       @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [

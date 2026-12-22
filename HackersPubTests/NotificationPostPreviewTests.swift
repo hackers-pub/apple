@@ -15,13 +15,16 @@ struct NotificationPostPreviewTests {
             ),
             title: "Preview title",
             published: "2026-07-12T10:30:00Z",
-            content: "<p>Fallback content</p>",
+            excerpt: "Fallback content",
             summary: "<p>Summary content</p>",
+            sensitive: false,
             media: [
                 PostPreviewMedia(
                     url: "https://example.com/full.png",
                     thumbnailURL: "https://example.com/thumb.png",
-                    alt: "A test thumbnail"
+                    alt: "A test thumbnail",
+                    mimeType: "image/png",
+                    sensitive: false
                 )
             ]
         )
@@ -39,6 +42,22 @@ struct NotificationPostPreviewTests {
         #expect(presentation.thumbnailAlt == "A test thumbnail")
     }
 
+    @Test("PERF-11: an excerpt is plain text, so markup characters in it are kept")
+    func excerptIsNotParsedAsHTML() {
+        let preview = NotificationPostPreview(
+            postID: "post",
+            author: nil,
+            title: nil,
+            published: nil,
+            excerpt: "Use <b> when\n1 &lt; 2",
+            summary: nil,
+            sensitive: false,
+            media: []
+        )
+
+        #expect(NotificationPostPreviewPresentation(preview: preview).body == "Use <b> when 1 &lt; 2")
+    }
+
     @Test("[POST-20][TL-10] nil and partial preview fields degrade without a navigation action")
     func nilAndPartialFieldsAreSafeAndNonNavigableWithoutIdentity() {
         let blankIdentity = NotificationPostPreview(
@@ -46,17 +65,25 @@ struct NotificationPostPreviewTests {
             author: PostPreviewAuthor(name: nil, handle: " ", avatarURL: "not a URL"),
             title: " ",
             published: " ",
-            content: "<p>   </p>",
+            excerpt: "   ",
             summary: nil,
-            media: [PostPreviewMedia(url: "not a URL", thumbnailURL: nil, alt: " ")]
+            sensitive: false,
+            media: [PostPreviewMedia(
+                url: "not a URL",
+                thumbnailURL: nil,
+                alt: " ",
+                mimeType: "image/png",
+                sensitive: false
+            )]
         )
         let invalidIdentity = NotificationPostPreview(
             postID: "post\u{0000}42",
             author: nil,
             title: nil,
             published: nil,
-            content: nil,
+            excerpt: nil,
             summary: nil,
+            sensitive: false,
             media: []
         )
 

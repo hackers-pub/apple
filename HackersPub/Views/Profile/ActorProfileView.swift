@@ -201,9 +201,9 @@ struct ActorProfileView: View {
 
     @State var actorData: HackersPub.ActorByHandleQuery.Data.ActorByHandle
     @State var selectedTab: ActorProfileTab = .posts
-    @State var posts: [HackersPub.ActorByHandleQuery.Data.ActorByHandle.Posts.Edge.Node] = []
-    @State var notes: [HackersPub.ActorNotesQuery.Data.ActorByHandle.Notes.Edge.Node] = []
-    @State var articles: [HackersPub.ActorArticlesQuery.Data.ActorByHandle.Articles.Edge.Node] = []
+    @State var posts: [HackersPub.PostFields] = []
+    @State var notes: [HackersPub.PostFields] = []
+    @State var articles: [HackersPub.PostFields] = []
     @State var postsPageState = ActorProfileTabPageState()
     @State var notesPageState = ActorProfileTabPageState()
     @State var articlesPageState = ActorProfileTabPageState()
@@ -226,7 +226,7 @@ struct ActorProfileView: View {
     init(actor: HackersPub.ActorByHandleQuery.Data.ActorByHandle) {
         self.actor = actor
         _actorData = State(initialValue: actor)
-        _posts = State(initialValue: actor.posts.edges.map { $0.node })
+        _posts = State(initialValue: actor.posts.edges.map(\.node.fragments.postFields))
         _postsPageState = State(initialValue: ActorProfileTabPageState(
             hasLoaded: true,
             isLoading: false,
@@ -655,7 +655,7 @@ struct ActorProfileView: View {
         deletedPostIDs.removeAll()
         actorData = actor
         selectedTab = .posts
-        posts = actor.posts.edges.map { $0.node }
+        posts = actor.posts.edges.map(\.node.fragments.postFields)
         postsPageState = ActorProfileTabPageState(
             hasLoaded: true,
             isLoading: false,

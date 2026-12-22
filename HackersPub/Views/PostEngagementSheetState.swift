@@ -232,7 +232,7 @@ final class EngagementListSheetState<Item: Sendable> {
 
 @MainActor
 enum PostEngagementSheetLoader {
-    typealias Quote = HackersPub.PostQuotesQuery.Data.Node.AsPost.Quotes.Edge.Node
+    typealias Quote = HackersPub.PostFields
 
     static func shares(
         postID: String,
@@ -295,7 +295,7 @@ enum PostEngagementSheetLoader {
 
             return .success(
                 EngagementListPage(
-                    items: quotes.edges.map(\.node),
+                    items: quotes.edges.map(\.node.fragments.postFields),
                     hasMore: quotes.pageInfo.hasNextPage,
                     endCursor: quotes.pageInfo.endCursor
                 )

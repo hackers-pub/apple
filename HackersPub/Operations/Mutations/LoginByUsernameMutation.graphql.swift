@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "LoginByUsernameMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation LoginByUsernameMutation($username: String!, $locale: Locale!, $verifyUrl: URITemplate!) { loginByUsername(username: $username, locale: $locale, verifyUrl: $verifyUrl) { __typename ... on LoginChallenge { token } ... on AccountNotFoundError { query } } }"#
+        #"mutation LoginByUsernameMutation($username: String!, $locale: Locale!, $verifyUrl: URITemplate!) { loginByUsername(username: $username, locale: $locale, verifyUrl: $verifyUrl) { __typename ... on LoginChallenge { token } ... on AccountNotFoundError { query } ... on EmailLoginUnavailableError { emailLoginUnavailable } ... on LoginEmailDeliveryFailedError { emailDeliveryFailed } ... on LoginRateLimitedError { retryAfter } } }"#
       ))
 
     public var username: String
@@ -63,6 +63,9 @@ public extension HackersPub {
           .field("__typename", String.self),
           .inlineFragment(AsLoginChallenge.self),
           .inlineFragment(AsAccountNotFoundError.self),
+          .inlineFragment(AsEmailLoginUnavailableError.self),
+          .inlineFragment(AsLoginEmailDeliveryFailedError.self),
+          .inlineFragment(AsLoginRateLimitedError.self),
         ] }
         @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
           LoginByUsernameMutation.Data.LoginByUsername.self
@@ -70,6 +73,9 @@ public extension HackersPub {
 
         public var asLoginChallenge: AsLoginChallenge? { _asInlineFragment() }
         public var asAccountNotFoundError: AsAccountNotFoundError? { _asInlineFragment() }
+        public var asEmailLoginUnavailableError: AsEmailLoginUnavailableError? { _asInlineFragment() }
+        public var asLoginEmailDeliveryFailedError: AsLoginEmailDeliveryFailedError? { _asInlineFragment() }
+        public var asLoginRateLimitedError: AsLoginRateLimitedError? { _asInlineFragment() }
 
         /// LoginByUsername.AsLoginChallenge
         ///
@@ -109,6 +115,69 @@ public extension HackersPub {
           ] }
 
           public var query: String { __data["query"] }
+        }
+
+        /// LoginByUsername.AsEmailLoginUnavailableError
+        ///
+        /// Parent Type: `EmailLoginUnavailableError`
+        nonisolated public struct AsEmailLoginUnavailableError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = LoginByUsernameMutation.Data.LoginByUsername
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.EmailLoginUnavailableError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("emailLoginUnavailable", Bool.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            LoginByUsernameMutation.Data.LoginByUsername.self,
+            LoginByUsernameMutation.Data.LoginByUsername.AsEmailLoginUnavailableError.self
+          ] }
+
+          /// Always `true`: no verification code was issued because the account has no verified email address.
+          public var emailLoginUnavailable: Bool { __data["emailLoginUnavailable"] }
+        }
+
+        /// LoginByUsername.AsLoginEmailDeliveryFailedError
+        ///
+        /// Parent Type: `LoginEmailDeliveryFailedError`
+        nonisolated public struct AsLoginEmailDeliveryFailedError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = LoginByUsernameMutation.Data.LoginByUsername
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.LoginEmailDeliveryFailedError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("emailDeliveryFailed", Bool.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            LoginByUsernameMutation.Data.LoginByUsername.self,
+            LoginByUsernameMutation.Data.LoginByUsername.AsLoginEmailDeliveryFailedError.self
+          ] }
+
+          /// Always `true`: the provider did not accept any sign-in message.
+          public var emailDeliveryFailed: Bool { __data["emailDeliveryFailed"] }
+        }
+
+        /// LoginByUsername.AsLoginRateLimitedError
+        ///
+        /// Parent Type: `LoginRateLimitedError`
+        nonisolated public struct AsLoginRateLimitedError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = LoginByUsernameMutation.Data.LoginByUsername
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.LoginRateLimitedError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("retryAfter", Int.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            LoginByUsernameMutation.Data.LoginByUsername.self,
+            LoginByUsernameMutation.Data.LoginByUsername.AsLoginRateLimitedError.self
+          ] }
+
+          /// Seconds until the throttle window resets.
+          public var retryAfter: Int { __data["retryAfter"] }
         }
       }
     }

@@ -50,177 +50,23 @@ struct LoadNewerItemsRow: View {
     }
 }
 
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node: PostProtocol {
-    typealias SharedPostType = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost
-    typealias QuotedPostType = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost
-    typealias EngagementStatsType = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.EngagementStats
-
-    var isArticle: Bool {
-        return __typename == "Article"
-    }
-
-    var mentionedHandles: [String] {
-        return mentions.edges.map { $0.node.handle }
-    }
-}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.Actor: ActorProtocol {}
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.LastSharer: ActorProtocol {}
 extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge {
     var timelineListID: String {
         node.id
     }
 }
 
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.Medium: MediaProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost: PostProtocol {
-    typealias SharedPostType = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost
-    typealias QuotedPostType = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost
-    typealias EngagementStatsType = HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.EngagementStats
-    var sharedPost: HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost? {
-        nil
-    }
-
-    var isArticle: Bool {
-        return __typename == "Article"
-    }
-
-    var mentionedHandles: [String] {
-        return mentions.edges.map { $0.node.handle }
-    }
-}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.Actor: ActorProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.Medium: MediaProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost: QuotedPostProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost.Actor: ActorProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost.Medium: MediaProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost: QuotedPostProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost.Actor: ActorProtocol {}
-
-extension HackersPub.PublicTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost.Medium: MediaProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node: PostProtocol {
-    typealias SharedPostType = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost
-    typealias QuotedPostType = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost
-    typealias EngagementStatsType = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.EngagementStats
-
-    var isArticle: Bool {
-        return __typename == "Article"
-    }
-
-    var mentionedHandles: [String] {
-        return mentions.edges.map { $0.node.handle }
-    }
-}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.Actor: ActorProtocol {}
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.LastSharer: ActorProtocol {}
 extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge {
     var timelineListID: String {
         node.id
     }
 }
 
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.Medium: MediaProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost: PostProtocol {
-    typealias SharedPostType = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost
-    typealias QuotedPostType = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost
-    typealias EngagementStatsType = HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.EngagementStats
-    var sharedPost: HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost? {
-        nil
-    }
-
-    var isArticle: Bool {
-        return __typename == "Article"
-    }
-
-    var mentionedHandles: [String] {
-        return mentions.edges.map { $0.node.handle }
-    }
-}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.Actor: ActorProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.Medium: MediaProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost: QuotedPostProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost.Actor: ActorProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.SharedPost.QuotedPost.Medium: MediaProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost: QuotedPostProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost.Actor: ActorProtocol {}
-
-extension HackersPub.LocalTimelineQuery.Data.PublicTimeline.Edge.Node.QuotedPost.Medium: MediaProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node: PostProtocol {
-    typealias SharedPostType = HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost
-    typealias QuotedPostType = HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.QuotedPost
-    typealias EngagementStatsType = HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.EngagementStats
-
-    var isArticle: Bool {
-        return __typename == "Article"
-    }
-
-    var mentionedHandles: [String] {
-        return mentions.edges.map { $0.node.handle }
-    }
-}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.Actor: ActorProtocol {}
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.LastSharer: ActorProtocol {}
 extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge {
     var timelineListID: String {
         node.id
     }
 }
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.Medium: MediaProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost: PostProtocol {
-    typealias SharedPostType = HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost
-    typealias QuotedPostType = HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.QuotedPost
-    typealias EngagementStatsType = HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.EngagementStats
-    var sharedPost: HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost? {
-        nil
-    }
-
-    var isArticle: Bool {
-        return __typename == "Article"
-    }
-
-    var mentionedHandles: [String] {
-        return mentions.edges.map { $0.node.handle }
-    }
-}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.Actor: ActorProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.Medium: MediaProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.QuotedPost: QuotedPostProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.QuotedPost.Actor: ActorProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.SharedPost.QuotedPost
-    .Medium: MediaProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.QuotedPost: QuotedPostProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.QuotedPost.Actor: ActorProtocol {}
-
-extension HackersPub.PersonalTimelineQuery.Data.PersonalTimeline.Edge.Node.QuotedPost.Medium: MediaProtocol {}
 
 struct TimelineView: View {
     @Binding var showingComposeView: Bool
@@ -243,8 +89,8 @@ struct TimelineView: View {
                 scrollPositionID: $scrollPositionID,
                 edgeID: \.timelineListID,
                 edgeCursor: \.cursor,
-                post: \.node,
-                sharer: \.lastSharer,
+                post: \.node.fragments.postFields,
+                sharer: { $0.lastSharer?.fragments.actorFields },
                 added: \.added,
                 retry: { controller.retry() },
                 refresh: { await controller.refresh() },
@@ -327,8 +173,8 @@ struct PersonalTimelineView: View {
                 scrollPositionID: $scrollPositionID,
                 edgeID: \.timelineListID,
                 edgeCursor: \.cursor,
-                post: \.node,
-                sharer: \.lastSharer,
+                post: \.node.fragments.postFields,
+                sharer: { $0.lastSharer?.fragments.actorFields },
                 added: \.added,
                 retry: { controller.retry() },
                 refresh: { await controller.refresh() },
@@ -433,8 +279,8 @@ struct LocalTimelineView: View {
                 scrollPositionID: $scrollPositionID,
                 edgeID: \.timelineListID,
                 edgeCursor: \.cursor,
-                post: \.node,
-                sharer: \.lastSharer,
+                post: \.node.fragments.postFields,
+                sharer: { $0.lastSharer?.fragments.actorFields },
                 added: \.added,
                 retry: { controller.retry() },
                 refresh: { await controller.refresh() },

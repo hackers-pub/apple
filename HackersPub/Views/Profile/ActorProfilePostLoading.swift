@@ -2,7 +2,7 @@
 import Foundation
 
 private typealias ActorProfileQueryActor = HackersPub.ActorByHandleQuery.Data.ActorByHandle
-private typealias ActorProfilePostNode = ActorProfileQueryActor.Posts.Edge.Node
+private typealias ActorProfilePostNode = HackersPub.PostFields
 
 extension ActorProfileView {
     func loadInitialPosts(
@@ -148,7 +148,7 @@ extension ActorProfileView {
 
             applyRefreshedActor(refreshedActor, generationAtStart: generationAtStart)
             let appendedCount = appendUniquePosts(
-                refreshedActor.posts.edges.map { $0.node }
+                refreshedActor.posts.edges.map(\.node.fragments.postFields)
             )
             _ = postsPageState.applyLoadMorePage(
                 appendedCount: appendedCount,
@@ -276,7 +276,7 @@ extension ActorProfileView {
 
         applyRefreshedActor(refreshedActor, generationAtStart: generationAtStart)
         let previousStartCursor = postsPageState.startCursor
-        let prependedCount = prependUniquePosts(refreshedActor.posts.edges.map { $0.node })
+        let prependedCount = prependUniquePosts(refreshedActor.posts.edges.map(\.node.fragments.postFields))
         let nextStartCursor = refreshedActor.posts.pageInfo.startCursor
         postsPageState.hasLoaded = true
         postsPageState.hasPreviousPage = prependedCount > 0 || nextStartCursor != previousStartCursor
@@ -308,7 +308,7 @@ extension ActorProfileView {
     }
 
     private func replacePosts(with refreshedActor: ActorProfileQueryActor) {
-        posts = filteringDeletedPosts(refreshedActor.posts.edges.map { $0.node })
+        posts = filteringDeletedPosts(refreshedActor.posts.edges.map(\.node.fragments.postFields))
         postsPageState.hasLoaded = true
         postsPageState.hasPreviousPage = refreshedActor.posts.pageInfo.hasPreviousPage
         postsPageState.hasNextPage = refreshedActor.posts.pageInfo.hasNextPage

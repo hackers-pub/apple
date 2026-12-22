@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "SharePostMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation SharePostMutation($postId: ID!) { sharePost(input: { postId: $postId }) { __typename ... on SharePostPayload { originalPost { __typename id viewerHasShared viewerHasBookmarked engagementStats { __typename replies reactions shares quotes } } share { __typename id } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
+        #"mutation SharePostMutation($postId: ID!) { sharePost(input: { postId: $postId }) { __typename ... on SharePostPayload { originalPost { __typename id viewerHasShared viewerHasBookmarked engagementStats { __typename replies reactions shares quotes } } share { __typename id } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } ... on ActorSuspendedError { suspendedUntil } ... on OrganizationPermissionError { message } } }"#
       ))
 
     public var postId: ID
@@ -47,6 +47,8 @@ public extension HackersPub {
           .inlineFragment(AsSharePostPayload.self),
           .inlineFragment(AsInvalidInputError.self),
           .inlineFragment(AsNotAuthenticatedError.self),
+          .inlineFragment(AsActorSuspendedError.self),
+          .inlineFragment(AsOrganizationPermissionError.self),
         ] }
         @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
           SharePostMutation.Data.SharePost.self
@@ -55,6 +57,8 @@ public extension HackersPub {
         public var asSharePostPayload: AsSharePostPayload? { _asInlineFragment() }
         public var asInvalidInputError: AsInvalidInputError? { _asInlineFragment() }
         public var asNotAuthenticatedError: AsNotAuthenticatedError? { _asInlineFragment() }
+        public var asActorSuspendedError: AsActorSuspendedError? { _asInlineFragment() }
+        public var asOrganizationPermissionError: AsOrganizationPermissionError? { _asInlineFragment() }
 
         /// SharePost.AsSharePostPayload
         ///
@@ -187,6 +191,48 @@ public extension HackersPub {
           ] }
 
           public var notAuthenticated: String { __data["notAuthenticated"] }
+        }
+
+        /// SharePost.AsActorSuspendedError
+        ///
+        /// Parent Type: `ActorSuspendedError`
+        nonisolated public struct AsActorSuspendedError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = SharePostMutation.Data.SharePost
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ActorSuspendedError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("suspendedUntil", HackersPub.DateTime?.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            SharePostMutation.Data.SharePost.self,
+            SharePostMutation.Data.SharePost.AsActorSuspendedError.self
+          ] }
+
+          /// When the suspension ends, or `null` for a permanent suspension.
+          public var suspendedUntil: HackersPub.DateTime? { __data["suspendedUntil"] }
+        }
+
+        /// SharePost.AsOrganizationPermissionError
+        ///
+        /// Parent Type: `OrganizationPermissionError`
+        nonisolated public struct AsOrganizationPermissionError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = SharePostMutation.Data.SharePost
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.OrganizationPermissionError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("message", String.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            SharePostMutation.Data.SharePost.self,
+            SharePostMutation.Data.SharePost.AsOrganizationPermissionError.self
+          ] }
+
+          /// Human-readable diagnostic. Use `__typename` for stable branching.
+          public var message: String { __data["message"] }
         }
       }
     }

@@ -34,21 +34,21 @@ struct LivePostIdentityProjectionTests {
         )
 
         assertProjection(
-            postListItemIdentity(rowID: "public-wrapper", post: publicPost),
+            postListItemIdentity(rowID: "public-wrapper", post: publicPost.fragments.postFields),
             host: .timeline,
             rowID: "public-wrapper",
             wrapperID: "public-wrapper",
             sharedPostID: "public-original"
         )
         assertProjection(
-            postListItemIdentity(rowID: "local-wrapper", post: localPost),
+            postListItemIdentity(rowID: "local-wrapper", post: localPost.fragments.postFields),
             host: .timeline,
             rowID: "local-wrapper",
             wrapperID: "local-wrapper",
             sharedPostID: "local-original"
         )
         assertProjection(
-            postListItemIdentity(rowID: "personal-wrapper", post: personalPost),
+            postListItemIdentity(rowID: "personal-wrapper", post: personalPost.fragments.postFields),
             host: .timeline,
             rowID: "personal-wrapper",
             wrapperID: "personal-wrapper",
@@ -105,14 +105,14 @@ struct LivePostIdentityProjectionTests {
         )
 
         assertProjection(
-            postListItemIdentity(rowID: bookmark.id, post: bookmark),
+            postListItemIdentity(rowID: bookmark.id, post: bookmark.fragments.postFields),
             host: .bookmarks,
             rowID: "bookmark-wrapper",
             wrapperID: "bookmark-wrapper",
             sharedPostID: "bookmark-original"
         )
         assertProjection(
-            postListItemIdentity(rowID: news.id, post: news),
+            postListItemIdentity(rowID: news.id, post: news.fragments.postFields),
             host: .newsSharingPosts,
             rowID: "news-wrapper",
             wrapperID: "news-wrapper",
@@ -139,21 +139,21 @@ struct LivePostIdentityProjectionTests {
         )
 
         assertProjection(
-            postListItemIdentity(rowID: profilePost.id, post: profilePost),
+            postListItemIdentity(rowID: profilePost.id, post: profilePost.fragments.postFields),
             host: .actorProfile,
             rowID: "profile-post-wrapper",
             wrapperID: "profile-post-wrapper",
             sharedPostID: "profile-post-original"
         )
         assertProjection(
-            postListItemIdentity(rowID: profileNote.id, post: profileNote),
+            postListItemIdentity(rowID: profileNote.id, post: profileNote.fragments.postFields),
             host: .actorProfile,
             rowID: "profile-note-wrapper",
             wrapperID: "profile-note-wrapper",
             sharedPostID: "profile-note-original"
         )
         assertProjection(
-            postListItemIdentity(rowID: profileArticle.id, post: profileArticle),
+            postListItemIdentity(rowID: profileArticle.id, post: profileArticle.fragments.postFields),
             host: .actorProfile,
             rowID: "profile-article-wrapper",
             wrapperID: "profile-article-wrapper",
@@ -168,7 +168,7 @@ struct LivePostIdentityProjectionTests {
             wrapperID: "search-wrapper",
             sharedPostID: "search-original"
         )
-        let identity = try #require(SearchResultType.post(post).postContentListIdentity)
+        let identity = try #require(SearchResultType.post(post.fragments.postFields).postContentListIdentity)
 
         assertProjection(
             identity,

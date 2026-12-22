@@ -1061,7 +1061,9 @@ struct ArticleEditorView: View {
                     title: snapshot.title,
                     content: snapshot.content,
                     tags: snapshot.tags,
-                    id: draftID.map(GraphQLNullable.some) ?? .none
+                    id: draftID.map(GraphQLNullable.some) ?? .none,
+                    uuid: .none,
+                    revision: .none
                 )
             )
             if let error = response.errors?.first {
@@ -1089,7 +1091,8 @@ struct ArticleEditorView: View {
                     id: id,
                     slug: snapshot.slug,
                     language: snapshot.language,
-                    allowLlmTranslation: .some(snapshot.allowLlmTranslation)
+                    allowLlmTranslation: .some(snapshot.allowLlmTranslation),
+                    revision: .none
                 )
             )
             if let error = response.errors?.first {

@@ -931,7 +931,7 @@ private struct NewsStoryCardView: View {
                 }
                 .buttonStyle(.borderless)
 
-                if let latestActivityAt = story.latestActivityAt {
+                if let latestActivityAt = story.latestActivity {
                     Text(String(format: NSLocalizedString("news.lastActive", comment: "News last active"), DateFormatHelper.relativeTime(from: latestActivityAt)))
                         .foregroundStyle(.secondary)
                 }
@@ -1100,7 +1100,7 @@ struct NewsStoryDetailView: View {
                 } else {
                     ForEach(sharingPosts, id: \.node.id) { edge in
                         PostView(
-                            post: edge.node,
+                            post: edge.node.fragments.postFields,
                             showAuthor: true,
                             enableSneakPeek: true,
                             contentRenderMode: .lightweightText
@@ -1146,7 +1146,7 @@ struct NewsStoryDetailView: View {
     private func handlePostContentNotification(_ notification: Notification) {
         guard let event = PostContentEventCenter.event(from: notification) else { return }
         detailState.applyPostContentEvent(event) {
-            postListItemIdentity(rowID: $0.node.id, post: $0.node)
+            postListItemIdentity(rowID: $0.node.id, post: $0.node.fragments.postFields)
         }
     }
 
@@ -1204,7 +1204,7 @@ struct NewsStoryDetailView: View {
                 token,
                 graphQLErrorMessage: graphQLErrorMessage,
                 data: payload,
-                identity: { postListItemIdentity(rowID: $0.node.id, post: $0.node) },
+                identity: { postListItemIdentity(rowID: $0.node.id, post: $0.node.fragments.postFields) },
                 taskCancelled: Task.isCancelled
             )
             finished = true
@@ -1252,7 +1252,7 @@ struct NewsStoryDetailView: View {
                 hasData: response.data != nil,
                 page: page,
                 edgeID: \.node.id,
-                identity: { postListItemIdentity(rowID: $0.node.id, post: $0.node) },
+                identity: { postListItemIdentity(rowID: $0.node.id, post: $0.node.fragments.postFields) },
                 taskCancelled: Task.isCancelled
             )
             finished = true
@@ -1697,14 +1697,14 @@ private struct NewsStoryHeaderView: View {
                     systemImage: "bubble.left.and.bubble.right"
                 )
 
-                if let latestActivityAt = story.latestActivityAt {
+                if let latestActivityAt = story.latestActivity {
                     Label(
                         String(format: NSLocalizedString("news.lastActive", comment: "News last active"), DateFormatHelper.relativeTime(from: latestActivityAt)),
                         systemImage: "clock"
                     )
                 }
 
-                if let firstSharedAt = story.firstSharedAt {
+                if let firstSharedAt = story.firstShared {
                     Label(
                         String(format: NSLocalizedString("news.firstShared", comment: "News first shared"), DateFormatHelper.relativeTime(from: firstSharedAt)),
                         systemImage: "calendar"

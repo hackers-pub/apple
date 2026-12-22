@@ -9,23 +9,27 @@ public extension HackersPub {
     public static let operationName: String = "AddReactionToPostMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation AddReactionToPostMutation($postId: ID!, $emoji: String!) { addReactionToPost(input: { postId: $postId, emoji: $emoji }) { __typename ... on AddReactionToPostPayload { reaction { __typename id } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
+        #"mutation AddReactionToPostMutation($postId: ID!, $emoji: String, $customEmojiId: ID) { addReactionToPost( input: { postId: $postId, emoji: $emoji, customEmojiId: $customEmojiId } ) { __typename ... on AddReactionToPostPayload { reaction { __typename id } } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } ... on ActorSuspendedError { suspendedUntil } ... on OrganizationPermissionError { message } } }"#
       ))
 
     public var postId: ID
-    public var emoji: String
+    public var emoji: GraphQLNullable<String>
+    public var customEmojiId: GraphQLNullable<ID>
 
     public init(
       postId: ID,
-      emoji: String
+      emoji: GraphQLNullable<String>,
+      customEmojiId: GraphQLNullable<ID>
     ) {
       self.postId = postId
       self.emoji = emoji
+      self.customEmojiId = customEmojiId
     }
 
     @_spi(Unsafe) public var __variables: Variables? { [
       "postId": postId,
-      "emoji": emoji
+      "emoji": emoji,
+      "customEmojiId": customEmojiId
     ] }
 
     nonisolated public struct Data: HackersPub.SelectionSet {
@@ -36,7 +40,8 @@ public extension HackersPub {
       @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
         .field("addReactionToPost", AddReactionToPost.self, arguments: ["input": [
           "postId": .variable("postId"),
-          "emoji": .variable("emoji")
+          "emoji": .variable("emoji"),
+          "customEmojiId": .variable("customEmojiId")
         ]]),
       ] }
       @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
@@ -58,6 +63,8 @@ public extension HackersPub {
           .inlineFragment(AsAddReactionToPostPayload.self),
           .inlineFragment(AsInvalidInputError.self),
           .inlineFragment(AsNotAuthenticatedError.self),
+          .inlineFragment(AsActorSuspendedError.self),
+          .inlineFragment(AsOrganizationPermissionError.self),
         ] }
         @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
           AddReactionToPostMutation.Data.AddReactionToPost.self
@@ -66,6 +73,8 @@ public extension HackersPub {
         public var asAddReactionToPostPayload: AsAddReactionToPostPayload? { _asInlineFragment() }
         public var asInvalidInputError: AsInvalidInputError? { _asInlineFragment() }
         public var asNotAuthenticatedError: AsNotAuthenticatedError? { _asInlineFragment() }
+        public var asActorSuspendedError: AsActorSuspendedError? { _asInlineFragment() }
+        public var asOrganizationPermissionError: AsOrganizationPermissionError? { _asInlineFragment() }
 
         /// AddReactionToPost.AsAddReactionToPostPayload
         ///
@@ -144,6 +153,48 @@ public extension HackersPub {
           ] }
 
           public var notAuthenticated: String { __data["notAuthenticated"] }
+        }
+
+        /// AddReactionToPost.AsActorSuspendedError
+        ///
+        /// Parent Type: `ActorSuspendedError`
+        nonisolated public struct AsActorSuspendedError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = AddReactionToPostMutation.Data.AddReactionToPost
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.ActorSuspendedError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("suspendedUntil", HackersPub.DateTime?.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            AddReactionToPostMutation.Data.AddReactionToPost.self,
+            AddReactionToPostMutation.Data.AddReactionToPost.AsActorSuspendedError.self
+          ] }
+
+          /// When the suspension ends, or `null` for a permanent suspension.
+          public var suspendedUntil: HackersPub.DateTime? { __data["suspendedUntil"] }
+        }
+
+        /// AddReactionToPost.AsOrganizationPermissionError
+        ///
+        /// Parent Type: `OrganizationPermissionError`
+        nonisolated public struct AsOrganizationPermissionError: HackersPub.InlineFragment {
+          @_spi(Unsafe) public let __data: DataDict
+          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
+
+          public typealias RootEntityType = AddReactionToPostMutation.Data.AddReactionToPost
+          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.OrganizationPermissionError }
+          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
+            .field("message", String.self),
+          ] }
+          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
+            AddReactionToPostMutation.Data.AddReactionToPost.self,
+            AddReactionToPostMutation.Data.AddReactionToPost.AsOrganizationPermissionError.self
+          ] }
+
+          /// Human-readable diagnostic. Use `__typename` for stable branching.
+          public var message: String { __data["message"] }
         }
       }
     }

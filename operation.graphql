@@ -1,3 +1,159 @@
+fragment ActorFields on Actor {
+  id
+  name
+  rawName
+  handle
+  avatarUrl
+}
+
+fragment PostMediumFields on PostMedium {
+  url
+  thumbnailUrl
+  alt
+  height
+  width
+  type
+  sensitive
+}
+
+fragment PollFields on Poll {
+  id
+  ends
+  closed
+  multiple
+  viewerHasVoted
+  options {
+    index
+    title
+    viewerHasVoted
+    votes {
+      totalCount
+    }
+  }
+  voters {
+    totalCount
+  }
+}
+
+fragment QuotedPostFields on Post {
+  __typename
+  id
+  name
+  published
+  summary
+  content
+  excerpt
+  url
+  iri
+  sensitive
+  rawVisibility: visibility
+  actor {
+    ...ActorFields
+  }
+  media {
+    ...PostMediumFields
+  }
+}
+
+fragment PostCoreFields on Post {
+  ...QuotedPostFields
+  viewerHasShared
+  viewerHasBookmarked
+  viewerCanShare
+  viewerCanQuote
+  viewerCanReply
+  engagementStats {
+    replies
+    reactions
+    shares
+    quotes
+  }
+  mentions(first: 20) {
+    edges {
+      node {
+        id
+        handle
+      }
+    }
+  }
+  reactionGroups {
+    __typename
+    ... on EmojiReactionGroup {
+      emoji
+      reactors {
+        totalCount
+        viewerHasReacted
+      }
+    }
+    ... on CustomEmojiReactionGroup {
+      customEmoji {
+        id
+        name
+        imageUrl
+      }
+      reactors {
+        totalCount
+        viewerHasReacted
+      }
+    }
+  }
+  ... on Question {
+    poll {
+      ...PollFields
+    }
+  }
+}
+
+fragment PostFields on Post {
+  ...PostCoreFields
+  quotedPost {
+    ...QuotedPostFields
+  }
+  sharedPost {
+    ...PostCoreFields
+    quotedPost {
+      ...QuotedPostFields
+    }
+  }
+}
+
+fragment NotificationPostPreviewFields on Post {
+  __typename
+  id
+  url
+  name
+  published
+  excerpt
+  summary
+  sensitive
+  actor {
+    ...ActorFields
+  }
+  media {
+    ...PostMediumFields
+  }
+}
+
+fragment RelationshipFields on Actor {
+  id
+  viewerFollowState
+  viewerFollows
+  followsViewer
+  viewerBlocks
+}
+
+fragment ArticleDraftFields on ArticleDraft {
+  id
+  uuid
+  revision
+  title
+  content
+  contentHtml
+  tags
+  created
+  updated
+}
+
 query PublicTimelineQuery($after: String, $before: String, $first: Int, $last: Int) {
   publicTimeline(first: $first, after: $after, before: $before, last: $last) {
     edges {
@@ -5,174 +161,10 @@ query PublicTimelineQuery($after: String, $before: String, $first: Int, $last: I
       added
       sharersCount
       lastSharer {
-        id
-        name
-        handle
-        avatarUrl
+        ...ActorFields
       }
       node {
-        __typename
-        id
-        name
-        published
-        summary
-        content
-        excerpt
-        url
-        iri
-        viewerHasShared
-        viewerHasBookmarked
-        actor {
-          id
-          name
-          handle
-          avatarUrl
-        }
-        media {
-          url
-          thumbnailUrl
-          alt
-          height
-          width
-        }
-        sharedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          viewerHasShared
-        viewerHasBookmarked
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-          quotedPost {
-            __typename
-            id
-            name
-            published
-            content
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-          }
-          engagementStats {
-            replies
-            reactions
-            shares
-            quotes
-          }
-          reactionGroups {
-            __typename
-            ... on EmojiReactionGroup {
-              emoji
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-            ... on CustomEmojiReactionGroup {
-              customEmoji {
-                id
-                name
-                imageUrl
-              }
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-          }
-          mentions(first: 20) {
-            edges {
-              node {
-                handle
-              }
-            }
-          }
-        }
-        quotedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-        }
-        engagementStats {
-          replies
-          reactions
-          shares
-          quotes
-        }
-        reactionGroups {
-          __typename
-          ... on EmojiReactionGroup {
-            emoji
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-          ... on CustomEmojiReactionGroup {
-            customEmoji {
-              id
-              name
-              imageUrl
-            }
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-        }
-        mentions(first: 20) {
-          edges {
-            node {
-              handle
-            }
-          }
-        }
+        ...PostFields
       }
     }
     pageInfo {
@@ -191,174 +183,10 @@ query LocalTimelineQuery($after: String, $before: String, $first: Int, $last: In
       added
       sharersCount
       lastSharer {
-        id
-        name
-        handle
-        avatarUrl
+        ...ActorFields
       }
       node {
-        __typename
-        id
-        name
-        published
-        summary
-        content
-        excerpt
-        url
-        iri
-        viewerHasShared
-        viewerHasBookmarked
-        actor {
-          id
-          name
-          handle
-          avatarUrl
-        }
-        media {
-          url
-          thumbnailUrl
-          alt
-          height
-          width
-        }
-        sharedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          viewerHasShared
-        viewerHasBookmarked
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-          quotedPost {
-            __typename
-            id
-            name
-            published
-            content
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-          }
-          mentions(first: 20) {
-            edges {
-              node {
-                handle
-              }
-            }
-          }
-          engagementStats {
-            replies
-            reactions
-            shares
-            quotes
-          }
-          reactionGroups {
-            __typename
-            ... on EmojiReactionGroup {
-              emoji
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-            ... on CustomEmojiReactionGroup {
-              customEmoji {
-                id
-                name
-                imageUrl
-              }
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-          }
-        }
-        quotedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-        }
-        mentions(first: 20) {
-          edges {
-            node {
-              handle
-            }
-          }
-        }
-        engagementStats {
-          replies
-          reactions
-          shares
-          quotes
-        }
-        reactionGroups {
-          __typename
-          ... on EmojiReactionGroup {
-            emoji
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-          ... on CustomEmojiReactionGroup {
-            customEmoji {
-              id
-              name
-              imageUrl
-            }
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-        }
+        ...PostFields
       }
     }
     pageInfo {
@@ -377,174 +205,10 @@ query PersonalTimelineQuery($after: String, $before: String, $first: Int, $last:
       added
       sharersCount
       lastSharer {
-        id
-        name
-        handle
-        avatarUrl
+        ...ActorFields
       }
       node {
-        __typename
-        id
-        name
-        published
-        summary
-        content
-        excerpt
-        url
-        iri
-        viewerHasShared
-        viewerHasBookmarked
-        actor {
-          id
-          name
-          handle
-          avatarUrl
-        }
-        media {
-          url
-          thumbnailUrl
-          alt
-          height
-          width
-        }
-        sharedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          viewerHasShared
-        viewerHasBookmarked
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-          quotedPost {
-            __typename
-            id
-            name
-            published
-            content
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-          }
-          mentions(first: 20) {
-            edges {
-              node {
-                handle
-              }
-            }
-          }
-          engagementStats {
-            replies
-            reactions
-            shares
-            quotes
-          }
-          reactionGroups {
-            __typename
-            ... on EmojiReactionGroup {
-              emoji
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-            ... on CustomEmojiReactionGroup {
-              customEmoji {
-                id
-                name
-                imageUrl
-              }
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-          }
-        }
-        quotedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-        }
-        mentions(first: 20) {
-          edges {
-            node {
-              handle
-            }
-          }
-        }
-        engagementStats {
-          replies
-          reactions
-          shares
-          quotes
-        }
-        reactionGroups {
-          __typename
-          ... on EmojiReactionGroup {
-            emoji
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-          ... on CustomEmojiReactionGroup {
-            customEmoji {
-              id
-              name
-              imageUrl
-            }
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-        }
+        ...PostFields
       }
     }
     pageInfo {
@@ -556,173 +220,16 @@ query PersonalTimelineQuery($after: String, $before: String, $first: Int, $last:
   }
 }
 
-query SearchPostQuery($query: String!) {
-  searchPost(query: $query) {
+query SearchPostQuery($query: String!, $first: Int, $after: String) {
+  searchPost(query: $query, first: $first, after: $after) {
     edges {
       node {
-        __typename
-        id
-        name
-        published
-        summary
-        content
-        excerpt
-        url
-        iri
-        viewerHasShared
-        viewerHasBookmarked
-        actor {
-          id
-          name
-          handle
-          avatarUrl
-        }
-        media {
-          url
-          thumbnailUrl
-          alt
-          height
-          width
-        }
-        sharedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          viewerHasShared
-        viewerHasBookmarked
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-          quotedPost {
-            __typename
-            id
-            name
-            published
-            content
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-          }
-          engagementStats {
-            replies
-            reactions
-            shares
-            quotes
-          }
-          reactionGroups {
-            __typename
-            ... on EmojiReactionGroup {
-              emoji
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-            ... on CustomEmojiReactionGroup {
-              customEmoji {
-                id
-                name
-                imageUrl
-              }
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-          }
-          mentions(first: 20) {
-            edges {
-              node {
-                handle
-              }
-            }
-          }
-        }
-        quotedPost {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-        }
-        engagementStats {
-          replies
-          reactions
-          shares
-          quotes
-        }
-        reactionGroups {
-          __typename
-          ... on EmojiReactionGroup {
-            emoji
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-          ... on CustomEmojiReactionGroup {
-            customEmoji {
-              id
-              name
-              imageUrl
-            }
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-        }
-        mentions(first: 20) {
-          edges {
-            node {
-              handle
-            }
-          }
-        }
+        ...PostFields
       }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
     }
   }
 }
@@ -758,172 +265,6 @@ query ArticleByYearAndSlugQuery($handle: String!, $idOrYear: String!, $slug: Str
   }
 }
 
-fragment ProfilePostFields on Post {
-  __typename
-  id
-  name
-  published
-  summary
-  content
-  excerpt
-  url
-  iri
-  viewerHasShared
-        viewerHasBookmarked
-  actor {
-    id
-    name
-    handle
-    avatarUrl
-  }
-  media {
-    url
-    thumbnailUrl
-    alt
-    height
-    width
-  }
-  sharedPost {
-    __typename
-    id
-    name
-    published
-    summary
-    content
-    excerpt
-    url
-    iri
-    viewerHasShared
-        viewerHasBookmarked
-    actor {
-      id
-      name
-      handle
-      avatarUrl
-    }
-    media {
-      url
-      thumbnailUrl
-      alt
-      height
-      width
-    }
-    quotedPost {
-      __typename
-      id
-      name
-      published
-      content
-      actor {
-        id
-        name
-        handle
-        avatarUrl
-      }
-      media {
-        url
-        thumbnailUrl
-        alt
-        height
-        width
-      }
-    }
-    engagementStats {
-      replies
-      reactions
-      shares
-      quotes
-    }
-    reactionGroups {
-      __typename
-      ... on EmojiReactionGroup {
-        emoji
-        reactors {
-          totalCount
-          viewerHasReacted
-        }
-      }
-      ... on CustomEmojiReactionGroup {
-        customEmoji {
-          id
-          name
-          imageUrl
-        }
-        reactors {
-          totalCount
-          viewerHasReacted
-        }
-      }
-    }
-    mentions(first: 20) {
-      edges {
-        node {
-          handle
-        }
-      }
-    }
-  }
-  quotedPost {
-    __typename
-    id
-    name
-    published
-    summary
-    content
-    excerpt
-    url
-    iri
-    actor {
-      id
-      name
-      handle
-      avatarUrl
-    }
-    media {
-      url
-      thumbnailUrl
-      alt
-      height
-      width
-    }
-  }
-  engagementStats {
-    replies
-    reactions
-    shares
-    quotes
-  }
-  reactionGroups {
-    __typename
-    ... on EmojiReactionGroup {
-      emoji
-      reactors {
-        totalCount
-        viewerHasReacted
-      }
-    }
-    ... on CustomEmojiReactionGroup {
-      customEmoji {
-        id
-        name
-        imageUrl
-      }
-      reactors {
-        totalCount
-        viewerHasReacted
-      }
-    }
-  }
-  mentions(first: 20) {
-    edges {
-      node {
-        id
-        handle
-      }
-    }
-  }
-}
-
 query ActorNotesQuery($handle: String!, $after: String, $before: String, $first: Int, $last: Int) {
   actorByHandle(handle: $handle, allowLocalHandle: true) {
     id
@@ -931,7 +272,7 @@ query ActorNotesQuery($handle: String!, $after: String, $before: String, $first:
       edges {
         cursor
         node {
-          ...ProfilePostFields
+          ...PostFields
         }
       }
       pageInfo {
@@ -951,7 +292,7 @@ query ActorArticlesQuery($handle: String!, $after: String, $before: String, $fir
       edges {
         cursor
         node {
-          ...ProfilePostFields
+          ...PostFields
         }
       }
       pageInfo {
@@ -969,179 +310,38 @@ query ActorByHandleQuery($handle: String!, $after: String, $before: String, $fir
     id
     handle
     isViewer
-    viewerFollows
-    followsViewer
     name
+    rawName
     bio
     avatarUrl
-    viewerBlocks
+    ...RelationshipFields
+    url
+    fields {
+      name
+      value
+    }
+    account {
+      id
+      links {
+        id
+        name
+        url
+        handle
+        icon
+        verified
+      }
+    }
+    followers {
+      totalCount
+    }
+    followees {
+      totalCount
+    }
     posts(first: $first, after: $after, before: $before, last: $last) {
       edges {
         cursor
         node {
-          __typename
-          id
-          name
-          published
-          summary
-          content
-          excerpt
-          url
-          iri
-          viewerHasShared
-        viewerHasBookmarked
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-          sharedPost {
-            __typename
-            id
-            name
-            published
-            summary
-            content
-            excerpt
-            url
-            iri
-            viewerHasShared
-        viewerHasBookmarked
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-            quotedPost {
-              __typename
-              id
-              name
-              published
-              content
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-            }
-            engagementStats {
-              replies
-              reactions
-              shares
-              quotes
-            }
-            reactionGroups {
-              __typename
-              ... on EmojiReactionGroup {
-                emoji
-                reactors {
-                  totalCount
-                  viewerHasReacted
-                }
-              }
-              ... on CustomEmojiReactionGroup {
-                customEmoji {
-                  id
-                  name
-                  imageUrl
-                }
-                reactors {
-                  totalCount
-                  viewerHasReacted
-                }
-              }
-            }
-            mentions(first: 20) {
-              edges {
-                node {
-                  handle
-                }
-              }
-            }
-          }
-          quotedPost {
-            __typename
-            id
-            name
-            published
-            summary
-            content
-            excerpt
-            url
-            iri
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-          }
-          engagementStats {
-            replies
-            reactions
-            shares
-            quotes
-          }
-          reactionGroups {
-            __typename
-            ... on EmojiReactionGroup {
-              emoji
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-            ... on CustomEmojiReactionGroup {
-              customEmoji {
-                id
-                name
-                imageUrl
-              }
-              reactors {
-                totalCount
-                viewerHasReacted
-              }
-            }
-          }
-          mentions(first: 20) {
-            edges {
-              node {
-                id
-                handle
-              }
-            }
-          }
+          ...PostFields
         }
       }
       pageInfo {
@@ -1159,9 +359,7 @@ query ActorRelationshipQuery($handle: String!) {
     id
     handle
     isViewer
-    viewerFollows
-    followsViewer
-    viewerBlocks
+    ...RelationshipFields
   }
 }
 
@@ -1178,7 +376,11 @@ query ViewerQuery {
     name
     bio
     avatarMediumId
-    avatarUrl
+    defaultNoteVisibility
+    defaultQuotePolicy
+    actor {
+      ...ActorFields
+    }
     handle
     links {
       id
@@ -1196,6 +398,15 @@ mutation LoginByUsernameMutation($username: String!, $locale: Locale!, $verifyUr
     ... on AccountNotFoundError {
       query
     }
+    ... on EmailLoginUnavailableError {
+      emailLoginUnavailable
+    }
+    ... on LoginEmailDeliveryFailedError {
+      emailDeliveryFailed
+    }
+    ... on LoginRateLimitedError {
+      retryAfter
+    }
   }
 }
 
@@ -1207,7 +418,9 @@ mutation CompleteLoginChallengeMutation($token: UUID!, $code: String!) {
         id
         username
         name
-        avatarUrl
+        actor {
+          ...ActorFields
+        }
         handle
       }
     }
@@ -1229,7 +442,9 @@ mutation LoginByPasskeyMutation($sessionId: UUID!, $authenticationResponse: JSON
         id
         username
         name
-        avatarUrl
+        actor {
+          ...ActorFields
+        }
         handle
       }
     }
@@ -1278,7 +493,7 @@ query BookmarksQuery($after: String, $before: String, $first: Int, $last: Int, $
     edges {
       cursor
       node {
-        ...ProfilePostFields
+        ...PostFields
       }
     }
     pageInfo {
@@ -1380,8 +595,8 @@ query GeneratedAltTextQuery($id: ID!, $language: Locale!, $context: String) {
   }
 }
 
-mutation CreateNoteMutation($content: Markdown!, $language: Locale!, $visibility: PostVisibility!, $media: [CreateNoteMediumInput!] = [], $replyTargetId: ID, $quotedPostId: ID) {
-  createNote(input: { content: $content, language: $language, visibility: $visibility, media: $media, replyTargetId: $replyTargetId, quotedPostId: $quotedPostId }) {
+mutation CreateNoteMutation($content: Markdown!, $language: Locale!, $visibility: PostVisibility!, $media: [CreateNoteMediumInput!] = [], $replyTargetId: ID, $quotedPostId: ID, $quotePolicy: QuotePolicy) {
+  createNote(input: { content: $content, language: $language, visibility: $visibility, media: $media, replyTargetId: $replyTargetId, quotedPostId: $quotedPostId, quotePolicy: $quotePolicy }) {
     ... on CreateNotePayload {
       note {
         id
@@ -1394,6 +609,12 @@ mutation CreateNoteMutation($content: Markdown!, $language: Locale!, $visibility
     }
     ... on NotAuthenticatedError {
       notAuthenticated
+    }
+    ... on ActorSuspendedError {
+      suspendedUntil
+    }
+    ... on OrganizationPermissionError {
+      message
     }
   }
 }
@@ -1431,10 +652,7 @@ mutation AttachArticleSourceMediumMutation($articleSourceId: UUID!, $mediumId: U
 
 query SearchActorsByHandleQuery($prefix: String!, $limit: Int = 10) {
   searchActorsByHandle(prefix: $prefix, limit: $limit) {
-    id
-    handle
-    name
-    avatarUrl
+    ...ActorFields
   }
 }
 
@@ -1448,7 +666,7 @@ mutation FollowActorMutation($actorId: ID!) {
   followActor(input: { actorId: $actorId }) {
     ... on FollowActorPayload {
       followee {
-        id
+        ...RelationshipFields
       }
       follower {
         id
@@ -1460,6 +678,12 @@ mutation FollowActorMutation($actorId: ID!) {
     ... on NotAuthenticatedError {
       notAuthenticated
     }
+    ... on ActorSuspendedError {
+      suspendedUntil
+    }
+    ... on OrganizationPermissionError {
+      message
+    }
   }
 }
 
@@ -1467,7 +691,7 @@ mutation UnfollowActorMutation($actorId: ID!) {
   unfollowActor(input: { actorId: $actorId }) {
     ... on UnfollowActorPayload {
       followee {
-        id
+        ...RelationshipFields
       }
       follower {
         id
@@ -1486,7 +710,7 @@ mutation BlockActorMutation($actorId: ID!) {
   blockActor(input: { actorId: $actorId }) {
     ... on BlockActorPayload {
       blockee {
-        id
+        ...RelationshipFields
       }
       blocker {
         id
@@ -1505,7 +729,7 @@ mutation UnblockActorMutation($actorId: ID!) {
   unblockActor(input: { actorId: $actorId }) {
     ... on UnblockActorPayload {
       blockee {
-        id
+        ...RelationshipFields
       }
       blocker {
         id
@@ -1527,7 +751,7 @@ mutation RemoveFollowerMutation($actorId: ID!) {
         id
       }
       follower {
-        id
+        ...RelationshipFields
       }
     }
     ... on InvalidInputError {
@@ -1554,10 +778,7 @@ query NotificationsQuery($after: String, $before: String, $first: Int, $last: In
           actors(first: 5) {
             edges {
               node {
-                id
-                name
-                handle
-                avatarUrl
+                ...ActorFields
               }
             }
             pageInfo {
@@ -1569,119 +790,17 @@ query NotificationsQuery($after: String, $before: String, $first: Int, $last: In
           }
           ... on MentionNotification {
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on ReplyNotification {
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on QuoteNotification {
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on ReactNotification {
@@ -1692,204 +811,72 @@ query NotificationsQuery($after: String, $before: String, $first: Int, $last: In
               imageUrl
             }
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on ShareNotification {
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on PollEndedNotification {
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on SharedPostUpdatedNotification {
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on QuotedPostUpdatedNotification {
             post {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
+              ...NotificationPostPreviewFields
             }
           }
           ... on OrganizationInvitationNotification {
             id
+            membership {
+              role
+              accepted
+              organization {
+                id
+                name
+                handle
+                actor {
+                  ...ActorFields
+                }
+              }
+            }
           }
           ... on OrganizationConversionRequestNotification {
             id
+            request {
+              uuid
+              accepted
+              account {
+                id
+                name
+                handle
+                actor {
+                  ...ActorFields
+                }
+              }
+            }
+          }
+          ... on ArticleTranslationSourceChangedNotification {
+            id
+            languages
+            article {
+              id
+              name
+              url
+            }
+          }
+          ... on InvitationGrantedNotification {
+            id
+            amount
+            automatic
           }
         }
       }
@@ -1917,191 +904,18 @@ mutation MarkNotificationsAsReadMutation($upTo: UUID) {
 query PostDetailQuery($id: ID!, $repliesAfter: String) {
   node(id: $id) {
     ... on Post {
-      __typename
-      id
-      name
-      published
-      summary
-      content
-      excerpt
-      url
-      iri
-      visibility
-      viewerHasShared
-        viewerHasBookmarked
-      actor {
-        id
-        name
-        handle
-        avatarUrl
-      }
-      media {
-        url
-        thumbnailUrl
-        alt
-        height
-        width
-      }
+      ...PostFields
       replyTarget {
-        __typename
-        id
-        name
-        published
-        summary
-        content
-        excerpt
-        url
-        iri
-        viewerHasShared
-        viewerHasBookmarked
-        actor {
-          id
-          name
-          handle
-          avatarUrl
-        }
-        media {
-          url
-          thumbnailUrl
-          alt
-          height
-          width
-        }
-        engagementStats {
-          replies
-          reactions
-          shares
-          quotes
-        }
+        ...PostFields
       }
-      sharedPost {
-        __typename
-        id
-        name
-        published
-        summary
-        content
-        excerpt
-        url
-        iri
-        viewerHasShared
-        viewerHasBookmarked
-        actor {
-          id
-          name
-          handle
-          avatarUrl
-        }
-        media {
-          url
-          thumbnailUrl
-          alt
-          height
-          width
-        }
-        quotedPost {
-          __typename
-          id
-          name
-          published
-          content
-          actor {
-            id
-            name
-            handle
-            avatarUrl
-          }
-          media {
-            url
-            thumbnailUrl
-            alt
-            height
-            width
-          }
-        }
-        mentions(first: 20) {
-          edges {
-            node {
-              handle
-            }
-          }
-        }
-        engagementStats {
-          replies
-          reactions
-          shares
-          quotes
-        }
-        reactionGroups {
-          __typename
-          ... on EmojiReactionGroup {
-            emoji
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-          ... on CustomEmojiReactionGroup {
-            customEmoji {
-              id
-              name
-              imageUrl
-            }
-            reactors {
-              totalCount
-              viewerHasReacted
-            }
-          }
-        }
-      }
-      quotedPost {
-        __typename
-        id
-        name
-        published
-        summary
-        content
-        excerpt
-        url
-        iri
-        actor {
-          id
-          name
-          handle
-          avatarUrl
-        }
-        media {
-          url
-          thumbnailUrl
-          alt
-          height
-          width
-        }
-      }
-      mentions(first: 20) {
-        edges {
-          node {
-            handle
-          }
-        }
-      }
-      engagementStats {
-        replies
-        reactions
-        shares
-        quotes
-      }
-      reactionGroups {
+      reactionDetails: reactionGroups {
         __typename
         ... on EmojiReactionGroup {
           emoji
           reactors(first: 20) {
             edges {
               node {
-                id
-                name
-                handle
-                avatarUrl
+                ...ActorFields
               }
             }
             pageInfo {
@@ -2123,10 +937,7 @@ query PostDetailQuery($id: ID!, $repliesAfter: String) {
           reactors(first: 20) {
             edges {
               node {
-                id
-                name
-                handle
-                avatarUrl
+                ...ActorFields
               }
             }
             pageInfo {
@@ -2144,168 +955,7 @@ query PostDetailQuery($id: ID!, $repliesAfter: String) {
         edges {
           cursor
           node {
-            __typename
-            id
-            name
-            published
-            summary
-            content
-            excerpt
-            url
-            iri
-            viewerHasShared
-        viewerHasBookmarked
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-            sharedPost {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              viewerHasShared
-        viewerHasBookmarked
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              quotedPost {
-                __typename
-                id
-                name
-                published
-                content
-                actor {
-                  id
-                  name
-                  handle
-                  avatarUrl
-                }
-                media {
-                  url
-                  thumbnailUrl
-                  alt
-                  height
-                  width
-                }
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              reactionGroups {
-                __typename
-                ... on EmojiReactionGroup {
-                  emoji
-                  reactors {
-                    totalCount
-                    viewerHasReacted
-                  }
-                }
-                ... on CustomEmojiReactionGroup {
-                  customEmoji {
-                    id
-                    name
-                    imageUrl
-                  }
-                  reactors {
-                    totalCount
-                    viewerHasReacted
-                  }
-                }
-              }
-            }
-            quotedPost {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-            }
-            mentions(first: 20) {
-              edges {
-                node {
-                  handle
-                }
-              }
-            }
-            engagementStats {
-              replies
-              reactions
-              shares
-              quotes
-            }
-            reactionGroups {
-              __typename
-              ... on EmojiReactionGroup {
-                emoji
-                reactors {
-                  totalCount
-                  viewerHasReacted
-                }
-              }
-              ... on CustomEmojiReactionGroup {
-                customEmoji {
-                  id
-                  name
-                  imageUrl
-                }
-                reactors {
-                  totalCount
-                  viewerHasReacted
-                }
-              }
-            }
+            ...PostFields
           }
         }
         pageInfo {
@@ -2331,6 +981,8 @@ query PostDetailQuery($id: ID!, $repliesAfter: String) {
         rawContent
         summary
         toc
+        beingTranslated
+        originalLanguage
         url
       }
     }
@@ -2372,6 +1024,7 @@ query ArticleTranslationQuery($id: ID!, $language: Locale!) {
         summary
         toc
         beingTranslated
+        originalLanguage
         url
       }
     }
@@ -2387,10 +1040,7 @@ query PostSharesQuery($id: ID!, $after: String) {
           node {
             id
             actor {
-              id
-              name
-              handle
-              avatarUrl
+              ...ActorFields
             }
           }
         }
@@ -2412,168 +1062,7 @@ query PostQuotesQuery($id: ID!, $after: String) {
         edges {
           cursor
           node {
-            __typename
-            id
-            name
-            published
-            summary
-            content
-            excerpt
-            url
-            iri
-            viewerHasShared
-        viewerHasBookmarked
-            actor {
-              id
-              name
-              handle
-              avatarUrl
-            }
-            media {
-              url
-              thumbnailUrl
-              alt
-              height
-              width
-            }
-            sharedPost {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              viewerHasShared
-        viewerHasBookmarked
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-              quotedPost {
-                __typename
-                id
-                name
-                published
-                content
-                actor {
-                  id
-                  name
-                  handle
-                  avatarUrl
-                }
-                media {
-                  url
-                  thumbnailUrl
-                  alt
-                  height
-                  width
-                }
-              }
-              mentions(first: 20) {
-                edges {
-                  node {
-                    handle
-                  }
-                }
-              }
-              engagementStats {
-                replies
-                reactions
-                shares
-                quotes
-              }
-              reactionGroups {
-                __typename
-                ... on EmojiReactionGroup {
-                  emoji
-                  reactors {
-                    totalCount
-                    viewerHasReacted
-                  }
-                }
-                ... on CustomEmojiReactionGroup {
-                  customEmoji {
-                    id
-                    name
-                    imageUrl
-                  }
-                  reactors {
-                    totalCount
-                    viewerHasReacted
-                  }
-                }
-              }
-            }
-            quotedPost {
-              __typename
-              id
-              name
-              published
-              summary
-              content
-              excerpt
-              url
-              iri
-              actor {
-                id
-                name
-                handle
-                avatarUrl
-              }
-              media {
-                url
-                thumbnailUrl
-                alt
-                height
-                width
-              }
-            }
-            mentions(first: 20) {
-              edges {
-                node {
-                  handle
-                }
-              }
-            }
-            engagementStats {
-              replies
-              reactions
-              shares
-              quotes
-            }
-            reactionGroups {
-              __typename
-              ... on EmojiReactionGroup {
-                emoji
-                reactors(first: 20) {
-                  totalCount
-                  viewerHasReacted
-                }
-              }
-              ... on CustomEmojiReactionGroup {
-                customEmoji {
-                  id
-                  name
-                  imageUrl
-                }
-                reactors(first: 20) {
-                  totalCount
-                  viewerHasReacted
-                }
-              }
-            }
+            ...PostFields
           }
         }
         pageInfo {
@@ -2587,8 +1076,8 @@ query PostQuotesQuery($id: ID!, $after: String) {
   }
 }
 
-mutation AddReactionToPostMutation($postId: ID!, $emoji: String!) {
-  addReactionToPost(input: { postId: $postId, emoji: $emoji }) {
+mutation AddReactionToPostMutation($postId: ID!, $emoji: String, $customEmojiId: ID) {
+  addReactionToPost(input: { postId: $postId, emoji: $emoji, customEmojiId: $customEmojiId }) {
     ... on AddReactionToPostPayload {
       reaction {
         id
@@ -2600,11 +1089,17 @@ mutation AddReactionToPostMutation($postId: ID!, $emoji: String!) {
     ... on NotAuthenticatedError {
       notAuthenticated
     }
+    ... on ActorSuspendedError {
+      suspendedUntil
+    }
+    ... on OrganizationPermissionError {
+      message
+    }
   }
 }
 
-mutation RemoveReactionFromPostMutation($postId: ID!, $emoji: String!) {
-  removeReactionFromPost(input: { postId: $postId, emoji: $emoji }) {
+mutation RemoveReactionFromPostMutation($postId: ID!, $emoji: String, $customEmojiId: ID) {
+  removeReactionFromPost(input: { postId: $postId, emoji: $emoji, customEmojiId: $customEmojiId }) {
     ... on RemoveReactionFromPostPayload {
       success
     }
@@ -2640,6 +1135,12 @@ mutation SharePostMutation($postId: ID!) {
     }
     ... on NotAuthenticatedError {
       notAuthenticated
+    }
+    ... on ActorSuspendedError {
+      suspendedUntil
+    }
+    ... on OrganizationPermissionError {
+      message
     }
   }
 }
@@ -2692,14 +1193,7 @@ query ArticleDraftsQuery($after: String, $first: Int!) {
       edges {
         cursor
         node {
-          id
-          uuid
-          title
-          content
-          contentHtml
-          tags
-          created
-          updated
+          ...ArticleDraftFields
         }
       }
       pageInfo {
@@ -2712,29 +1206,15 @@ query ArticleDraftsQuery($after: String, $first: Int!) {
 
 query ArticleDraftQuery($id: ID!) {
   articleDraft(id: $id) {
-    id
-    uuid
-    title
-    content
-    contentHtml
-    tags
-    created
-    updated
+    ...ArticleDraftFields
   }
 }
 
-mutation SaveArticleDraftMutation($title: String!, $content: Markdown!, $tags: [String!]!, $id: ID) {
-  saveArticleDraft(input: { title: $title, content: $content, tags: $tags, id: $id }) {
+mutation SaveArticleDraftMutation($title: String!, $content: Markdown!, $tags: [String!]!, $id: ID, $uuid: UUID, $revision: Int) {
+  saveArticleDraft(input: { title: $title, content: $content, tags: $tags, id: $id, uuid: $uuid, revision: $revision }) {
     ... on SaveArticleDraftPayload {
       draft {
-        id
-        uuid
-        title
-        content
-        contentHtml
-        tags
-        created
-        updated
+        ...ArticleDraftFields
       }
     }
     ... on InvalidInputError {
@@ -2742,6 +1222,12 @@ mutation SaveArticleDraftMutation($title: String!, $content: Markdown!, $tags: [
     }
     ... on NotAuthenticatedError {
       notAuthenticated
+    }
+    ... on ArticleDraftConflictError {
+      currentRevision
+    }
+    ... on OrganizationPermissionError {
+      message
     }
   }
 }
@@ -2778,8 +1264,8 @@ mutation DeleteArticleDraftMutation($id: ID!) {
   }
 }
 
-mutation PublishArticleDraftMutation($id: ID!, $slug: String!, $language: Locale!, $allowLlmTranslation: Boolean) {
-  publishArticleDraft(input: { id: $id, slug: $slug, language: $language, allowLlmTranslation: $allowLlmTranslation }) {
+mutation PublishArticleDraftMutation($id: ID!, $slug: String!, $language: Locale!, $allowLlmTranslation: Boolean, $revision: Int) {
+  publishArticleDraft(input: { id: $id, slug: $slug, language: $language, allowLlmTranslation: $allowLlmTranslation, revision: $revision }) {
     ... on PublishArticleDraftPayload {
       article {
         id
@@ -2794,6 +1280,15 @@ mutation PublishArticleDraftMutation($id: ID!, $slug: String!, $language: Locale
     ... on NotAuthenticatedError {
       notAuthenticated
     }
+    ... on ArticleDraftConflictError {
+      currentRevision
+    }
+    ... on ActorSuspendedError {
+      suspendedUntil
+    }
+    ... on OrganizationPermissionError {
+      message
+    }
   }
 }
 
@@ -2805,7 +1300,9 @@ mutation UpdateAccountMutation($id: ID!, $name: String, $bio: String, $avatarMed
       name
       bio
       avatarMediumId
-      avatarUrl
+      actor {
+        ...ActorFields
+      }
       handle
       links {
         id
@@ -2832,7 +1329,7 @@ query NewsStoriesQuery($order: NewsOrder = POPULAR, $after: String, $first: Int 
         siteName
         description
         discussionCount
-        latestActivityAt
+        latestActivity
         penalty
         image {
           url
@@ -2858,8 +1355,8 @@ query NewsStoryDetailQuery($id: UUID!, $after: String, $first: Int = 20) {
     siteName
     description
     discussionCount
-    firstSharedAt
-    latestActivityAt
+    firstShared
+    latestActivity
     image {
       url
       alt
@@ -2875,7 +1372,7 @@ query NewsStoryDetailQuery($id: UUID!, $after: String, $first: Int = 20) {
       edges {
         cursor
         node {
-          ...ProfilePostFields
+          ...PostFields
         }
       }
       pageInfo {
@@ -3018,6 +1515,7 @@ mutation ReportContentMutation($targetId: ID!, $reason: String!, $forwardToRemot
     }
   }
 }
+
 mutation RegisterPushNotificationTargetMutation($token: String!, $apnsEnvironment: ApnsEnvironment!) {
   registerPushNotificationTarget(input: { service: APNS, token: $token, apnsEnvironment: $apnsEnvironment }) {
     __typename
@@ -3060,6 +1558,221 @@ mutation UpdatePushNotificationPreviewPolicyMutation($id: ID!, $policy: PushNoti
     account {
       id
       pushNotificationPreviewPolicy
+    }
+  }
+}
+
+query ActorFollowersQuery($id: ID!, $first: Int, $after: String) {
+  node(id: $id) {
+    ... on Actor {
+      id
+      followers(first: $first, after: $after) {
+        totalCount
+        edges {
+          cursor
+          accepted
+          node {
+            ...ActorFields
+            ...RelationshipFields
+            isViewer
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query ActorFolloweesQuery($id: ID!, $first: Int, $after: String) {
+  node(id: $id) {
+    ... on Actor {
+      id
+      followees(first: $first, after: $after) {
+        totalCount
+        edges {
+          cursor
+          accepted
+          node {
+            ...ActorFields
+            ...RelationshipFields
+            isViewer
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query BlockedActorsQuery($first: Int, $after: String) {
+  viewer {
+    id
+    actor {
+      id
+      blockedActors(first: $first, after: $after) {
+        edges {
+          cursor
+          node {
+            ...ActorFields
+            ...RelationshipFields
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+query ReactionReactorsQuery($id: ID!, $emoji: String, $customEmojiId: ID, $first: Int, $after: String) {
+  node(id: $id) {
+    ... on Post {
+      id
+      reactionGroup(emoji: $emoji, customEmojiId: $customEmojiId) {
+        reactors(first: $first, after: $after) {
+          totalCount
+          viewerHasReacted
+          edges {
+            cursor
+            node {
+              ...ActorFields
+            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+        }
+      }
+    }
+  }
+}
+
+query PostAncestorQuery($id: ID!, $first: Int, $after: String) {
+  node(id: $id) {
+    ... on Post {
+      id
+      ancestors(first: $first, after: $after) {
+        edges {
+          cursor
+          node {
+            ...PostFields
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+  }
+}
+
+mutation VoteOnPollMutation($questionId: ID!, $optionIndices: [Int!]!) {
+  voteOnPoll(input: { questionId: $questionId, optionIndices: $optionIndices }) {
+    ... on VoteOnPollPayload {
+      question {
+        id
+      }
+      poll {
+        ...PollFields
+      }
+    }
+    ... on InvalidInputError {
+      inputPath
+    }
+    ... on NotAuthenticatedError {
+      notAuthenticated
+    }
+    ... on ActorSuspendedError {
+      suspendedUntil
+    }
+    ... on OrganizationPermissionError {
+      message
+    }
+  }
+}
+
+mutation RequestArticleTranslationMutation($articleId: ID!, $targetLanguage: Locale!) {
+  requestArticleTranslation(input: { articleId: $articleId, targetLanguage: $targetLanguage }) {
+    ... on RequestArticleTranslationPayload {
+      article {
+        id
+        contents(includeBeingTranslated: true, language: $targetLanguage) {
+          id
+          language
+          beingTranslated
+        }
+      }
+    }
+    ... on LlmTranslationNotAllowedError {
+      reason
+    }
+    ... on InvalidInputError {
+      inputPath
+    }
+    ... on NotAuthenticatedError {
+      notAuthenticated
+    }
+  }
+}
+
+mutation DeleteAccountMutation($id: ID!) {
+  deleteAccount(input: { id: $id }) {
+    ... on DeleteAccountPayload {
+      deletedAccountId
+      username
+    }
+    ... on AccountDeletionUnavailableError {
+      unavailable
+    }
+    ... on LastOrganizationAdminError {
+      message
+    }
+    ... on LastOrganizationMemberError {
+      message
+    }
+    ... on InvalidInputError {
+      inputPath
+    }
+    ... on NotAuthenticatedError {
+      notAuthenticated
+    }
+    ... on NotAuthorizedError {
+      notAuthorized
+    }
+  }
+}
+
+mutation AcceptOrganizationInvitationMutation($organizationId: ID!) {
+  acceptOrganizationInvitation(input: { organizationId: $organizationId }) {
+    ... on AcceptOrganizationInvitationPayload {
+      membership {
+        role
+        accepted
+        organization {
+          id
+          name
+          handle
+        }
+      }
+    }
+    ... on OrganizationMembershipError {
+      message
+    }
+    ... on NotAuthenticatedError {
+      notAuthenticated
+    }
+    ... on NotAuthorizedError {
+      notAuthorized
     }
   }
 }

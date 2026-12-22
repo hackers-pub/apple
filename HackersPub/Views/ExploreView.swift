@@ -36,8 +36,8 @@ struct ExploreView: View {
                 case .local:
                     ExploreTimelineContent(store: localTimelineStore, dataSource: .local) { edge in
                         PostView(
-                            post: edge.node,
-                            timelineSharer: edge.lastSharer,
+                            post: edge.node.fragments.postFields,
+                            timelineSharer: edge.lastSharer?.fragments.actorFields,
                             timelineAdded: edge.added,
                             enableSneakPeek: true,
                             contentRenderMode: .lightweightText
@@ -46,8 +46,8 @@ struct ExploreView: View {
                 case .global:
                     ExploreTimelineContent(store: globalTimelineStore, dataSource: .global) { edge in
                         PostView(
-                            post: edge.node,
-                            timelineSharer: edge.lastSharer,
+                            post: edge.node.fragments.postFields,
+                            timelineSharer: edge.lastSharer?.fragments.actorFields,
                             timelineAdded: edge.added,
                             enableSneakPeek: true,
                             contentRenderMode: .lightweightText

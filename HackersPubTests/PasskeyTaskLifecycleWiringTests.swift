@@ -1149,7 +1149,14 @@ private final class PasskeySignInCommitNetworkTransport: NetworkTransport, @unch
                     "id": "account-1",
                     "username": "alice",
                     "name": "Alice",
-                    "avatarUrl": "https://hackers.pub/avatar.png",
+                    "actor": [
+                        "__typename": "Actor",
+                        "id": "actor-1",
+                        "name": "Alice",
+                        "rawName": "Alice",
+                        "handle": "@alice@hackers.pub",
+                        "avatarUrl": "https://hackers.pub/avatar.png"
+                    ],
                     "handle": "@alice@hackers.pub"
                 ]
             ]
@@ -1167,7 +1174,16 @@ private final class PasskeySignInCommitNetworkTransport: NetworkTransport, @unch
                 "name": "Alice",
                 "bio": "",
                 "avatarMediumId": NSNull(),
-                "avatarUrl": "https://hackers.pub/avatar.png",
+                "defaultNoteVisibility": "PUBLIC",
+                "defaultQuotePolicy": "EVERYONE",
+                "actor": [
+                    "__typename": "Actor",
+                    "id": "actor-1",
+                    "name": "Alice",
+                    "rawName": "Alice",
+                    "handle": "@alice@hackers.pub",
+                    "avatarUrl": "https://hackers.pub/avatar.png"
+                ],
                 "handle": "@alice@hackers.pub",
                 "links": []
             ]

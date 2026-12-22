@@ -37,7 +37,7 @@ enum BookmarkFeedIntegration {
             event,
             host: .bookmarks,
             rows: edges.map {
-                postListItemIdentity(rowID: $0.node.id, post: $0.node)
+                postListItemIdentity(rowID: $0.node.id, post: $0.node.fragments.postFields)
             },
             eventGeneration: eventGeneration,
             activeGeneration: activeGeneration

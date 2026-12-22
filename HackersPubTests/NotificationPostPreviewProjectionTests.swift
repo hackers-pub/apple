@@ -17,7 +17,7 @@ struct NotificationPostPreviewProjectionTests {
     @Test("[POST-20][TL-10] mention notification previews project generated values")
     func mentionProjectionUsesGeneratedPostValues() {
         assertProjection(
-            makePost(MentionPost.self, fixture: .mention),
+            makePost(MentionPost.self, fixture: .mention).fragments.notificationPostPreviewFields,
             expected: .mention
         )
     }
@@ -25,7 +25,7 @@ struct NotificationPostPreviewProjectionTests {
     @Test("[POST-20][TL-10] reply notification previews fall back to generated excerpts")
     func replyProjectionFallsBackToGeneratedExcerpt() {
         assertProjection(
-            makePost(ReplyPost.self, fixture: .reply),
+            makePost(ReplyPost.self, fixture: .reply).fragments.notificationPostPreviewFields,
             expected: .reply
         )
     }
@@ -33,7 +33,7 @@ struct NotificationPostPreviewProjectionTests {
     @Test("[POST-20][TL-10] quote notification previews project generated values")
     func quoteProjectionUsesGeneratedPostValues() {
         assertProjection(
-            makePost(QuotePost.self, fixture: .quote),
+            makePost(QuotePost.self, fixture: .quote).fragments.notificationPostPreviewFields,
             expected: .quote
         )
     }
@@ -41,7 +41,7 @@ struct NotificationPostPreviewProjectionTests {
     @Test("[POST-20][TL-10] react notification previews preserve actor fallback")
     func reactProjectionUsesGeneratedActorHandleFallback() {
         assertProjection(
-            makePost(ReactPost.self, fixture: .react),
+            makePost(ReactPost.self, fixture: .react).fragments.notificationPostPreviewFields,
             expected: .react
         )
     }
@@ -49,7 +49,7 @@ struct NotificationPostPreviewProjectionTests {
     @Test("[POST-20][TL-10] share notification previews project generated values")
     func shareProjectionUsesGeneratedPostValues() {
         assertProjection(
-            makePost(SharePost.self, fixture: .share),
+            makePost(SharePost.self, fixture: .share).fragments.notificationPostPreviewFields,
             expected: .share
         )
     }
@@ -57,7 +57,7 @@ struct NotificationPostPreviewProjectionTests {
     @Test("Poll-ended notification previews project generated values")
     func pollEndedProjectionUsesGeneratedPostValues() {
         assertProjection(
-            makePost(PollEndedPost.self, fixture: .pollEnded),
+            makePost(PollEndedPost.self, fixture: .pollEnded).fragments.notificationPostPreviewFields,
             expected: .pollEnded
         )
     }
@@ -65,7 +65,7 @@ struct NotificationPostPreviewProjectionTests {
     @Test("Shared-post-updated notification previews project generated values")
     func sharedPostUpdatedProjectionUsesGeneratedPostValues() {
         assertProjection(
-            makePost(SharedPostUpdatedPost.self, fixture: .sharedPostUpdated),
+            makePost(SharedPostUpdatedPost.self, fixture: .sharedPostUpdated).fragments.notificationPostPreviewFields,
             expected: .sharedPostUpdated
         )
     }
@@ -73,13 +73,13 @@ struct NotificationPostPreviewProjectionTests {
     @Test("Quoted-post-updated notification previews project generated values")
     func quotedPostUpdatedProjectionUsesGeneratedPostValues() {
         assertProjection(
-            makePost(QuotedPostUpdatedPost.self, fixture: .quotedPostUpdated),
+            makePost(QuotedPostUpdatedPost.self, fixture: .quotedPostUpdated).fragments.notificationPostPreviewFields,
             expected: .quotedPostUpdated
         )
     }
 
-    private func assertProjection<Source: NotificationPostPreviewSource>(
-        _ source: Source,
+    private func assertProjection(
+        _ source: HackersPub.NotificationPostPreviewFields,
         expected: PreviewExpectation
     ) {
         let preview = NotificationPostPreview(source)
@@ -103,7 +103,8 @@ struct NotificationPostPreviewProjectionTests {
         post["__typename"] = "Note"
         post["id"] = fixture.postID
         post["published"] = "2026-07-12T10:30:00Z"
-        post["content"] = fixture.content
+        post["excerpt"] = fixture.excerpt
+        post["sensitive"] = false
         post["media"] = [media(thumbnailURL: fixture.thumbnailURL, alt: fixture.mediaAlt)]
         post["actor"] = actor(name: fixture.actorName, handle: fixture.actorHandle)
         if let title = fixture.title {
@@ -135,6 +136,8 @@ struct NotificationPostPreviewProjectionTests {
         var data: [String: DataDict.FieldValue] = [:]
         data["__typename"] = "PostMedium"
         data["url"] = "https://example.com/reply-full.jpg"
+        data["type"] = "image/jpeg"
+        data["sensitive"] = false
         if let thumbnailURL {
             data["thumbnailUrl"] = thumbnailURL
         }
@@ -151,7 +154,7 @@ private struct NotificationPostFixture {
     let actorHandle: String
     let title: String?
     let summary: String?
-    let content: String
+    let excerpt: String
     let thumbnailURL: String?
     let mediaAlt: String?
 }
@@ -163,7 +166,7 @@ private extension NotificationPostFixture {
         actorHandle: "@mention@example.com",
         title: "Mention title",
         summary: "<p>Mention summary</p>",
-        content: "<p>Mention excerpt</p>",
+        excerpt: "Mention excerpt",
         thumbnailURL: "https://example.com/mention-thumb.jpg",
         mediaAlt: "Mention image"
     )
@@ -173,7 +176,7 @@ private extension NotificationPostFixture {
         actorHandle: "@reply@example.com",
         title: "Reply title",
         summary: nil,
-        content: "<p>Reply excerpt</p>",
+        excerpt: "Reply excerpt",
         thumbnailURL: nil,
         mediaAlt: "Reply image"
     )
@@ -183,7 +186,7 @@ private extension NotificationPostFixture {
         actorHandle: "@quote@example.com",
         title: "<strong>Quote title</strong>",
         summary: "<p>Quote summary</p>",
-        content: "<p>Quote excerpt</p>",
+        excerpt: "Quote excerpt",
         thumbnailURL: "https://example.com/quote-thumb.jpg",
         mediaAlt: "Quote image"
     )
@@ -193,7 +196,7 @@ private extension NotificationPostFixture {
         actorHandle: "@react@example.com",
         title: nil,
         summary: nil,
-        content: "<p>React excerpt</p>",
+        excerpt: "React excerpt",
         thumbnailURL: "https://example.com/react-thumb.jpg",
         mediaAlt: nil
     )
@@ -203,7 +206,7 @@ private extension NotificationPostFixture {
         actorHandle: "@share@example.com",
         title: "Share title",
         summary: "<p>Share summary</p>",
-        content: "<p>Share excerpt</p>",
+        excerpt: "Share excerpt",
         thumbnailURL: "https://example.com/share-thumb.jpg",
         mediaAlt: "Share image"
     )
@@ -213,7 +216,7 @@ private extension NotificationPostFixture {
         actorHandle: "@poll@example.com",
         title: "Favorite language?",
         summary: "<p>Poll results</p>",
-        content: "<p>Poll content</p>",
+        excerpt: "Poll content",
         thumbnailURL: nil,
         mediaAlt: nil
     )
@@ -223,7 +226,7 @@ private extension NotificationPostFixture {
         actorHandle: "@shared@example.com",
         title: nil,
         summary: nil,
-        content: "<p>Updated shared post</p>",
+        excerpt: "Updated shared post",
         thumbnailURL: "https://example.com/shared-updated-thumb.jpg",
         mediaAlt: "Updated shared image"
     )
@@ -233,7 +236,7 @@ private extension NotificationPostFixture {
         actorHandle: "@quoted@example.com",
         title: "Updated quoted post",
         summary: "<p>Updated quote summary</p>",
-        content: "<p>Updated quote content</p>",
+        excerpt: "Updated quote content",
         thumbnailURL: nil,
         mediaAlt: "Updated quote image"
     )

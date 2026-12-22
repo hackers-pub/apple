@@ -31,7 +31,7 @@ struct BookmarkFeedContent: View {
                     // One view per row keeps the scroll target aligned with the post.
                     VStack(spacing: 0) {
                         PostView(
-                            post: edge.node,
+                            post: edge.node.fragments.postFields,
                             showAuthor: true,
                             disableNavigation: false,
                             enableSneakPeek: true,

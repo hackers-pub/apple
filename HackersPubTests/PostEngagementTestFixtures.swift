@@ -10,6 +10,7 @@ struct StubPostEngagementStats: EngagementStatsProtocol {
 struct StubPostActor: ActorProtocol {
     let id = "actor"
     let name: String? = "Actor"
+    let rawName: String? = "Actor"
     let handle = "@actor@example.com"
     let avatarUrl = ""
 }
@@ -20,6 +21,8 @@ struct StubPostMedium: MediaProtocol {
     let alt: String?
     let width: Int?
     let height: Int?
+    let mimeType: String
+    let sensitive: Bool
 }
 
 struct StubPostQuote: QuotedPostProtocol {
@@ -27,6 +30,11 @@ struct StubPostQuote: QuotedPostProtocol {
     let name: String?
     let published: String
     let content: String
+    let summary: String?
+    let excerpt: String
+    let url: String?
+    let sensitive: Bool
+    let visibility: PostVisibilityKind
     let actor: StubPostActor
     let media: [StubPostMedium]
 }
@@ -47,6 +55,12 @@ final class StubEngagementPost: PostProtocol, ReactionCapablePostProtocol {
     let engagementStats: StubPostEngagementStats
     let viewerHasShared: Bool
     let viewerHasBookmarked: Bool
+    let viewerCanShare = true
+    let viewerCanQuote = true
+    let viewerCanReply = true
+    let sensitive = false
+    let visibility = PostVisibilityKind.public
+    let poll: PollSnapshot? = nil
     let mentionedHandles: [String] = []
     let isArticle = false
     let reactionGroupsSnapshot: [ReactionGroupSnapshot]

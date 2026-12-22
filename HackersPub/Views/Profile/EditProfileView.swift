@@ -451,7 +451,7 @@ struct EditProfileView: View {
                 .frame(width: 96, height: 96)
                 .clipShape(Circle())
         } else {
-            KFImage(URL(string: account.avatarUrl))
+            KFImage(URL(string: account.actor.avatarUrl))
                 .placeholder {
                     Color.gray.opacity(0.2)
                 }

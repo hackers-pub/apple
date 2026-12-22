@@ -2,9 +2,9 @@
 import Foundation
 
 private typealias ActorProfileNotesActor = HackersPub.ActorNotesQuery.Data.ActorByHandle
-private typealias ActorProfileNoteNode = ActorProfileNotesActor.Notes.Edge.Node
+private typealias ActorProfileNoteNode = HackersPub.PostFields
 private typealias ActorProfileArticlesActor = HackersPub.ActorArticlesQuery.Data.ActorByHandle
-private typealias ActorProfileArticleNode = ActorProfileArticlesActor.Articles.Edge.Node
+private typealias ActorProfileArticleNode = HackersPub.PostFields
 
 private enum ActorProfilePageApplication {
     case replace
@@ -274,7 +274,7 @@ extension ActorProfileView {
         _ connection: ActorProfileNotesActor.Notes,
         application: ActorProfilePageApplication
     ) {
-        let incoming = filteringDeletedPosts(connection.edges.map(\.node))
+        let incoming = filteringDeletedPosts(connection.edges.map(\.node.fragments.postFields))
         switch application {
         case .replace:
             notes = incoming
@@ -302,7 +302,7 @@ extension ActorProfileView {
         _ connection: ActorProfileArticlesActor.Articles,
         application: ActorProfilePageApplication
     ) {
-        let incoming = filteringDeletedPosts(connection.edges.map(\.node))
+        let incoming = filteringDeletedPosts(connection.edges.map(\.node.fragments.postFields))
         switch application {
         case .replace:
             articles = incoming

@@ -72,7 +72,7 @@ struct NotificationRowView: View {
                 color: .purple,
                 actors: actorDisplayNames,
                 kind: .mentioned,
-                preview: mentionNotification.post.map(NotificationPostPreview.init)
+                preview: mentionNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
             )
         } else if let replyNotification = notification.asReplyNotification {
             notificationWithPost(
@@ -80,7 +80,7 @@ struct NotificationRowView: View {
                 color: .green,
                 actors: actorDisplayNames,
                 kind: .replied,
-                preview: replyNotification.post.map(NotificationPostPreview.init)
+                preview: replyNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
             )
         } else if let quoteNotification = notification.asQuoteNotification {
             notificationWithPost(
@@ -88,7 +88,7 @@ struct NotificationRowView: View {
                 color: .orange,
                 actors: actorDisplayNames,
                 kind: .quoted,
-                preview: quoteNotification.post.map(NotificationPostPreview.init)
+                preview: quoteNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
             )
         } else if let reactNotification = notification.asReactNotification {
             reactionNotification(actors: actorDisplayNames, notification: reactNotification)
@@ -98,7 +98,7 @@ struct NotificationRowView: View {
                 color: .blue,
                 actors: actorDisplayNames,
                 kind: .shared,
-                preview: shareNotification.post.map(NotificationPostPreview.init)
+                preview: shareNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
             )
         } else if let pollEndedNotification = notification.asPollEndedNotification {
             notificationWithPost(
@@ -106,7 +106,7 @@ struct NotificationRowView: View {
                 color: .indigo,
                 actors: actorDisplayNames,
                 kind: .pollEnded,
-                preview: pollEndedNotification.post.map(NotificationPostPreview.init)
+                preview: pollEndedNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
             )
         } else if let sharedPostUpdatedNotification = notification.asSharedPostUpdatedNotification {
             notificationWithPost(
@@ -114,7 +114,7 @@ struct NotificationRowView: View {
                 color: .blue,
                 actors: actorDisplayNames,
                 kind: .sharedPostUpdated,
-                preview: sharedPostUpdatedNotification.post.map(NotificationPostPreview.init)
+                preview: sharedPostUpdatedNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
             )
         } else if let quotedPostUpdatedNotification = notification.asQuotedPostUpdatedNotification {
             notificationWithPost(
@@ -122,7 +122,7 @@ struct NotificationRowView: View {
                 color: .orange,
                 actors: actorDisplayNames,
                 kind: .quotedPostUpdated,
-                preview: quotedPostUpdatedNotification.post.map(NotificationPostPreview.init)
+                preview: quotedPostUpdatedNotification.post.map { NotificationPostPreview($0.fragments.notificationPostPreviewFields) }
             )
         } else if notification.asOrganizationInvitationNotification != nil {
             notificationSummary(
@@ -214,8 +214,8 @@ struct NotificationRowView: View {
                 notificationText(actors, kind: .reacted)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let preview = notification.post.map(NotificationPostPreview.init) {
-                notificationPreview(preview)
+            if let post = notification.post {
+                notificationPreview(NotificationPostPreview(post.fragments.notificationPostPreviewFields))
             } else {
                 unavailablePostText
             }

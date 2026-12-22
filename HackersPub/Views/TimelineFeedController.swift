@@ -638,7 +638,7 @@ extension TimelineFeedSource where Edge == HackersPub.PublicTimelineQuery.Data.P
             },
             identifier: \.timelineListID,
             cursor: \.cursor,
-            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node) },
+            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node.fragments.postFields) },
             errorFallback: timelineErrorFallback
         )
     }
@@ -718,7 +718,7 @@ extension TimelineFeedSource where Edge == HackersPub.PersonalTimelineQuery.Data
             },
             identifier: \.timelineListID,
             cursor: \.cursor,
-            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node) },
+            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node.fragments.postFields) },
             errorFallback: timelineErrorFallback
         )
     }
@@ -798,7 +798,7 @@ extension TimelineFeedSource where Edge == HackersPub.LocalTimelineQuery.Data.Pu
             },
             identifier: \.timelineListID,
             cursor: \.cursor,
-            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node) },
+            identity: { postListItemIdentity(rowID: $0.timelineListID, post: $0.node.fragments.postFields) },
             errorFallback: timelineErrorFallback
         )
     }

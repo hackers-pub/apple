@@ -2,7 +2,7 @@ import Kingfisher
 import SwiftUI
 
 enum SearchResultType: Identifiable, Hashable {
-    case post(HackersPub.SearchPostQuery.Data.SearchPost.Edge.Node)
+    case post(HackersPub.PostFields)
     case actor(SearchActor)
     case resolvedPost(id: String, url: String)
 
