@@ -26,6 +26,27 @@ struct DateFormatHelperTests {
         #expect(fractionalSecond == "Just now")
     }
 
+    @Test(arguments: [
+        "2025-01-01T11:59:00Z", "2025-01-01T11:59:00.5Z", "2025-01-01T11:59:00.500Z",
+        "2025-01-01T11:59:00.123456Z", "2025-01-01T11:59:00+09:00", "2025-01-01T11:59:00.250-05:30",
+        "2024-02-29T23:59:59Z", "2025-01-01T11:59:00", "2025-01-01 11:59:00Z", "2025-01-01",
+        "2025-13-01T00:00:00Z", "not-a-date", ""
+    ])
+    func parsingAgreesWithTheSystemFormatter(_ timestamp: String) throws {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fractional = formatter.date(from: timestamp)
+        formatter.formatOptions = [.withInternetDateTime]
+        let expected = fractional ?? formatter.date(from: timestamp)
+
+        let parsed = DateFormatHelper.parseISO8601(timestamp)
+
+        #expect((parsed == nil) == (expected == nil))
+        if let parsed, let expected {
+            #expect(abs(parsed.timeIntervalSince(expected)) < 0.001)
+        }
+    }
+
     @Test func invalidBackendTimestampsUseLocalizedFallbackInsteadOfRawValues() {
         let calendar = gregorianCalendar(in: .gmt)
         let rawTimestamp = "not-a-date-from-the-backend"

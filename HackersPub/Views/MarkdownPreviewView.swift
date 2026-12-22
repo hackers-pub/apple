@@ -22,6 +22,7 @@ struct MarkdownPreviewView: UIViewRepresentable {
     @Environment(ExternalURLRouter.self) private var externalURLRouter
     @Environment(AuthManager.self) private var authManager
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(\.inAppLinkOpener) private var inAppLinkOpener
 
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView(frame: .zero, configuration: HTMLWebSecurityConfiguration.make())
@@ -42,6 +43,7 @@ struct MarkdownPreviewView: UIViewRepresentable {
         context.coordinator.externalURLRouter = externalURLRouter
         context.coordinator.authManager = authManager
         context.coordinator.navigationCoordinator = navigationCoordinator
+        context.coordinator.inAppLinkOpener = inAppLinkOpener
 
         // Check if HTML or font settings have changed
         let currentFontSettings = FontSettingsSnapshot(from: fontSettings)
@@ -83,6 +85,7 @@ struct MarkdownPreviewView: UIViewRepresentable {
         private var reloadLimiter = HTMLWebProcessReloadLimiter()
         var authManager: AuthManager?
         var navigationCoordinator: NavigationCoordinator?
+        var inAppLinkOpener: (any InAppLinkOpening)?
 
         init(isLoading: Binding<Bool>) {
             self.isLoading = isLoading
@@ -157,7 +160,8 @@ struct MarkdownPreviewView: UIViewRepresentable {
             )
 
             switch navigationDecision(for: request) {
-            case .allowInitialDocument:
+            case .allowInitialDocument, .scroll:
+                // The preview scrolls itself, so WebKit can follow links inside it.
                 decisionHandler(.allow)
             case let .route(url):
                 route(url: url)
@@ -168,28 +172,12 @@ struct MarkdownPreviewView: UIViewRepresentable {
         }
 
         func route(url: URL) {
-            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
-
-            switch RendererLinkRoutingPolicy.action(
-                for: url,
-                hasNavigationCoordinator: navigationCoordinator != nil
-            ) {
-            case .consumeOwnedScheme:
-                break
-            case .inAppBrowser:
-                (externalURLRouter ?? .shared).openInApp(url)
-            case .external:
-                (externalURLRouter ?? .shared).open(url)
-            case .deepLink:
-                if let navigationCoordinator {
-                    DeepLinkNavigator.open(
-                        url,
-                        authManager: authManager ?? .shared,
-                        navigationCoordinator: navigationCoordinator,
-                        externalURLRouter: externalURLRouter ?? .shared
-                    )
-                }
-            }
+            HTMLContentLink(
+                inAppLinkOpener: inAppLinkOpener,
+                authManager: authManager,
+                navigationCoordinator: navigationCoordinator,
+                externalURLRouter: externalURLRouter
+            ).open(url)
         }
 
         func webView(

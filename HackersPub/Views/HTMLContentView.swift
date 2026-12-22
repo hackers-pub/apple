@@ -101,6 +101,9 @@ struct HTMLContentView: View {
     var sneakPeekActorHandle: String?
     var sneakPeekShareURL: URL?
     var readMoreText: String? = nil
+    /// Headings that a surrounding `ScrollViewReader` can scroll to by ID.
+    var anchorIDs: Set<String> = []
+    @State private var anchors: [HTMLWebAnchor] = []
     @State private var richContentState = HTMLContentReloadState()
     @State private var lightweightTextHeight: CGFloat = 0
     @State private var mediaContainerWidth: CGFloat = 0
@@ -170,10 +173,16 @@ struct HTMLContentView: View {
                             authManager: authManager,
                             navigationCoordinator: navigationCoordinator,
                             externalURLRouter: externalURLRouter,
-                            suppressLongPressInteractions: suppressLongPressInteractions
+                            suppressLongPressInteractions: suppressLongPressInteractions,
+                            onAnchorsChange: anchorIDs.isEmpty ? nil : { measured in
+                                anchors = measured.filter { anchorIDs.contains($0.id) }
+                            }
                         )
                         .id(plan.contentIdentity)
                         .frame(height: richContentHeight > 0 ? richContentHeight : estimatedMinHeight)
+                        .background(alignment: .top) {
+                            HTMLAnchorLadder(anchors: anchors)
+                        }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .opacity(richContentHeight > 0 ? 1 : 0)
                     }
@@ -186,6 +195,7 @@ struct HTMLContentView: View {
                 }
                 .onChange(of: html) { _, newHTML in
                     richContentState.beginRendering(html: newHTML)
+                    anchors = []
                 }
             } else if plan.rendererKind == .interactiveText {
                 Group {
@@ -329,12 +339,14 @@ struct PostContentDetailView: View {
 struct ArticleContentDocumentView: View {
     let html: String
     let media: [MediaItem]
+    var anchorIDs: Set<String> = []
 
     var body: some View {
         HTMLContentView(
             html: html,
             media: media,
-            renderingContext: .document
+            renderingContext: .document,
+            anchorIDs: anchorIDs
         )
     }
 }

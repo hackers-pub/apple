@@ -107,6 +107,8 @@ struct HTMLWebView: UIViewRepresentable {
     var navigationCoordinator: NavigationCoordinator?
     var externalURLRouter: ExternalURLRouter?
     var suppressLongPressInteractions: Bool = false
+    var onAnchorsChange: (([HTMLWebAnchor]) -> Void)?
+    @Environment(\.inAppLinkOpener) private var inAppLinkOpener
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject private var fontSettings = FontSettingsManager.shared
 
@@ -151,6 +153,7 @@ struct HTMLWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         // Update coordinator reference
         context.coordinator.parent = self
+        context.coordinator.inAppLinkOpener = inAppLinkOpener
         context.coordinator.webView = webView
         if let observingWebView = webView as? LayoutObservingHTMLWebView {
             observingWebView.onWidthChange = { [weak coordinator = context.coordinator] width in
@@ -205,6 +208,8 @@ struct HTMLWebView: UIViewRepresentable {
         private(set) var lastObservedWidth: CGFloat = 0
         private(set) var documentLoadCount = 0
         weak var webView: WKWebView?
+        var inAppLinkOpener: (any InAppLinkOpening)?
+        private var anchors: [HTMLWebAnchor] = []
         private var renderSession = HTMLWebRenderSession()
         private var lastPressedLinkURL: URL?
         private var lastPressedLinkAt: Date = .distantPast
@@ -288,6 +293,7 @@ struct HTMLWebView: UIViewRepresentable {
             lastObservedWidth = width
             lastContentKey = contentKey
             documentLoadCount += 1
+            anchors = []
 
             let renderToken = beginRender(for: contentKey)
 
@@ -481,7 +487,12 @@ struct HTMLWebView: UIViewRepresentable {
                 return false
             }
 
-            return applyMeasuredHeight(message.height, for: token)
+            guard applyMeasuredHeight(message.height, for: token) else { return false }
+            if anchors != message.anchors {
+                anchors = message.anchors
+                parent.onAnchorsChange?(anchors)
+            }
+            return true
         }
 
         /// Compares width identities with the quantization `HTMLContentKey`
@@ -586,6 +597,9 @@ struct HTMLWebView: UIViewRepresentable {
             case let .route(url):
                 route(url: url)
                 decisionHandler(.cancel)
+            case let .scroll(elementID):
+                decisionHandler(.cancel)
+                scroll(toElementID: elementID)
             case .cancel:
                 decisionHandler(.cancel)
             }
@@ -686,28 +700,31 @@ struct HTMLWebView: UIViewRepresentable {
         }
 
         func route(url: URL) {
-            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
+            HTMLContentLink(
+                inAppLinkOpener: inAppLinkOpener,
+                authManager: parent.authManager,
+                navigationCoordinator: parent.navigationCoordinator,
+                externalURLRouter: parent.externalURLRouter
+            ).open(url)
+        }
 
-            switch RendererLinkRoutingPolicy.action(
-                for: url,
-                hasNavigationCoordinator: parent.navigationCoordinator != nil
-            ) {
-            case .consumeOwnedScheme:
-                return
-            case .inAppBrowser:
-                let router = parent.externalURLRouter ?? .shared
-                router.openInApp(url)
-                return
-            case .external:
-                (parent.externalURLRouter ?? .shared).open(url)
-                return
-            case .deepLink:
-                guard let navigationCoordinator = parent.navigationCoordinator else { return }
-                DeepLinkNavigator.open(
-                    url,
-                    authManager: parent.authManager ?? .shared,
-                    navigationCoordinator: navigationCoordinator,
-                    externalURLRouter: parent.externalURLRouter ?? .shared
+        /// The web view shows its whole document, so the scroll view around it
+        /// has to move.
+        private func scroll(toElementID elementID: String) {
+            Task { [weak self] in
+                guard let webView = self?.webView else { return }
+                let top = try? await webView.callAsyncJavaScript(
+                    "return document.getElementById(id)?.getBoundingClientRect().top ?? null",
+                    arguments: ["id": elementID],
+                    contentWorld: .page
+                )
+                guard let top = top as? Double, let scrollView = webView.enclosingContentScrollView else { return }
+                let offset = webView.convert(CGPoint(x: 0, y: top), to: scrollView).y
+                let insets = scrollView.adjustedContentInset
+                let lowest = scrollView.contentSize.height + insets.bottom - scrollView.bounds.height
+                scrollView.setContentOffset(
+                    CGPoint(x: scrollView.contentOffset.x, y: max(-insets.top, min(offset - insets.top, lowest))),
+                    animated: !UIAccessibility.isReduceMotionEnabled
                 )
             }
         }
@@ -783,5 +800,11 @@ struct HTMLWebView: UIViewRepresentable {
 
             return root
         }
+    }
+}
+
+private extension UIView {
+    var enclosingContentScrollView: UIScrollView? {
+        sequence(first: self, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first
     }
 }

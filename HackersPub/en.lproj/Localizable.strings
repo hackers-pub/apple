@@ -708,8 +708,14 @@
 "paging.loading" = "Loading more";
 /* Button below a list whose automatic loading paused */
 "paging.loadMore" = "Load More";
+/* Cancel a pending follow request */
+"sneakpeek.action.cancelRequest" = "Cancel Follow Request";
 /* Title and VoiceOver label for an image's alt text */
 "image.action.description" = "Image Description";
+/* VoiceOver action; %@ is the link's text */
+"accessibility.openLink" = "Open link: %@";
+/* VoiceOver action that opens the post */
+"accessibility.openPost" = "Open Post";
 /* Button that opens a video attachment */
 "media.action.openVideo" = "Open Video";
 /* Button that opens an attachment that is not an image or video */

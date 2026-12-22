@@ -147,7 +147,7 @@ struct HTMLProductionWiringTests {
         ]))
         #expect(measuredHeight == 123)
 
-        try await eventually(attempts: 500) {
+        try await waitForRenderer(attempts: 500) {
             let text = try? await webView.evaluateJavaScript(
                 "document.querySelector('p')?.textContent"
             ) as? String
@@ -170,7 +170,7 @@ struct HTMLProductionWiringTests {
         #expect(unsafeLinkTarget == nil || unsafeLinkTarget is NSNull)
 
         host.update(EmptyView())
-        try await eventually {
+        try await waitForRenderer {
             webView.navigationDelegate == nil &&
                 webView.uiDelegate == nil &&
                 webView.scrollView.delegate == nil &&
@@ -195,7 +195,7 @@ struct HTMLProductionWiringTests {
             )
         )
         let host = RendererViewHost(
-            appEnvironment(
+            rendererEnvironment(
                 markdown,
                 navigationCoordinator: navigationCoordinator,
                 externalURLRouter: router
@@ -209,7 +209,7 @@ struct HTMLProductionWiringTests {
         #expect(webView.navigationDelegate is MarkdownPreviewView.Coordinator)
         #expect(webView.uiDelegate is MarkdownPreviewView.Coordinator)
 
-        try await eventually {
+        try await waitForRenderer {
             let href = try? await webView.evaluateJavaScript(
                 "document.querySelector('a')?.getAttribute('href')"
             ) as? String
@@ -217,7 +217,7 @@ struct HTMLProductionWiringTests {
         }
 
         _ = try await webView.evaluateJavaScript("document.querySelector('a').click()")
-        try await eventually {
+        try await waitForRenderer {
             router.destination?.url == URL(string: "https://example.com/markdown")
         }
         #expect(webView.url?.host != "example.com")
@@ -238,7 +238,7 @@ struct HTMLProductionWiringTests {
         let navigationCoordinator = NavigationCoordinator()
 
         let interactiveHost = RendererViewHost(
-            appEnvironment(
+            rendererEnvironment(
                 HTMLContentView(
                     html: "<p>interactive feed</p>",
                     media: [],
@@ -256,7 +256,7 @@ struct HTMLProductionWiringTests {
         interactiveHost.close()
 
         let profileHost = RendererViewHost(
-            appEnvironment(
+            rendererEnvironment(
                 HTMLContentView(
                     html: "<p>selectable profile</p>",
                     media: [],
@@ -273,7 +273,7 @@ struct HTMLProductionWiringTests {
         profileHost.close()
 
         let richHost = RendererViewHost(
-            appEnvironment(
+            rendererEnvironment(
                 HTMLContentView(
                     html: "<p>old rich identity</p>",
                     media: [],
@@ -287,7 +287,7 @@ struct HTMLProductionWiringTests {
         let oldWebView = try await richHost.firstSubview(ofType: WKWebView.self)
 
         richHost.update(
-            appEnvironment(
+            rendererEnvironment(
                 HTMLContentView(
                     html: "<p>new rich identity</p>",
                     media: [],
@@ -302,7 +302,7 @@ struct HTMLProductionWiringTests {
             where: { $0 !== oldWebView }
         )
         #expect(newWebView !== oldWebView)
-        try await eventually {
+        try await waitForRenderer {
             oldWebView.navigationDelegate == nil &&
                 oldWebView.configuration.userContentController.userScripts.isEmpty
         }
@@ -438,7 +438,7 @@ struct HTMLProductionWiringTests {
             )
         )
         let host = RendererViewHost(
-            appEnvironment(
+            rendererEnvironment(
                 markdown,
                 navigationCoordinator: navigationCoordinator,
                 externalURLRouter: router
@@ -447,7 +447,7 @@ struct HTMLProductionWiringTests {
         defer { host.close() }
 
         let webView = try await host.firstSubview(ofType: WKWebView.self)
-        try await eventually(attempts: 500) {
+        try await waitForRenderer(attempts: 500) {
             let text = try? await webView.evaluateJavaScript(
                 "document.querySelector('p')?.textContent"
             ) as? String
@@ -489,16 +489,16 @@ struct HTMLProductionWiringTests {
         defer { host.close() }
 
         let webView = try await host.firstSubview(ofType: WKWebView.self)
-        try await eventually(attempts: 500) { measuredHeight > 0 }
+        try await waitForRenderer(attempts: 500) { measuredHeight > 0 }
         let closedHeight = measuredHeight
 
         _ = try await webView.evaluateJavaScript("document.querySelector('summary').click()")
         let isOpen = try await webView.evaluateJavaScript("document.querySelector('details').open") as? Bool
         #expect(isOpen == true)
-        try await eventually(attempts: 500) { measuredHeight > closedHeight + 40 }
+        try await waitForRenderer(attempts: 500) { measuredHeight > closedHeight + 40 }
 
         _ = try await webView.evaluateJavaScript("document.querySelector('summary').click()")
-        try await eventually(attempts: 500) { measuredHeight == closedHeight }
+        try await waitForRenderer(attempts: 500) { measuredHeight == closedHeight }
     }
 
     @Test
@@ -513,7 +513,7 @@ struct HTMLProductionWiringTests {
         defer { host.close() }
 
         let webView = try await host.firstSubview(ofType: WKWebView.self)
-        try await eventually(attempts: 500) { measuredHeight > 0 }
+        try await waitForRenderer(attempts: 500) { measuredHeight > 0 }
         let coordinator = try #require(webView.navigationDelegate as? HTMLWebView.Coordinator)
         let interaction = try #require(
             webView.interactions.compactMap { $0 as? UIContextMenuInteraction }.first { $0.delegate === coordinator }
@@ -525,13 +525,13 @@ struct HTMLProductionWiringTests {
         }
 
         try await press("a")
-        try await eventually {
+        try await waitForRenderer {
             coordinator.fallbackPressedLinkURL() == URL(string: "https://example.com/post")
         }
         #expect(coordinator.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) != nil)
 
         try await press("p")
-        try await eventually { coordinator.fallbackPressedLinkURL() == nil }
+        try await waitForRenderer { coordinator.fallbackPressedLinkURL() == nil }
         #expect(coordinator.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) == nil)
     }
 
@@ -547,12 +547,12 @@ struct HTMLProductionWiringTests {
         defer { host.close() }
 
         let webView = try await host.firstSubview(ofType: WKWebView.self)
-        try await eventually(attempts: 500) { measuredHeight > 0 }
+        try await waitForRenderer(attempts: 500) { measuredHeight > 0 }
         let coordinator = try #require(webView.navigationDelegate as? HTMLWebView.Coordinator)
         #expect(coordinator.documentLoadCount == 1)
 
         try await endContentProcess(of: webView)
-        try await eventually(attempts: 1000) {
+        try await waitForRenderer(attempts: 1000) {
             await reloadedText(in: webView) == "long article"
         }
         #expect(coordinator.documentLoadCount == 2)
@@ -562,7 +562,7 @@ struct HTMLProductionWiringTests {
     func markdownPreviewReturnsAfterItsContentProcessEnds() async throws {
         var isLoading = false
         let host = RendererViewHost(
-            appEnvironment(
+            rendererEnvironment(
                 MarkdownPreviewView(
                     html: "<p>draft preview</p>",
                     isLoading: Binding(get: { isLoading }, set: { isLoading = $0 })
@@ -574,123 +574,15 @@ struct HTMLProductionWiringTests {
         defer { host.close() }
 
         let webView = try await host.firstSubview(ofType: WKWebView.self)
-        try await eventually(attempts: 500) { await reloadedText(in: webView) == "draft preview" }
+        try await waitForRenderer(attempts: 500) { await reloadedText(in: webView) == "draft preview" }
 
         try await endContentProcess(of: webView)
-        try await eventually(attempts: 1000) {
+        try await waitForRenderer(attempts: 1000) {
             await reloadedText(in: webView) == "draft preview"
         }
-        try await eventually { !isLoading }
+        try await waitForRenderer { !isLoading }
     }
 }
-
-/// Marks the current document, then ends its WebKit process the way iOS does
-/// under memory pressure.
-@MainActor
-private func endContentProcess(of webView: WKWebView) async throws {
-    _ = try await webView.evaluateJavaScript("window.isOldDocument = true")
-    let selector = NSSelectorFromString("_killWebContentProcess")
-    try #require(webView.responds(to: selector))
-    webView.perform(selector)
-}
-
-/// The first paragraph, or nil while the marked document is still showing.
-@MainActor
-private func reloadedText(in webView: WKWebView) async -> String? {
-    try? await webView.evaluateJavaScript(
-        "window.isOldDocument ? null : document.querySelector('p')?.textContent"
-    ) as? String
-}
-
-@MainActor
-private final class RendererViewHost {
-    private let hostController: UIHostingController<AnyView>
-    private let window: UIWindow
-
-    init<Content: View>(_ content: Content) {
-        hostController = UIHostingController(rootView: AnyView(content))
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first
-        else {
-            fatalError("A window scene is required to mount renderer views")
-        }
-        window = UIWindow(windowScene: windowScene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        window.rootViewController = hostController
-        window.makeKeyAndVisible()
-        layout()
-    }
-
-    func update<Content: View>(_ content: Content) {
-        hostController.rootView = AnyView(content)
-        layout()
-    }
-
-    func subviews<ViewType: UIView>(ofType _: ViewType.Type) -> [ViewType] {
-        allSubviews(in: hostController.view).compactMap { $0 as? ViewType }
-    }
-
-    func firstSubview<ViewType: UIView>(
-        ofType type: ViewType.Type,
-        where predicate: @escaping (ViewType) -> Bool = { _ in true }
-    ) async throws -> ViewType {
-        var match: ViewType?
-        try await eventually { [weak self] in
-            guard let self else { return false }
-            self.layout()
-            match = self.subviews(ofType: type).first(where: predicate)
-            return match != nil
-        }
-        return try #require(match)
-    }
-
-    func close() {
-        hostController.rootView = AnyView(EmptyView())
-        layout()
-        window.isHidden = true
-        window.rootViewController = nil
-    }
-
-    private func layout() {
-        hostController.view.frame = window.bounds
-        hostController.view.setNeedsLayout()
-        hostController.view.layoutIfNeeded()
-    }
-
-    private func allSubviews(in view: UIView) -> [UIView] {
-        [view] + view.subviews.flatMap(allSubviews(in:))
-    }
-}
-
-@MainActor
-private func appEnvironment<Content: View>(
-    _ content: Content,
-    navigationCoordinator: NavigationCoordinator,
-    externalURLRouter: ExternalURLRouter
-) -> some View {
-    content
-        .environment(AuthManager.shared)
-        .environment(navigationCoordinator)
-        .environment(externalURLRouter)
-        .environmentObject(FontSettingsManager.shared)
-}
-
-@MainActor
-private func eventually(
-    attempts: Int = 200,
-    _ predicate: @escaping @MainActor () async -> Bool
-) async throws {
-    for _ in 0 ..< attempts {
-        if await predicate() {
-            return
-        }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    throw RendererLifecycleTimeout()
-}
-
-private struct RendererLifecycleTimeout: Error {}
 
 @MainActor
 private func drainMainQueue() async {

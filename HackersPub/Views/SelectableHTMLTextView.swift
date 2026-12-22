@@ -14,6 +14,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
     let readMoreText: String?
     let attributedStringImporter: HTMLAttributedStringImporter
 
+    @Environment(\.inAppLinkOpener) private var inAppLinkOpener
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject private var fontSettings = FontSettingsManager.shared
 
@@ -56,6 +57,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
 
     func updateUIView(_ textView: SelfSizingSelectableHTMLTextView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.inAppLinkOpener = inAppLinkOpener
         context.coordinator.textView = textView
         textView.onHeightChange = { [weak coordinator = context.coordinator] measuredHeight in
             coordinator?.updateMeasuredHeight(measuredHeight)
@@ -98,9 +100,12 @@ struct SelectableHTMLTextView: UIViewRepresentable {
     func sizeThatFits(
         _ proposal: ProposedViewSize,
         uiView: SelfSizingSelectableHTMLTextView,
-        context _: Context
+        context: Context
     ) -> CGSize? {
         let width = max(proposal.width ?? uiView.bounds.width, 1)
+        guard context.coordinator.hasRendered else {
+            return CGSize(width: width, height: HTMLContentView.estimatedHeight(for: html))
+        }
         return CGSize(width: width, height: uiView.measuredHeight(for: width))
     }
 
@@ -108,6 +113,8 @@ struct SelectableHTMLTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: SelectableHTMLTextView
         weak var textView: SelfSizingSelectableHTMLTextView?
+        var inAppLinkOpener: (any InAppLinkOpening)?
+        private(set) var hasRendered = false
         private var renderTask: Task<Void, Never>?
         private var lastCacheKey: String?
         private var renderGeneration = 0
@@ -132,15 +139,17 @@ struct SelectableHTMLTextView: UIViewRepresentable {
             lastCacheKey = cacheKey
             renderGeneration &+= 1
             renderTask?.cancel()
+            if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
+                apply(attributedText: cached)
+                return
+            }
             let importer = parent.attributedStringImporter
 
             renderTask = Task { [weak self] in
                 guard let self else { return }
                 do {
                     let attributed: NSAttributedString
-                    if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
-                        attributed = cached
-                    } else if let readMoreText, !readMoreText.isEmpty {
+                    if let readMoreText, !readMoreText.isEmpty {
                         let imported = try await importer(
                             cacheKey: bodyCacheKey ?? "\(cacheKey)#body",
                             html: html,
@@ -176,6 +185,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
         }
 
         private func apply(attributedText: NSAttributedString) {
+            hasRendered = true
             textView?.attributedText = attributedText
             textView?.invalidateIntrinsicContentSize()
             textView?.setNeedsLayout()
@@ -237,27 +247,12 @@ struct SelectableHTMLTextView: UIViewRepresentable {
         }
 
         func route(url: URL) {
-            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
-
-            switch RendererLinkRoutingPolicy.action(
-                for: url,
-                hasNavigationCoordinator: parent.navigationCoordinator != nil
-            ) {
-            case .consumeOwnedScheme:
-                return
-            case .inAppBrowser:
-                (parent.externalURLRouter ?? .shared).openInApp(url)
-            case .external:
-                (parent.externalURLRouter ?? .shared).open(url)
-            case .deepLink:
-                guard let navigationCoordinator = parent.navigationCoordinator else { return }
-                DeepLinkNavigator.open(
-                    url,
-                    authManager: parent.authManager ?? .shared,
-                    navigationCoordinator: navigationCoordinator,
-                    externalURLRouter: parent.externalURLRouter ?? .shared
-                )
-            }
+            HTMLContentLink(
+                inAppLinkOpener: inAppLinkOpener,
+                authManager: parent.authManager,
+                navigationCoordinator: parent.navigationCoordinator,
+                externalURLRouter: parent.externalURLRouter
+            ).open(url)
         }
     }
 }

@@ -9,6 +9,7 @@ final class HTMLAttributedStringCache {
 
     private init() {
         cache.countLimit = 500
+        heights.countLimit = 1000
     }
 
     func value(for key: String) -> NSAttributedString? {
@@ -17,6 +18,17 @@ final class HTMLAttributedStringCache {
 
     func set(_ value: NSAttributedString, for key: String) {
         cache.setObject(value, forKey: key as NSString)
+    }
+
+    // Heights of the same text, so a row that comes back needs no text layout.
+    private let heights = NSCache<NSString, NSNumber>()
+
+    func height(for key: String, width: CGFloat) -> CGFloat? {
+        heights.object(forKey: "\(key)|\(width)" as NSString).map { CGFloat($0.doubleValue) }
+    }
+
+    func setHeight(_ height: CGFloat, for key: String, width: CGFloat) {
+        heights.setObject(NSNumber(value: Double(height)), forKey: "\(key)|\(width)" as NSString)
     }
 }
 
@@ -93,7 +105,7 @@ enum HTMLTextRenderer {
                 readMoreText: readMoreText
             )
         } else {
-            let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
+            let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html, for: .text)
             guard let data = sanitizedHTML.data(using: .utf8) else {
                 return styledAttributedString(
                     from: NSMutableAttributedString(string: sanitizedHTML),
@@ -162,6 +174,8 @@ enum HTMLTextRenderer {
                 mutableAttributed.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
             }
 
+            applyRightToLeftDirection(to: mutableAttributed)
+
             var allowedLinkRanges: [NSRange] = []
             var disallowedLinkRanges: [NSRange] = []
             mutableAttributed.enumerateAttribute(.link, in: fullRange) { value, range, _ in
@@ -184,6 +198,48 @@ enum HTMLTextRenderer {
         appendReadMore(readMoreText, to: mutableAttributed, uiFont: uiFont)
 
         return NSAttributedString(attributedString: mutableAttributed)
+    }
+
+    /// HTML import marks every paragraph as left to right unless its element
+    /// says otherwise, so the direction has to come from the text.
+    private static func applyRightToLeftDirection(to attributed: NSMutableAttributedString) {
+        let text = attributed.string as NSString
+        var location = 0
+        while location < text.length {
+            let paragraph = text.paragraphRange(for: NSRange(location: location, length: 0))
+            location = NSMaxRange(paragraph)
+            guard HTMLTextDirection.isRightToLeft(text.substring(with: paragraph)) else { continue }
+            attributed.enumerateAttribute(.paragraphStyle, in: paragraph) { value, range, _ in
+                let style = ((value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle)
+                    ?? NSMutableParagraphStyle()
+                style.baseWritingDirection = .rightToLeft
+                if style.alignment == .left {
+                    style.alignment = .natural
+                }
+                attributed.addAttribute(.paragraphStyle, value: style, range: range)
+            }
+        }
+    }
+
+    struct Link: Equatable {
+        let title: String
+        let url: URL
+    }
+
+    /// The links of a rendered text in reading order, each once.
+    static func links(in attributed: NSAttributedString) -> [Link] {
+        var links: [Link] = []
+        let fullRange = NSRange(location: 0, length: attributed.length)
+        attributed.enumerateAttribute(.link, in: fullRange) { value, range, _ in
+            guard let url = allowedLinkURL(from: value) else { return }
+            let title = (attributed.string as NSString).substring(with: range)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let link = Link(title: title.isEmpty ? url.absoluteString : title, url: url)
+            if !links.contains(link) {
+                links.append(link)
+            }
+        }
+        return links
     }
 
     @MainActor
@@ -326,6 +382,7 @@ struct HTMLTextView: View {
     @State private var attributedText: AttributedString?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(ExternalURLRouter.self) private var externalURLRouter: ExternalURLRouter?
+    @Environment(\.inAppLinkOpener) private var inAppLinkOpener
     @EnvironmentObject private var fontSettings: FontSettingsManager
 
     init(
@@ -346,16 +403,22 @@ struct HTMLTextView: View {
         Group {
             if let attributedText {
                 Text(attributedText)
+            } else if let cached = HTMLAttributedStringCache.shared.value(for: renderConfigurationKey) {
+                Text(AttributedString(cached))
             } else {
                 Text(fallbackText)
             }
         }
         .tint(Color(uiColor: HTMLTextRenderer.richLinkColor))
         .environment(\.openURL, OpenURLAction { url in
-            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
+            guard HTMLContentLink.isOpenable(url) else {
                 return .discarded
             }
-            (externalURLRouter ?? .shared).open(url)
+            if inAppLinkOpener != nil {
+                HTMLContentLink(inAppLinkOpener: inAppLinkOpener).open(url)
+            } else {
+                (externalURLRouter ?? .shared).open(url)
+            }
             return .handled
         })
         .task(id: renderConfigurationKey) {

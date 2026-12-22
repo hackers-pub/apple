@@ -66,11 +66,21 @@ enum HTMLVisibleTextFallback {
                 continue
             }
 
+            let tagStart = index
             index = utf8.index(after: end)
             appendSeparator(to: &outputBytes)
+            if HTMLUTF8Scanner.hasPrefix("<img", in: utf8, at: tagStart, caseInsensitive: true),
+               let emoji = HTMLCustomEmoji.shortcode(
+                   inImageTag: String(decoding: utf8[tagStart ..< index], as: UTF8.self)
+               ) {
+                outputBytes.append(contentsOf: emoji.utf8)
+                appendSeparator(to: &outputBytes)
+            }
         }
 
-        let decoded = decodeCommonEntities(in: outputBytes)
+        let decoded = HTMLServerContentSanitizer.decodeCharacterReferences(
+            String(decoding: outputBytes, as: UTF8.self)
+        )
         let text = decoded.unicodeScalars
             .split { $0.properties.isWhitespace }
             .map(String.init)
@@ -173,59 +183,5 @@ enum HTMLVisibleTextFallback {
     private static func appendSeparator(to outputBytes: inout [UInt8]) {
         guard outputBytes.last?.isHTMLWhitespace != true else { return }
         outputBytes.append(HTMLASCII.space)
-    }
-
-    private static func decodeCommonEntities(in bytes: [UInt8]) -> String {
-        let raw = String(decoding: bytes, as: UTF8.self)
-        let utf8 = raw.utf8
-        var output: [UInt8] = []
-        output.reserveCapacity(utf8.count)
-        var index = utf8.startIndex
-
-        while index < utf8.endIndex {
-            guard utf8[index] == HTMLASCII.ampersand else {
-                let runStart = index
-                repeat {
-                    index = utf8.index(after: index)
-                } while index < utf8.endIndex && utf8[index] != HTMLASCII.ampersand
-                output.append(contentsOf: utf8[runStart ..< index])
-                continue
-            }
-
-            if let (replacement, advanceBy) = matchedCommonEntity(in: utf8, at: index) {
-                output.append(replacement)
-                index = utf8.index(index, offsetBy: advanceBy)
-            } else {
-                output.append(HTMLASCII.ampersand)
-                index = utf8.index(after: index)
-            }
-        }
-
-        return String(decoding: output, as: UTF8.self)
-    }
-
-    private static func matchedCommonEntity(
-        in utf8: String.UTF8View,
-        at index: String.Index
-    ) -> (byte: UInt8, count: Int)? {
-        if HTMLUTF8Scanner.hasPrefix("&nbsp;", in: utf8, at: index) {
-            return (HTMLASCII.space, 6)
-        }
-        if HTMLUTF8Scanner.hasPrefix("&amp;", in: utf8, at: index) {
-            return (HTMLASCII.ampersand, 5)
-        }
-        if HTMLUTF8Scanner.hasPrefix("&lt;", in: utf8, at: index) {
-            return (HTMLASCII.lessThan, 4)
-        }
-        if HTMLUTF8Scanner.hasPrefix("&gt;", in: utf8, at: index) {
-            return (HTMLASCII.greaterThan, 4)
-        }
-        if HTMLUTF8Scanner.hasPrefix("&quot;", in: utf8, at: index) {
-            return (HTMLASCII.doubleQuote, 6)
-        }
-        if HTMLUTF8Scanner.hasPrefix("&apos;", in: utf8, at: index) {
-            return (HTMLASCII.singleQuote, 6)
-        }
-        return nil
     }
 }

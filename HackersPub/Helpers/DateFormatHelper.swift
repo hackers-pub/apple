@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 enum DateFormatHelper {
     private struct RelativeTimeUnit {
@@ -58,13 +59,35 @@ enum DateFormatHelper {
             return localizedString(for: "date.unavailable", locale: locale)
         }
 
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = locale
-        formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        return dateTimeFormatter(calendar: calendar, locale: locale).string(from: date)
+    }
+
+    private struct FormatterKey: Hashable {
+        let calendar: Calendar
+        let locale: Locale
+        let timeZone: TimeZone
+    }
+
+    // Creating a formatter or a bundle costs far more than using it, and rows
+    // show dates on every render.
+    private static let formatters = Mutex<[FormatterKey: DateFormatter]>([:])
+    private static let bundles = Mutex<[String: Bundle]>([:])
+
+    private static func dateTimeFormatter(calendar: Calendar, locale: Locale) -> DateFormatter {
+        let key = FormatterKey(calendar: calendar, locale: locale, timeZone: calendar.timeZone)
+        return formatters.withLock { formatters in
+            if let formatter = formatters[key] {
+                return formatter
+            }
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.locale = locale
+            formatter.timeZone = calendar.timeZone
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .short
+            formatters[key] = formatter
+            return formatter
+        }
     }
 
     private static func completedUnits(
@@ -98,10 +121,8 @@ enum DateFormatHelper {
 
     private static func localizedString(for key: String, locale: Locale) -> String {
         let languageCode = locale.identifier.split(separator: "_").first.map(String.init)
-        let localizedBundle = languageCode.flatMap {
-            Bundle.main.url(forResource: $0, withExtension: "lproj").flatMap(Bundle.init(url:))
-        }
-        let value = (localizedBundle ?? .main).localizedString(forKey: key, value: nil, table: nil)
+        let localizedBundle = languageCode.map(bundle(forLanguage:)) ?? .main
+        let value = localizedBundle.localizedString(forKey: key, value: nil, table: nil)
 
         if value != key {
             return value
@@ -112,15 +133,22 @@ enum DateFormatHelper {
         return key
     }
 
-    private static func parseISO8601(_ isoString: String) -> Date? {
-        let fractionalFormatter = ISO8601DateFormatter()
-        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let fractionalDate = fractionalFormatter.date(from: isoString) {
-            return fractionalDate
+    private static func bundle(forLanguage code: String) -> Bundle {
+        bundles.withLock { bundles in
+            if let bundle = bundles[code] {
+                return bundle
+            }
+            let bundle = Bundle.main.url(forResource: code, withExtension: "lproj")
+                .flatMap(Bundle.init(url:)) ?? .main
+            bundles[code] = bundle
+            return bundle
         }
+    }
 
-        let wholeSecondFormatter = ISO8601DateFormatter()
-        wholeSecondFormatter.formatOptions = [.withInternetDateTime]
-        return wholeSecondFormatter.date(from: isoString)
+    static func parseISO8601(_ isoString: String) -> Date? {
+        if let date = try? Date(isoString, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) {
+            return date
+        }
+        return try? Date(isoString, strategy: .iso8601)
     }
 }

@@ -58,6 +58,17 @@ enum HTMLWebViewScriptBuilder {
         return window.innerWidth || 0;
     }
 
+    // Where each heading starts, so the host can scroll to it.
+    function headingAnchors() {
+        var root = document.getElementById('content-root');
+        var headings = root ? root.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]') : [];
+        var anchors = [];
+        for (var i = 0; i < headings.length; i++) {
+            anchors.push({ id: headings[i].id, top: headings[i].getBoundingClientRect().top });
+        }
+        return anchors;
+    }
+
     var pendingHeightFrame = false;
     function reportHeightSoon() {
         if (pendingHeightFrame) {
@@ -69,7 +80,8 @@ enum HTMLWebViewScriptBuilder {
             window.webkit.messageHandlers.heightHandler.postMessage({
                 generation: __RENDER_GENERATION__,
                 width: measuredLayoutWidth(),
-                height: computedDocumentHeight()
+                height: computedDocumentHeight(),
+                anchors: headingAnchors()
             });
         });
     }

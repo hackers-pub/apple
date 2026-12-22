@@ -156,10 +156,20 @@ private extension HTMLSafeTruncator {
         case let .closeTag(raw, name):
             processCloseTag(raw: raw, name: name, result: &state.result, tagStack: &state.tagStack)
         case let .voidTag(raw, name):
+            if isCustomEmoji(raw: raw, name: name) {
+                guard state.counted < limit else { return }
+                state.counted += 1
+            }
             appendSafeVoidTag(raw: raw, name: name, result: &state.result, options: options)
         case .unsafeContent:
             break
         }
+    }
+
+    /// Custom emoji are part of the text: they are kept without other images
+    /// and count as one character.
+    static func isCustomEmoji(raw: String, name: String) -> Bool {
+        name.lowercased() == "img" && HTMLCustomEmoji.shortcode(inImageTag: raw) != nil
     }
 
     static func appendSafeRebuiltToken(
@@ -193,7 +203,9 @@ private extension HTMLSafeTruncator {
         options: HTMLTruncateOptions
     ) {
         guard !HTMLConstants.unsafeTags.contains(name.lowercased()) else { return }
-        guard options.keepImageTag || name.lowercased() != "img" else { return }
+        guard options.keepImageTag || name.lowercased() != "img" || isCustomEmoji(raw: raw, name: name) else {
+            return
+        }
         result += raw
     }
 
@@ -255,6 +267,7 @@ private extension HTMLSafeTruncator {
             switch token {
             case let .text(value): return acc + value.count
             case .entity: return acc + 1
+            case let .voidTag(raw, name) where isCustomEmoji(raw: raw, name: name): return acc + 1
             default: return acc
             }
         }

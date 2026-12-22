@@ -297,7 +297,7 @@ private extension HTMLTokenizer {
         if probe < utf8.endIndex, utf8[probe] == HTMLASCII.semicolon {
             probe = utf8.index(after: probe)
             let raw = String(decoding: utf8[start ..< probe], as: UTF8.self)
-            let decoded = decodeEntity(raw)
+            let decoded = HTMLServerContentSanitizer.decodeCharacterReferences(raw)
             cursor = probe
             return .entity(raw: raw, decoded: decoded)
         }
@@ -305,75 +305,6 @@ private extension HTMLTokenizer {
         cursor = utf8.index(after: start)
         return .text("&")
     }
-
-    static func decodeEntity(_ raw: String) -> String {
-        if let scalar = decodeNumericEntity(raw) {
-            return String(scalar)
-        }
-        return namedEntities[raw] ?? raw
-    }
-
-    static func decodeNumericEntity(_ raw: String) -> Unicode.Scalar? {
-        let utf8 = raw.utf8
-        guard utf8.count >= 4 else { return nil }
-        var index = utf8.startIndex
-        guard utf8[index] == HTMLASCII.ampersand else { return nil }
-        index = utf8.index(after: index)
-        guard utf8[index] == HTMLASCII.hash else { return nil }
-        index = utf8.index(after: index)
-
-        let endIndex = utf8.index(before: utf8.endIndex)
-        guard utf8[endIndex] == HTMLASCII.semicolon, index < endIndex else { return nil }
-
-        let isHex = utf8[index] == 0x78 || utf8[index] == 0x58 // 'x' or 'X'
-        if isHex {
-            index = utf8.index(after: index)
-            guard index < endIndex else { return nil }
-            return parseCodePoint(in: utf8, from: index, to: endIndex, radix: 16)
-        }
-        return parseCodePoint(in: utf8, from: index, to: endIndex, radix: 10)
-    }
-
-    static func parseCodePoint(
-        in utf8: String.UTF8View,
-        from start: String.Index,
-        to end: String.Index,
-        radix: UInt32
-    ) -> Unicode.Scalar? {
-        var value: UInt32 = 0
-        var index = start
-
-        while index < end {
-            let byte = utf8[index]
-            let digit: UInt32
-            if byte.isASCIIDigit {
-                digit = UInt32(byte - 0x30)
-            } else if radix == 16, (0x41 ... 0x46).contains(byte) {
-                digit = UInt32(byte - 0x41 + 10)
-            } else if radix == 16, (0x61 ... 0x66).contains(byte) {
-                digit = UInt32(byte - 0x61 + 10)
-            } else {
-                return nil
-            }
-
-            let (multiplied, mulOverflow) = value.multipliedReportingOverflow(by: radix)
-            let (added, addOverflow) = multiplied.addingReportingOverflow(digit)
-            guard !mulOverflow, !addOverflow else { return nil }
-            value = added
-            index = utf8.index(after: index)
-        }
-
-        return Unicode.Scalar(value)
-    }
-
-    static let namedEntities: [String: String] = [
-        "&amp;": "&",
-        "&lt;": "<",
-        "&gt;": ">",
-        "&quot;": "\"",
-        "&apos;": "'",
-        "&nbsp;": "\u{00A0}"
-    ]
 }
 
 // MARK: - Tokenizer: Tag

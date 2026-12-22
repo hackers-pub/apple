@@ -6,8 +6,15 @@ import Foundation
 /// formatting and media elements the renderer supports.  This is independent
 /// from feed truncation: every rich WebKit load crosses this boundary.
 enum HTMLServerContentSanitizer {
+    /// What the markup is for. Text views cannot draw emoji images, ruby or
+    /// formulas, so they get the readable text of each.
+    enum Output: CaseIterable {
+        case web
+        case text
+    }
+
     private static let allowedTags: Set<String> = [
-        "a", "article", "audio", "b", "blockquote", "br", "code", "dd", "del", "details", "div", "dl", "dt",
+        "a", "article", "audio", "b", "bdi", "bdo", "blockquote", "br", "code", "dd", "del", "details", "div", "dl", "dt",
         "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "li",
         "mark", "ol", "p", "picture", "pre", "s", "section", "small", "source", "span", "strong", "sub", "summary",
         "sup", "table", "tbody", "td", "tfoot", "th", "thead", "track", "tr", "u", "ul", "video"
@@ -15,16 +22,18 @@ enum HTMLServerContentSanitizer {
 
     private static let voidTags: Set<String> = ["br", "hr", "img", "source", "track"]
     private static let discardContentsTags: Set<String> = [
-        "form", "frameset", "iframe", "math", "object", "script", "style", "svg", "template"
+        "annotation-xml", "form", "frameset", "iframe", "object", "script", "style", "svg", "template"
     ]
+    private static let rubyTags: Set<String> = ["rp", "rt", "ruby"]
+    private static let headingTags: Set<String> = ["h1", "h2", "h3", "h4", "h5", "h6"]
     private static let discardOnlyTags: Set<String> = ["base", "embed", "frame", "link", "meta"]
 
-    private static let globalAttributes: Set<String> = ["title"]
+    private static let globalAttributes: Set<String> = ["dir", "lang", "title"]
     private static let tagAttributes: [String: Set<String>] = [
-        "a": ["href"],
+        "a": ["href", "id"],
         "audio": ["autoplay", "controls", "loop", "muted", "preload", "src"],
         "img": ["alt", "height", "src", "width"],
-        "li": ["value"],
+        "li": ["id", "value"],
         "ol": ["start", "type"],
         "source": ["src", "type"],
         "td": ["colspan", "rowspan"],
@@ -44,6 +53,7 @@ enum HTMLServerContentSanitizer {
     private struct Tag {
         let name: String
         let isClosing: Bool
+        let isSelfClosing: Bool
         let attributes: [(name: String, value: String?)]
     }
 
@@ -112,18 +122,31 @@ enum HTMLServerContentSanitizer {
         }
     }
 
-    static func sanitize(_ html: String) -> String {
-        var metrics = WorkMetrics()
-        return sanitize(html, metrics: &metrics)
+    /// The document written so far.
+    private struct Writer {
+        let output: Output
+        var bytes: [UInt8] = []
+        var openElements = OpenElementStack()
+        /// Where the current formula began, in text output.
+        var formulaStart: (byteCount: Int, openElementCount: Int)?
+
+        func allows(_ tag: String) -> Bool {
+            if allowedTags.contains(tag) { return true }
+            return output == .web && (rubyTags.contains(tag) || HTMLAttributePolicy.mathTags.contains(tag))
+        }
     }
 
-    static func sanitize(_ html: String, metrics: inout WorkMetrics) -> String {
+    static func sanitize(_ html: String, for output: Output = .web) -> String {
+        var metrics = WorkMetrics()
+        return sanitize(html, for: output, metrics: &metrics)
+    }
+
+    static func sanitize(_ html: String, for output: Output = .web, metrics: inout WorkMetrics) -> String {
         let utf8 = html.utf8
-        var outputBytes: [UInt8] = []
-        outputBytes.reserveCapacity(utf8.count)
+        var writer = Writer(output: output)
+        writer.bytes.reserveCapacity(utf8.count)
         var index = utf8.startIndex
         var tagEndScanner = HTMLUTF8TagEndScanner(utf8: utf8)
-        var openTagStack = OpenElementStack()
 
         while index < utf8.endIndex {
             if utf8[index] != HTMLASCII.lessThan {
@@ -131,7 +154,7 @@ enum HTMLServerContentSanitizer {
                 repeat {
                     index = utf8.index(after: index)
                 } while index < utf8.endIndex && utf8[index] != HTMLASCII.lessThan
-                outputBytes.append(contentsOf: utf8[textStart ..< index])
+                writer.bytes.append(contentsOf: utf8[textStart ..< index])
                 continue
             }
 
@@ -156,7 +179,7 @@ enum HTMLServerContentSanitizer {
                   let tagEnd = tagEndScanner.tagEnd(from: afterLT),
                   let tag = parseTag(in: utf8, prefix: prefix, tagEnd: tagEnd)
             else {
-                outputBytes.append(contentsOf: "&lt;".utf8)
+                writer.bytes.append(contentsOf: "&lt;".utf8)
                 index = afterLT
                 continue
             }
@@ -165,16 +188,15 @@ enum HTMLServerContentSanitizer {
                 for: tag,
                 in: html,
                 after: utf8.index(after: tagEnd),
-                outputBytes: &outputBytes,
-                openTagStack: &openTagStack,
+                writer: &writer,
                 metrics: &metrics
             )
         }
 
-        openTagStack.closeAll(into: &outputBytes, metrics: &metrics)
+        writer.openElements.closeAll(into: &writer.bytes, metrics: &metrics)
         metrics.tagEndVisits += tagEndScanner.visitCount
 
-        return String(decoding: outputBytes, as: UTF8.self)
+        return String(decoding: writer.bytes, as: UTF8.self)
     }
 
     private static func validTagStartPrefix(
@@ -199,37 +221,78 @@ enum HTMLServerContentSanitizer {
         for tag: Tag,
         in html: String,
         after tagEnd: String.Index,
-        outputBytes: inout [UInt8],
-        openTagStack: inout OpenElementStack,
+        writer: inout Writer,
         metrics: inout WorkMetrics
     ) -> String.Index {
-        if discardContentsTags.contains(tag.name) {
-            guard !tag.isClosing, !voidTags.contains(tag.name) else { return tagEnd }
+        if discardContentsTags.contains(tag.name) || (tag.name == "annotation" && writer.output == .web) {
+            // A self-closing <svg/> has no contents. HTML ignores the slash on
+            // the other elements.
+            guard !tag.isClosing, !(tag.name == "svg" && tag.isSelfClosing) else { return tagEnd }
             return indexAfterDiscardedElement(named: tag.name, in: html, from: tagEnd, metrics: &metrics)
         }
 
-        guard !discardOnlyTags.contains(tag.name), allowedTags.contains(tag.name) else {
+        if writer.output == .text {
+            trackFormula(tag, writer: &writer)
+        }
+
+        guard !discardOnlyTags.contains(tag.name), writer.allows(tag.name) else {
             return tagEnd
         }
 
         if tag.isClosing {
             guard !voidTags.contains(tag.name) else { return tagEnd }
-            openTagStack.close(tag.name, into: &outputBytes, metrics: &metrics)
+            writer.openElements.close(tag.name, into: &writer.bytes, metrics: &metrics)
             return tagEnd
         }
 
-        outputBytes.append(HTMLASCII.lessThan)
-        outputBytes.append(contentsOf: tag.name.utf8)
-        for attribute in sanitizedAttributes(for: tag) {
-            outputBytes.append(HTMLASCII.space)
-            outputBytes.append(contentsOf: attribute.utf8)
+        let emoji = tag.name == "img" ? emojiShortcode(of: tag) : nil
+        if let emoji, writer.output == .text {
+            writer.bytes.append(contentsOf: emoji.utf8)
+            return tagEnd
         }
-        outputBytes.append(HTMLASCII.greaterThan)
 
-        if !voidTags.contains(tag.name) {
-            openTagStack.push(tag.name)
+        if isMentionName(tag) {
+            writer.bytes.append(HTMLASCII.space)
+        }
+        writer.bytes.append(HTMLASCII.lessThan)
+        writer.bytes.append(contentsOf: tag.name.utf8)
+        for attribute in sanitizedAttributes(for: tag, output: writer.output, isEmoji: emoji != nil) {
+            writer.bytes.append(HTMLASCII.space)
+            writer.bytes.append(contentsOf: attribute.utf8)
+        }
+        writer.bytes.append(HTMLASCII.greaterThan)
+
+        if tag.isSelfClosing, HTMLAttributePolicy.mathTags.contains(tag.name) {
+            appendClosingTag(named: tag.name, to: &writer.bytes)
+        } else if !voidTags.contains(tag.name) {
+            writer.openElements.push(tag.name)
         }
         return tagEnd
+    }
+
+    /// A formula's elements read as run-together letters. When it carries its
+    /// TeX source, that replaces them.
+    private static func trackFormula(_ tag: Tag, writer: inout Writer) {
+        if tag.name == "math" {
+            writer.formulaStart = tag.isClosing ? nil : (writer.bytes.count, writer.openElements.names.count)
+        } else if tag.name == "annotation", !tag.isClosing, let start = writer.formulaStart {
+            if start.openElementCount == writer.openElements.names.count {
+                writer.bytes.removeSubrange(start.byteCount...)
+            }
+            writer.formulaStart = nil
+        }
+    }
+
+    /// The server puts a person's name right behind the handle and separates them with CSS, by a class
+    /// that does not get past the sanitizer.
+    private static func isMentionName(_ tag: Tag) -> Bool {
+        tag.name == "span" && tag.attributes.contains { $0.name == "class" && $0.value == "name" }
+    }
+
+    private static func emojiShortcode(of tag: Tag) -> String? {
+        tag.attributes.first { $0.name == "alt" }?.value
+            .map(decodeCharacterReferences)
+            .flatMap { HTMLCustomEmoji.isShortcode($0) ? $0 : nil }
     }
 
     private static func appendClosingTag(named name: String, to outputBytes: inout [UInt8]) {
@@ -256,11 +319,12 @@ enum HTMLServerContentSanitizer {
         let shouldParseAttributes = !prefix.isClosing
             && !discardContentsTags.contains(name)
             && !discardOnlyTags.contains(name)
-            && allowedTags.contains(name)
+            && (allowedTags.contains(name) || rubyTags.contains(name) || HTMLAttributePolicy.mathTags.contains(name))
 
         return Tag(
             name: name,
             isClosing: prefix.isClosing,
+            isSelfClosing: utf8[utf8.index(before: tagEnd)] == HTMLASCII.slash,
             attributes: shouldParseAttributes ? parseAttributes(in: utf8, from: nameEnd, to: tagEnd) : []
         )
     }
@@ -329,8 +393,16 @@ enum HTMLServerContentSanitizer {
         return String(decoding: utf8[valueStart ..< index], as: UTF8.self)
     }
 
-    private static func sanitizedAttributes(for tag: Tag) -> [String] {
-        let allowed = globalAttributes.union(tagAttributes[tag.name] ?? [])
+    private static func sanitizedAttributes(for tag: Tag, output: Output, isEmoji: Bool) -> [String] {
+        let isMath = HTMLAttributePolicy.mathTags.contains(tag.name)
+        let specific = isMath ? HTMLAttributePolicy.mathAttributes[tag.name] : tagAttributes[tag.name]
+        var allowed = globalAttributes.union(specific ?? [])
+        if headingTags.contains(tag.name) {
+            allowed.insert("id")
+        }
+        if isEmoji {
+            allowed.subtract(["height", "width"])
+        }
         var rendered: [String] = []
 
         for attribute in tag.attributes {
@@ -343,19 +415,49 @@ enum HTMLServerContentSanitizer {
 
             guard let rawValue = attribute.value else { continue }
             let value = decodeCharacterReferences(rawValue)
-            guard !value.isEmpty else { continue }
-
-            if urlAttributes.contains(attribute.name), !isAllowedHTTPURL(value) {
+            guard !value.isEmpty, isAllowed(value, for: attribute.name, isMath: isMath, output: output) else {
                 continue
             }
-            if numericAttributes.contains(attribute.name), Int(value) == nil {
-                continue
-            }
-
             rendered.append("\(attribute.name)=\"\(escapeAttribute(value))\"")
         }
 
+        if isEmoji {
+            rendered.append("class=\"\(HTMLCustomEmoji.cssClass)\"")
+        }
         return rendered
+    }
+
+    private static func isAllowed(_ value: String, for name: String, isMath: Bool, output: Output) -> Bool {
+        switch name {
+        case "dir":
+            return HTMLAttributePolicy.isDirection(value)
+        case "lang":
+            return HTMLAttributePolicy.isLanguageTag(value)
+        case "title":
+            return true
+        case "id":
+            return output == .web && HTMLAttributePolicy.isElementID(value)
+        case "href" where output == .web && HTMLAttributePolicy.isFragmentLink(value):
+            return true
+        default:
+            break
+        }
+        if isMath { return HTMLAttributePolicy.isMathValue(value) }
+        if urlAttributes.contains(name) { return isAllowedHTTPURL(value) }
+        if numericAttributes.contains(name) { return Int(value) != nil }
+        return true
+    }
+
+    /// The decoded value of one attribute of a single tag.
+    static func attribute(_ name: String, inTag tag: String) -> String? {
+        let utf8 = tag.utf8
+        var start = utf8.startIndex
+        while start < utf8.endIndex, utf8[start] == HTMLASCII.lessThan || utf8[start].isHTMLTagNameByte {
+            start = utf8.index(after: start)
+        }
+        return parseAttributes(in: utf8, from: start, to: utf8.endIndex)
+            .first { $0.name == name }?.value
+            .map(decodeCharacterReferences)
     }
 
     private static func isAllowedHTTPURL(_ value: String) -> Bool {

@@ -708,8 +708,14 @@
 "paging.loading" = "더 불러오는 중";
 /* Button below a list whose automatic loading paused */
 "paging.loadMore" = "더 불러오기";
+/* Cancel a pending follow request */
+"sneakpeek.action.cancelRequest" = "팔로우 요청 취소";
 /* Title and VoiceOver label for an image's alt text */
 "image.action.description" = "이미지 설명";
+/* VoiceOver action; %@ is the link's text */
+"accessibility.openLink" = "링크 열기: %@";
+/* VoiceOver action that opens the post */
+"accessibility.openPost" = "게시물 열기";
 /* Button that opens a video attachment */
 "media.action.openVideo" = "동영상 열기";
 /* Button that opens an attachment that is not an image or video */

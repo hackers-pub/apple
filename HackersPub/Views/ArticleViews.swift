@@ -7,6 +7,10 @@ struct ArticleTOCItem: Identifiable, Hashable {
     let title: String
     let level: Int
     let children: [ArticleTOCItem]
+
+    var allIDs: [String] {
+        [id] + children.flatMap(\.allIDs)
+    }
 }
 
 enum ArticleTOCParser {
@@ -125,7 +129,8 @@ struct ArticleTOCPanel: View {
                 Text(NSLocalizedString("article.toc", comment: "Article table of contents"))
                     .font(.headline)
 
-                ForEach(flatten(items)) { item in
+                // Not identified by heading ID, or scrolling to a heading would find its entry.
+                ForEach(flatten(items), id: \.self) { item in
                     Button {
                         onSelect(item.id)
                     } label: {
@@ -160,17 +165,9 @@ struct ArticleContentPane: View {
         VStack(alignment: .leading, spacing: 16) {
             ArticleTOCPanel(items: toc, onSelect: onAnchorSelected)
 
-            ForEach(Array(ArticleHTMLSectioner.sections(html: html, toc: toc).enumerated()), id: \.element.id) { index, section in
-                ArticleContentDocumentView(html: section.html, media: index == 0 ? media : [])
-                    .id(section.id)
-            }
+            ArticleContentDocumentView(html: html, media: media, anchorIDs: Set(toc.flatMap(\.allIDs)))
         }
     }
-}
-
-struct ArticleHTMLSection: Identifiable {
-    let id: String
-    let html: String
 }
 
 enum ArticleDraftListFailureRoute: Equatable {
@@ -233,64 +230,6 @@ enum ArticleEditorTarget: Identifiable, Equatable {
         case let .draft(draftID):
             draftID
         }
-    }
-}
-
-enum ArticleHTMLSectioner {
-    private static let topID = "article-top"
-
-    static func sections(html: String, toc: [ArticleTOCItem]) -> [ArticleHTMLSection] {
-        let anchorIDs = Set(flatten(toc).map(\.id))
-        guard !anchorIDs.isEmpty else {
-            return [ArticleHTMLSection(id: topID, html: html)]
-        }
-
-        let pattern = #"<h([1-6])\b[^>]*\bid\s*=\s*["']([^"']+)["'][^>]*>"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return [ArticleHTMLSection(id: topID, html: html)]
-        }
-
-        let fullRange = NSRange(html.startIndex ..< html.endIndex, in: html)
-        let matches = regex.matches(in: html, range: fullRange).compactMap { match -> (id: String, range: Range<String.Index>)? in
-            guard match.numberOfRanges >= 3,
-                  let idRange = Range(match.range(at: 2), in: html),
-                  let headingRange = Range(match.range(at: 0), in: html)
-            else {
-                return nil
-            }
-            let id = String(html[idRange])
-            return anchorIDs.contains(id) ? (id, headingRange) : nil
-        }
-
-        guard !matches.isEmpty else {
-            return [ArticleHTMLSection(id: topID, html: html)]
-        }
-
-        var sections: [ArticleHTMLSection] = []
-        let firstHeadingStart = matches[0].range.lowerBound
-        if html.startIndex < firstHeadingStart {
-            let preamble = String(
-                html[html.startIndex ..< firstHeadingStart]
-            ).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !preamble.isEmpty {
-                sections.append(ArticleHTMLSection(id: topID, html: preamble))
-            }
-        }
-
-        for (index, match) in matches.enumerated() {
-            let sectionStart = match.range.lowerBound
-            let sectionEnd = index + 1 < matches.count ? matches[index + 1].range.lowerBound : html.endIndex
-            let sectionHTML = String(html[sectionStart ..< sectionEnd]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !sectionHTML.isEmpty {
-                sections.append(ArticleHTMLSection(id: match.id, html: sectionHTML))
-            }
-        }
-
-        return sections.isEmpty ? [ArticleHTMLSection(id: topID, html: html)] : sections
-    }
-
-    private static func flatten(_ items: [ArticleTOCItem]) -> [ArticleTOCItem] {
-        items.flatMap { [$0] + flatten($0.children) }
     }
 }
 
@@ -377,20 +316,6 @@ struct ArticleDraftPaginationState<Item: Sendable> {
     private func deduplicated(_ candidates: [Item]) -> [Item] {
         var seen = Set<String>()
         return candidates.filter { seen.insert(nodeID($0)).inserted }
-    }
-}
-
-private enum ArticleDraftListError: LocalizedError {
-    case graphQL(String)
-    case missingConnection
-
-    var errorDescription: String? {
-        switch self {
-        case let .graphQL(message):
-            message
-        case .missingConnection:
-            NSLocalizedString("error.loadFailed.title", comment: "Article drafts load failure")
-        }
     }
 }
 
@@ -793,20 +718,24 @@ struct ArticleDraftListView: View {
     }
 
     private static func fetchDraftPage(after cursor: String?) async throws -> ArticleDraftPage<ArticleDraftListItem> {
-        let response = try await apolloClient.fetch(
-            query: HackersPub.ArticleDraftsQuery(
-                after: cursor.map(GraphQLNullable.some) ?? .none,
-                first: Self.draftPageSize
-            ),
-            cachePolicy: .networkOnly
-        )
-        if let error = response.errors?.first {
-            throw ArticleDraftListError.graphQL(
-                error.message ?? NSLocalizedString("error.loadFailed.title", comment: "Article drafts load failure")
+        let response: GraphQLResponse<HackersPub.ArticleDraftsQuery>
+        do {
+            response = try await apolloClient.fetch(
+                query: HackersPub.ArticleDraftsQuery(
+                    after: cursor.map(GraphQLNullable.some) ?? .none,
+                    first: Self.draftPageSize
+                ),
+                cachePolicy: .networkOnly
             )
+        } catch {
+            guard !UserFacingErrorMapper.isCancellation(error) else { throw CancellationError() }
+            throw UserFacingErrorMapper.map(error, context: .articleEditor)
+        }
+        if let errors = response.errors, !errors.isEmpty {
+            throw UserFacingErrorMapper.map(graphQLErrors: errors, context: .articleEditor)
         }
         guard let connection = response.data?.viewer?.articleDrafts else {
-            throw ArticleDraftListError.missingConnection
+            throw UserFacingErrorMapper.map(ServiceResponseError.unexpectedResponse, context: .articleEditor)
         }
 
         return ArticleDraftPage(

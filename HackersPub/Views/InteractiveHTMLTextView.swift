@@ -1,4 +1,3 @@
-import Apollo
 import SafariServices
 import SwiftUI
 import UIKit
@@ -23,6 +22,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
     let readMoreText: String?
     let attributedStringImporter: HTMLAttributedStringImporter
 
+    @Environment(\.inAppLinkOpener) private var inAppLinkOpener
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject private var fontSettings = FontSettingsManager.shared
 
@@ -84,7 +84,8 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ label: UILabel, context: Context) {
-        context.coordinator.update(parent: self)
+        context.coordinator.parent = self
+        context.coordinator.inAppLinkOpener = inAppLinkOpener
         if let selfSizingLabel = label as? SelfSizingHTMLLabel {
             selfSizingLabel.onHeightChange = { [weak coordinator = context.coordinator] measuredHeight in
                 coordinator?.updateMeasuredHeight(measuredHeight)
@@ -128,9 +129,12 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
     func sizeThatFits(
         _ proposal: ProposedViewSize,
         uiView: UILabel,
-        context _: Context
+        context: Context
     ) -> CGSize? {
         let targetWidth = max(proposal.width ?? uiView.bounds.width, 1)
+        guard context.coordinator.hasRendered else {
+            return CGSize(width: targetWidth, height: HTMLContentView.estimatedHeight(for: html))
+        }
         let measuredHeight: CGFloat
         if let selfSizingLabel = uiView as? SelfSizingHTMLLabel {
             measuredHeight = selfSizingLabel.measuredHeight(for: targetWidth)
@@ -149,23 +153,18 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
         private var renderTask: Task<Void, Never>?
         private var lastCacheKey: String?
         private var pendingCommitTarget: CommitTarget?
-        private var relationshipState: ActorRelationshipState?
-        private var relationshipHandle: String?
-        private let relationshipStateUpdateGate = ActorRelationshipStateUpdateGate()
-        private var isApplyingRelationshipAction = false
+        private let relationshipMenu: HTMLRelationshipMenu
+        var inAppLinkOpener: (any InAppLinkOpening)?
+        private(set) var hasRendered = false
         private var renderGeneration = 0
 
-        init(parent: InteractiveHTMLTextView) {
+        init(parent: InteractiveHTMLTextView, relationshipMenu: HTMLRelationshipMenu = HTMLRelationshipMenu()) {
             self.parent = parent
-        }
-
-        func update(parent: InteractiveHTMLTextView) {
-            if self.parent.sneakPeekActorHandle != parent.sneakPeekActorHandle {
-                relationshipStateUpdateGate.invalidate()
-                relationshipState = nil
-                relationshipHandle = nil
+            self.relationshipMenu = relationshipMenu
+            super.init()
+            relationshipMenu.onError = { [weak self] error in
+                self?.presentErrorAlert(message: error.localizedDescription)
             }
-            self.parent = parent
         }
 
         deinit {
@@ -184,15 +183,17 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             lastCacheKey = cacheKey
             renderGeneration &+= 1
             renderTask?.cancel()
+            if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
+                apply(attributedText: cached, contentKey: cacheKey)
+                return
+            }
             let importer = parent.attributedStringImporter
 
             renderTask = Task { [weak self] in
                 guard let self else { return }
                 do {
                     let attributed: NSAttributedString
-                    if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
-                        attributed = cached
-                    } else if let readMoreText, !readMoreText.isEmpty {
+                    if let readMoreText, !readMoreText.isEmpty {
                         let imported = try await importer(
                             cacheKey: bodyCacheKey ?? "\(cacheKey)#body",
                             html: html,
@@ -214,7 +215,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                         )
                     }
                     guard !Task.isCancelled else { return }
-                    self.apply(attributedText: attributed)
+                    self.apply(attributedText: attributed, contentKey: cacheKey)
                 } catch {
                     guard !Task.isCancelled else { return }
                     self.apply(attributedText: HTMLTextRenderer.visibleTextFallback(
@@ -227,12 +228,45 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             }
         }
 
-        private func apply(attributedText: NSAttributedString) {
+        private func apply(attributedText: NSAttributedString, contentKey: String? = nil) {
+            hasRendered = true
+            label?.contentKey = contentKey
             label?.attributedText = attributedText
+            updateAccessibility(for: attributedText)
             label?.invalidateIntrinsicContentSize()
             label?.setNeedsLayout()
             label?.layoutIfNeeded()
             label?.reportHeightIfNeeded()
+        }
+
+        /// VoiceOver cannot reach links by position, so each one is an action.
+        private func updateAccessibility(for attributedText: NSAttributedString) {
+            guard let label else { return }
+            let opensPost = parent.onTap != nil
+            label.isAccessibilityElement = true
+            label.accessibilityLabel = attributedText.string
+            label.accessibilityTraits = opensPost ? .button : .staticText
+            label.onAccessibilityActivate = { [weak self] in
+                guard let onTap = self?.parent.onTap else { return false }
+                onTap()
+                return true
+            }
+
+            var actions = HTMLTextRenderer.links(in: attributedText).map { link in
+                let format = NSLocalizedString("accessibility.openLink", comment: "Open the named link")
+                return UIAccessibilityCustomAction(name: String(format: format, link.title)) { [weak self] _ in
+                    self?.route(url: link.url)
+                    return true
+                }
+            }
+            if opensPost {
+                let name = NSLocalizedString("accessibility.openPost", comment: "Open the post")
+                actions.append(UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                    self?.parent.onTap?()
+                    return true
+                })
+            }
+            label.accessibilityCustomActions = actions
         }
 
         func updateMeasuredHeight(_ measuredHeight: CGFloat) {
@@ -409,8 +443,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                             return
                         }
                         Task {
-                            _ = await self.loadRelationshipIfNeeded()
-                            completion(self.relationshipActionElements())
+                            completion(await self.relationshipMenu.actions(handle: handle))
                         }
                     }
                 )
@@ -434,120 +467,6 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                 image: UIImage(systemName: "person.crop.circle"),
                 children: userChildren
             )
-        }
-
-        private func relationshipActionElements() -> [UIMenuElement] {
-            guard let relationshipState, !relationshipState.isViewer else {
-                return []
-            }
-
-            var followAttributes: UIMenuElement.Attributes = []
-            if isApplyingRelationshipAction {
-                followAttributes.insert(.disabled)
-            }
-
-            let followAction = UIAction(
-                title: relationshipState.viewerFollows
-                    ? NSLocalizedString("sneakpeek.action.unfollow", comment: "Unfollow action")
-                    : NSLocalizedString("sneakpeek.action.follow", comment: "Follow action"),
-                image: UIImage(systemName: relationshipState.viewerFollows ? "person.badge.minus" : "person.badge.plus"),
-                attributes: followAttributes
-            ) { [weak self] _ in
-                self?.performRelationshipAction(relationshipState.viewerFollows ? .unfollow : .follow)
-            }
-
-            var blockAttributes: UIMenuElement.Attributes = []
-            if isApplyingRelationshipAction {
-                blockAttributes.insert(.disabled)
-            }
-            if !relationshipState.viewerBlocks {
-                blockAttributes.insert(.destructive)
-            }
-
-            let blockAction = UIAction(
-                title: relationshipState.viewerBlocks
-                    ? NSLocalizedString("sneakpeek.action.unblock", comment: "Unblock action")
-                    : NSLocalizedString("sneakpeek.action.block", comment: "Block action"),
-                image: UIImage(systemName: relationshipState.viewerBlocks ? "nosign" : "hand.raised"),
-                attributes: blockAttributes
-            ) { [weak self] _ in
-                self?.performRelationshipAction(relationshipState.viewerBlocks ? .unblock : .block)
-            }
-
-            return [followAction, blockAction]
-        }
-
-        private func performRelationshipAction(_ action: ActorRelationshipAction) {
-            guard !isApplyingRelationshipAction else { return }
-            guard let relationshipState,
-                  let handle = relationshipHandle,
-                  relationshipState.handle == handle,
-                  parent.sneakPeekActorHandle == handle
-            else {
-                Task {
-                    _ = await loadRelationshipIfNeeded(forceNetwork: true)
-                }
-                return
-            }
-
-            let request = relationshipStateUpdateGate.begin(handle: handle)
-            isApplyingRelationshipAction = true
-            Task {
-                defer { isApplyingRelationshipAction = false }
-                do {
-                    try await ActorRelationshipService.perform(action: action, actorId: relationshipState.actorId)
-                    guard canApplyRelationshipStateUpdate(request) else { return }
-                    let refreshedRelationship = try await ActorRelationshipService.fetch(
-                        handle: handle,
-                        cachePolicy: .networkOnly
-                    )
-                    guard canApplyRelationshipStateUpdate(request) else { return }
-                    self.relationshipState = refreshedRelationship
-                    self.relationshipHandle = handle
-                } catch {
-                    guard canApplyRelationshipStateUpdate(request) else { return }
-                    presentErrorAlert(message: error.localizedDescription)
-                }
-            }
-        }
-
-        private func canApplyRelationshipStateUpdate(_ request: ActorRelationshipRequestToken) -> Bool {
-            relationshipStateUpdateGate.allows(request, currentHandle: parent.sneakPeekActorHandle)
-        }
-
-        @discardableResult
-        private func loadRelationshipIfNeeded(forceNetwork: Bool = false) async -> ActorRelationshipState? {
-            guard parent.authManager?.isAuthenticated == true,
-                  let handle = parent.sneakPeekActorHandle
-            else {
-                relationshipStateUpdateGate.invalidate()
-                relationshipState = nil
-                relationshipHandle = nil
-                return nil
-            }
-
-            if !forceNetwork, relationshipHandle == handle, let relationshipState {
-                return relationshipState
-            }
-
-            let request = relationshipStateUpdateGate.begin(handle: handle)
-            do {
-                let fetchedRelationship = try await ActorRelationshipService.fetch(
-                    handle: handle,
-                    cachePolicy: forceNetwork ? .networkOnly : .networkFirst
-                )
-                guard canApplyRelationshipStateUpdate(request) else {
-                    return nil
-                }
-                relationshipState = fetchedRelationship
-                relationshipHandle = handle
-                return fetchedRelationship
-            } catch {
-                guard canApplyRelationshipStateUpdate(request) else {
-                    return nil
-                }
-                return relationshipHandle == handle ? relationshipState : nil
-            }
         }
 
         private func makeLinkContextMenuConfiguration(url: URL) -> UIContextMenuConfiguration {
@@ -595,6 +514,8 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                 finalPreview = AnyView(finalPreview.environment(externalURLRouter))
             }
 
+            finalPreview = AnyView(finalPreview.environment(\.inAppLinkOpener, inAppLinkOpener))
+
             let controller = UIHostingController(rootView: finalPreview)
             controller.view.backgroundColor = .systemBackground
             controller.view.insetsLayoutMarginsFromSafeArea = false
@@ -612,30 +533,12 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
         }
 
         func route(url: URL) {
-            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
-
-            switch RendererLinkRoutingPolicy.action(
-                for: url,
-                hasNavigationCoordinator: parent.navigationCoordinator != nil
-            ) {
-            case .consumeOwnedScheme:
-                return
-            case .inAppBrowser:
-                let router = parent.externalURLRouter ?? .shared
-                router.openInApp(url)
-                return
-            case .external:
-                (parent.externalURLRouter ?? .shared).open(url)
-                return
-            case .deepLink:
-                guard let navigationCoordinator = parent.navigationCoordinator else { return }
-                DeepLinkNavigator.open(
-                    url,
-                    authManager: parent.authManager ?? .shared,
-                    navigationCoordinator: navigationCoordinator,
-                    externalURLRouter: parent.externalURLRouter ?? .shared
-                )
-            }
+            HTMLContentLink(
+                inAppLinkOpener: inAppLinkOpener,
+                authManager: parent.authManager,
+                navigationCoordinator: parent.navigationCoordinator,
+                externalURLRouter: parent.externalURLRouter
+            ).open(url)
         }
 
         private func presentShareSheet(items: [Any]) {
@@ -685,6 +588,9 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
 }
 
 final class SelfSizingHTMLLabel: UILabel {
+    /// Identifies the text for the shared height cache.
+    var contentKey: String?
+    var onAccessibilityActivate: (() -> Bool)?
     private var lastKnownWidth: CGFloat = 0
     private var lastReportedHeight: CGFloat = 0
     var onHeightChange: ((CGFloat) -> Void)?
@@ -713,6 +619,23 @@ final class SelfSizingHTMLLabel: UILabel {
     func measuredHeight(for width: CGFloat) -> CGFloat {
         guard width > 0 else { return 0 }
         preferredMaxLayoutWidth = width
+        guard let contentKey else { return computeHeight(for: width) }
+
+        // The label also resizes its fonts by itself when the text size changes.
+        let key = "\(contentKey)|\(traitCollection.preferredContentSizeCategory.rawValue)"
+        if let cached = HTMLAttributedStringCache.shared.height(for: key, width: width) {
+            return cached
+        }
+        let height = computeHeight(for: width)
+        HTMLAttributedStringCache.shared.setHeight(height, for: key, width: width)
+        return height
+    }
+
+    override func accessibilityActivate() -> Bool {
+        onAccessibilityActivate?() ?? super.accessibilityActivate()
+    }
+
+    private func computeHeight(for width: CGFloat) -> CGFloat {
 
         let fittingHeight = sizeThatFits(
             CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)

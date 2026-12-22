@@ -57,6 +57,7 @@ struct HTMLWebRenderSession {
 struct HTMLWebHeightMessage {
     let generation: UInt64
     let height: CGFloat
+    let anchors: [HTMLWebAnchor]
 
     init?(body: Any) {
         guard let payload = body as? [String: Any],
@@ -68,6 +69,10 @@ struct HTMLWebHeightMessage {
 
         self.generation = generation
         self.height = height
+        anchors = (payload["anchors"] as? [[String: Any]] ?? []).compactMap { anchor in
+            guard let id = anchor["id"] as? String, let top = anchor["top"] as? NSNumber else { return nil }
+            return HTMLWebAnchor(id: id, top: CGFloat(top.doubleValue))
+        }
     }
 
     private static func generation(from value: Any?) -> UInt64? {

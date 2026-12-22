@@ -16,7 +16,7 @@ struct HTMLWebViewScriptBuilderTests {
         // Tallest of the content measurements, plus body padding and 8 points.
         #expect(
             try page.string("JSON.stringify(heights)")
-                == #"[{"generation":987,"width":320.5,"height":139}]"#
+                == #"[{"generation":987,"width":320.5,"height":139,"anchors":[{"id":"intro","top":12}]}]"#
         )
 
         try page.run("contentRoot.scrollHeight = 300; fire(window, 'resize'); flushFrames();")
@@ -165,7 +165,10 @@ private struct ScriptPage {
     var contentRoot = {
         scrollHeight: 100,
         offsetHeight: 110,
-        getBoundingClientRect: function() { return { width: 320.5, height: 124.5 }; }
+        getBoundingClientRect: function() { return { width: 320.5, height: 124.5 }; },
+        querySelectorAll: function() {
+            return [{ id: 'intro', getBoundingClientRect: function() { return { top: 12 }; } }];
+        }
     };
     var head = element('HEAD');
     var document = element('#document', { images: [initialImage] });
