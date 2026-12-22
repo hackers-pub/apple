@@ -24,7 +24,7 @@ struct NotificationMessageFormatterTests {
                 actorNames: ["Ada", "Grace", "Linus"],
                 kind: .shared,
                 localized: english
-            ) == "Ada and 2 others shared your note"
+            ) == "Ada and 2 others reposted your note"
         )
     }
 
@@ -68,11 +68,11 @@ struct NotificationMessageFormatterTests {
             case .reacted:
                 expected = "Ada reacted to your note"
             case .shared:
-                expected = "Ada shared your note"
+                expected = "Ada reposted your note"
             case .pollEnded:
                 expected = "Ada's poll ended"
             case .sharedPostUpdated:
-                expected = "Ada updated a post you shared"
+                expected = "Ada updated a post you reposted"
             case .quotedPostUpdated:
                 expected = "Ada updated a post you quoted"
             case .organizationInvitation:
@@ -180,7 +180,7 @@ struct NotificationMessageFormatterTests {
             hasMoreActors: true,
             localized: english
         )
-        #expect(threeMore == "Ada and 2+ others shared your note")
+        #expect(threeMore == "Ada and 2+ others reposted your note")
     }
 
     @Test("SOC-11: the shipped tables hold a complete sentence for every kind and actor count", arguments: ["en", "ko"])
@@ -253,18 +253,18 @@ struct NotificationMessageFormatterTests {
         notifications.message.reacted.two=%1$@ and %2$@ reacted to your note
         notifications.message.reacted.many=%1$@ and %2$d others reacted to your note
         notifications.message.reacted.manyPlus=%1$@ and %2$d+ others reacted to your note
-        notifications.message.shared.one=%1$@ shared your note
-        notifications.message.shared.two=%1$@ and %2$@ shared your note
-        notifications.message.shared.many=%1$@ and %2$d others shared your note
-        notifications.message.shared.manyPlus=%1$@ and %2$d+ others shared your note
+        notifications.message.shared.one=%1$@ reposted your note
+        notifications.message.shared.two=%1$@ and %2$@ reposted your note
+        notifications.message.shared.many=%1$@ and %2$d others reposted your note
+        notifications.message.shared.manyPlus=%1$@ and %2$d+ others reposted your note
         notifications.message.pollEnded.one=%1$@'s poll ended
         notifications.message.pollEnded.two=%1$@ and %2$@'s polls ended
         notifications.message.pollEnded.many=%1$@ and %2$d others' polls ended
         notifications.message.pollEnded.manyPlus=%1$@ and %2$d+ others' polls ended
-        notifications.message.sharedPostUpdated.one=%1$@ updated a post you shared
-        notifications.message.sharedPostUpdated.two=%1$@ and %2$@ updated a post you shared
-        notifications.message.sharedPostUpdated.many=%1$@ and %2$d others updated a post you shared
-        notifications.message.sharedPostUpdated.manyPlus=%1$@ and %2$d+ others updated a post you shared
+        notifications.message.sharedPostUpdated.one=%1$@ updated a post you reposted
+        notifications.message.sharedPostUpdated.two=%1$@ and %2$@ updated a post you reposted
+        notifications.message.sharedPostUpdated.many=%1$@ and %2$d others updated a post you reposted
+        notifications.message.sharedPostUpdated.manyPlus=%1$@ and %2$d+ others updated a post you reposted
         notifications.message.quotedPostUpdated.one=%1$@ updated a post you quoted
         notifications.message.quotedPostUpdated.two=%1$@ and %2$@ updated a post you quoted
         notifications.message.quotedPostUpdated.many=%1$@ and %2$d others updated a post you quoted

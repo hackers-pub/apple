@@ -34,7 +34,6 @@
 "signIn.verify" = "Verify";
 "signIn.useDifferentUsername" = "Use Different Username";
 "signIn.passkey" = "Sign In with Passkey";
-"signIn.unexpectedError" = "An unexpected error occurred. Please try again.";
 "signIn.error.loginFailed" = "Login failed. Please try again.";
 "signIn.error.accountNotFound" = "Account not found. Please check your username.";
 "signIn.error.verificationFailed" = "Verification failed. Please check your code.";
@@ -53,9 +52,9 @@
 "timeline.loadNewer" = "Load Newer Posts";
 
 /* Engagement sheets */
-"engagement.shares.title" = "Shares";
-"engagement.shares.empty" = "No shares yet";
-"engagement.shares.loadMore" = "Load More Shares";
+"engagement.shares.title" = "Reposts";
+"engagement.shares.empty" = "No reposts yet";
+"engagement.shares.loadMore" = "Load More Reposts";
 "engagement.quotes.title" = "Quotes";
 "engagement.quotes.empty" = "No quotes yet";
 "engagement.quotes.loadMore" = "Load More Quotes";
@@ -140,21 +139,10 @@
 "compose.photos.alt.add" = "Add Alt Text";
 "compose.photos.alt.generate" = "Generate Alt Text";
 "compose.photos.alt.generateError.title" = "Couldn't Generate Alt Text";
-"compose.photos.alt.footer" = "Describe the important visual details for people using screen readers. Leave blank only when the image is decorative.";
+"compose.photos.alt.footer" = "Describe the important visual details for people using screen readers. Every photo needs alt text.";
 "compose.photos.details" = "Photo Details";
 "compose.photos.error.loadFailedCount" = "Failed to load %ld photos.";
 "compose.photos.error.limitOmittedCount" = "%ld photos were not added because a note supports up to 10 photos.";
-"mediaUpload.error.invalidImage" = "The selected image could not be read.";
-"mediaUpload.error.invalidInput" = "The server rejected the image: %@";
-"mediaUpload.error.notAuthenticated" = "You must be signed in to upload images.";
-"mediaUpload.error.uploadTargetFailed" = "Image upload failed with status %d.";
-"mediaUpload.error.uploadTargetInvalid" = "This upload expired. Retry to start again.";
-"mediaUpload.error.fileTooLarge" = "This image is too large to upload.";
-"mediaUpload.error.unexpectedResponse" = "Image upload returned an unexpected response during %@.";
-"mediaUpload.error.checkpointExpired" = "The saved upload expired. Retry to start a new upload.";
-"mediaUpload.error.checkpointCorrupt" = "The saved upload could not be resumed safely.";
-"mediaUpload.error.sessionChanged" = "The signed-in account changed during the upload. Retry to upload again.";
-"mediaUpload.error.checkpointPersistenceFailed" = "The upload stopped because its progress couldn't be saved. Please try again.";
 
 /* Timeline */
 "timeline.fediverse" = "Fediverse";
@@ -189,18 +177,18 @@
 "notifications.message.reacted.two" = "%1$@ and %2$@ reacted to your note";
 "notifications.message.reacted.many" = "%1$@ and %2$d others reacted to your note";
 "notifications.message.reacted.manyPlus" = "%1$@ and %2$d+ others reacted to your note";
-"notifications.message.shared.one" = "%1$@ shared your note";
-"notifications.message.shared.two" = "%1$@ and %2$@ shared your note";
-"notifications.message.shared.many" = "%1$@ and %2$d others shared your note";
-"notifications.message.shared.manyPlus" = "%1$@ and %2$d+ others shared your note";
+"notifications.message.shared.one" = "%1$@ reposted your note";
+"notifications.message.shared.two" = "%1$@ and %2$@ reposted your note";
+"notifications.message.shared.many" = "%1$@ and %2$d others reposted your note";
+"notifications.message.shared.manyPlus" = "%1$@ and %2$d+ others reposted your note";
 "notifications.message.pollEnded.one" = "%1$@'s poll ended";
 "notifications.message.pollEnded.two" = "%1$@ and %2$@'s polls ended";
 "notifications.message.pollEnded.many" = "%1$@ and %2$d others' polls ended";
 "notifications.message.pollEnded.manyPlus" = "%1$@ and %2$d+ others' polls ended";
-"notifications.message.sharedPostUpdated.one" = "%1$@ updated a post you shared";
-"notifications.message.sharedPostUpdated.two" = "%1$@ and %2$@ updated a post you shared";
-"notifications.message.sharedPostUpdated.many" = "%1$@ and %2$d others updated a post you shared";
-"notifications.message.sharedPostUpdated.manyPlus" = "%1$@ and %2$d+ others updated a post you shared";
+"notifications.message.sharedPostUpdated.one" = "%1$@ updated a post you reposted";
+"notifications.message.sharedPostUpdated.two" = "%1$@ and %2$@ updated a post you reposted";
+"notifications.message.sharedPostUpdated.many" = "%1$@ and %2$d others updated a post you reposted";
+"notifications.message.sharedPostUpdated.manyPlus" = "%1$@ and %2$d+ others updated a post you reposted";
 "notifications.message.quotedPostUpdated.one" = "%1$@ updated a post you quoted";
 "notifications.message.quotedPostUpdated.two" = "%1$@ and %2$@ updated a post you quoted";
 "notifications.message.quotedPostUpdated.many" = "%1$@ and %2$d others updated a post you quoted";
@@ -218,7 +206,6 @@
 "notifications.post.open" = "Open Post";
 "notifications.unknownType" = "Unknown notification type";
 "notifications.loadGap" = "Load Missing Notifications";
-"notifications.load.error" = "Unable to load notifications.";
 "notifications.read.error" = "Unable to sync notification read status.";
 "notifications.read.retry" = "Retry Marking as Read";
 
@@ -226,12 +213,6 @@
 "reaction.title" = "Reactions";
 "reaction.action.close" = "Close";
 "reaction.error.signInRequired" = "Sign in is required to react.";
-"reaction.error.unableToAdd" = "Unable to add reaction. Please try again.";
-"reaction.error.unableToRemove" = "Unable to remove reaction. Please try again.";
-"reaction.error.invalidInput" = "Invalid input: %@";
-"reaction.info.error.failed" = "Unable to load reaction details.";
-"reaction.info.error.failedWithDetails" = "Unable to load reaction details: %@";
-"reaction.info.error.postNotFound" = "This note is no longer available.";
 "reaction.info.error.retry" = "Retry Loading Reaction Details";
 "reaction.reactors.titleFormat" = "Reacted with %@";
 "reaction.empty" = "No reactions yet.";
@@ -246,7 +227,6 @@
 "explore.scope" = "Scope";
 "explore.empty.title" = "Nothing to Explore Yet";
 "explore.empty.description" = "New public posts will appear here.";
-"explore.error.noData" = "The timeline could not be loaded.";
 
 /* News */
 "news.sort" = "News Sort";
@@ -320,7 +300,6 @@
 /* Common */
 "common.settings" = "Settings";
 "common.newPost" = "New Note";
-"common.error" = "Error";
 "common.cancel" = "Cancel";
 "common.close" = "Close";
 "notifications.openPrimary" = "Open Notifications";
@@ -385,10 +364,10 @@
 /* Engagement Settings */
 "settings.engagement" = "Post Actions";
 "settings.engagement.confirmBeforeDelete" = "Confirm before deleting";
-"settings.engagement.confirmBeforeShare" = "Confirm before sharing";
-"settings.engagement.swapShareActions" = "Swap Share Tap and Long Press";
+"settings.engagement.confirmBeforeShare" = "Confirm before reposting";
+"settings.engagement.swapShareActions" = "Swap Repost Tap and Long Press";
 "settings.engagement.swapQuoteActions" = "Swap Quote Tap and Long Press";
-"settings.engagement.footer" = "Swap what tap and long press do for the Share and Quote buttons.";
+"settings.engagement.footer" = "Swap what tap and long press do for the Repost and Quote buttons.";
 
 /* Links Settings */
 "settings.links" = "Links";
@@ -429,7 +408,6 @@
 "article.photos.title" = "Photos";
 "article.photos.add" = "Add Photos";
 "article.photos.insert" = "Upload and Insert";
-"article.photos.titleRequired" = "Add a title before attaching photos.";
 "profile.tag.followsViewer" = "Follows you";
 "profile.tag.viewerBlocks" = "Blocked";
 "profile.action.follow" = "Follow";
@@ -445,11 +423,6 @@
 
 /* Actor Relationship Errors */
 "actorRelation.error.title" = "Action Failed";
-"actorRelation.error.actorNotFound" = "Could not find this account.";
-"actorRelation.error.queryFailed" = "Could not load this account's relationship information. Please try again.";
-"actorRelation.error.invalidInput" = "Invalid input: %@";
-"actorRelation.error.notAuthenticated" = "You must be signed in.";
-"actorRelation.error.operationFailed" = "Request failed. Please try again.";
 
 /* Sneak Peek */
 "sneakpeek.menu.user" = "User";
@@ -475,17 +448,7 @@
 "image.download.error.permissionDenied" = "Photo library permission is required to save images.";
 
 /* Share Confirmation */
-"share.confirm.shareTitle" = "Share this note?";
-"share.confirm.shareAction" = "Share";
-"share.confirm.unshareTitle" = "Undo share for this note?";
-"share.confirm.unshareAction" = "Undo Share";
-"share.error.queueFull" = "Too many sharing requests are pending. Please try again in a moment.";
 "share.error.unavailable" = "Sharing is unavailable right now. Please try again.";
-"share.error.title" = "Share Failed";
-"share.error.invalidInput" = "Invalid input: %@";
-"share.error.notAuthenticated" = "You must be signed in to share notes.";
-"share.error.failed" = "Unable to update this share. Please try again.";
-"share.error.failedWithDetails" = "Unable to update this share: %@";
 
 /* Delete */
 "post.action.delete" = "Delete Note";
@@ -496,32 +459,14 @@
 "post.replies.viewAction" = "View Replies";
 "post.replies.loadMore" = "Load More Replies";
 "post.share.action" = "Share Link";
-"post.shares.title" = "Shares";
-"post.shares.showAction" = "Show Shares";
-"post.shares.error.loadFailed" = "Failed to load shares: %@";
-"post.shares.error.loadMoreFailed" = "Failed to load more shares: %@";
-"post.quotes.title" = "Quotes";
+"post.shares.showAction" = "Show Reposts";
 "post.quotes.createAction" = "Quote Post";
 "post.quotes.showAction" = "Show Quotes";
-"post.quotes.error.loadFailed" = "Failed to load quotes: %@";
-"post.quotes.error.loadMoreFailed" = "Failed to load more quotes: %@";
-"post.error.notFound" = "Post Not Found";
-"post.error.loadFailed" = "Failed to load post: %@";
 "common.error.unknown" = "Unknown error";
-"post.refresh.error.title" = "Couldn't Refresh Note";
-"post.refresh.error.failed" = "The note couldn't be refreshed. Your current content is still available.";
-"post.refresh.error.failedWithDetails" = "The note couldn't be refreshed: %@";
 "post.translation.error.title" = "Couldn't Load Translation";
-"post.translation.error.failed" = "The translation couldn't be loaded. The current article is still available.";
-"post.translation.error.failedWithDetails" = "The translation couldn't be loaded: %@";
 "delete.confirm.title" = "Delete this note?";
 "delete.confirm.action" = "Delete";
 "delete.error.title" = "Delete Failed";
-"delete.error.notAuthenticated" = "You must be signed in to delete notes.";
-"delete.error.invalidInput" = "Invalid input: %@";
-"delete.error.sharedPostNotAllowed" = "Shared notes cannot be deleted.";
-"delete.error.failed" = "Failed to delete note.";
-"delete.error.failedWithDetails" = "Failed to delete note: %@";
 
 /* Truncation */
 "truncate.readMore" = "Read More";
@@ -564,7 +509,6 @@
 "article.updateFailed" = "Failed to update article.";
 "article.saveDraft" = "Save Draft";
 "article.saveFailed" = "Failed to save article draft.";
-"article.publishFailed" = "Failed to publish article.";
 "article.error.invalidInput" = "Some article information is invalid.";
 "article.error.invalidTitle" = "Enter a valid article title.";
 "article.error.invalidContent" = "The article content is invalid.";
@@ -642,7 +586,6 @@
 "settings.push.preview.saveFailed" = "Unable to save preview settings. Please try again.";
 
 /* ActivityPub deep link & Safari extension */
-"activityPub.open.loading" = "Opening ActivityPub page…";
 "activityPub.open.signInRequired.title" = "Sign In Required";
 "activityPub.open.signInRequired.message" = "Sign in to Hackers' Pub to load remote ActivityPub pages that aren't cached yet.";
 "activityPub.open.failed.title" = "Unable to Open Page";
