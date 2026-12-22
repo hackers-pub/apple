@@ -667,6 +667,14 @@
 "settings.appIcon.failed.message" = "iOS did not change the icon. Please try again.";
 /* Name of the system font in the font settings */
 "fontPicker.systemFont" = "System";
+/* Settings section header */
+"settings.privacy" = "Privacy";
+/* Settings toggle */
+"settings.privacy.diagnostics" = "Send Crash and Performance Reports";
+/* Link to the privacy policy on the web */
+"settings.privacy.policy" = "Privacy Policy";
+/* Explains the crash and performance reports */
+"settings.privacy.footer" = "Reports are linked to your account ID so that problems can be found and fixed. They leave out your email address and what you write. Some reports include a recording of the screen just before an error, with text and images hidden.";
 /* Below the Sign Out button */
 "settings.signOut.footer" = "Signing out also deletes unsaved writing from this device.";
 /* Label of the quote policy picker */

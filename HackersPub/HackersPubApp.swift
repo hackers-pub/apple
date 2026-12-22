@@ -6,7 +6,6 @@
 //
 
 import Kingfisher
-import SentrySwift
 import SwiftUI
 
 @main
@@ -23,7 +22,7 @@ struct HackersPubApp: App {
         // This finds out whether the app was just installed, so it must run before anything below
         // creates files. SwiftUI may read the state property above only later.
         _ = AuthManager.shared
-        setupSentry()
+        DiagnosticsReporter.shared.applyPreference()
         UserDefaults.standard.register(defaults: [
             "markdownMaxLength": 300
         ])
@@ -44,40 +43,6 @@ struct HackersPubApp: App {
     private func setupImageCache() {
         let cache = Kingfisher.ImageCache.default
         cache.memoryStorage.config.countLimit = 50
-    }
-
-    private func setupSentry() {
-        #if DEBUG
-            guard E2ELaunchConfiguration.current == nil else { return }
-        #endif
-        guard let dsn = Bundle.main.object(forInfoDictionaryKey: "SentryDSN") as? String,
-              !dsn.isEmpty else { return }
-        let gitCommit = Bundle.main.object(forInfoDictionaryKey: "SentryGitCommit") as? String
-
-        SentrySDK.start { options in
-            options.dsn = dsn
-            if let gitCommit, !gitCommit.isEmpty {
-                options.initialScope = { @Sendable scope in
-                    scope.setTag(value: gitCommit, key: "git_commit")
-                    return scope
-                }
-            }
-#if DEBUG
-            options.environment = "development"
-            options.tracesSampleRate = 1.0
-#else
-            options.environment = "production"
-            options.tracesSampleRate = 0.1
-#endif
-#if os(iOS)
-            if !ProcessInfo.processInfo.isiOSAppOnMac {
-                options.sessionReplay.onErrorSampleRate = 0.1
-            }
-#endif
-        }
-#if DEBUG
-        SentrySDK.logger.info("Hackers' Pub started")
-#endif
     }
 }
 

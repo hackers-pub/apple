@@ -367,11 +367,6 @@ query ViewerQuery {
   viewer {
     id
     uuid
-    emails {
-      email
-      primary
-      verified
-    }
     username
     name
     bio

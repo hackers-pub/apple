@@ -203,6 +203,7 @@ struct SettingsView: View {
                     Text(NSLocalizedString("settings.cache", comment: "Cache section header"))
                 }
 
+                PrivacySettingsSection()
 
                 if authManager.isAuthenticated {
                     PushNotificationSettingsSection(sessionToken: authManager.sessionToken)

@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "ViewerQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"query ViewerQuery { viewer { __typename id uuid emails { __typename email primary verified } username name bio avatarMediumId defaultNoteVisibility defaultQuotePolicy actor { __typename ...ActorFields } handle links { __typename id name url } } }"#,
+        #"query ViewerQuery { viewer { __typename id uuid username name bio avatarMediumId defaultNoteVisibility defaultQuotePolicy actor { __typename ...ActorFields } handle links { __typename id name url } } }"#,
         fragments: [ActorFields.self]
       ))
 
@@ -42,7 +42,6 @@ public extension HackersPub {
           .field("__typename", String.self),
           .field("id", HackersPub.ID.self),
           .field("uuid", HackersPub.UUID.self),
-          .field("emails", [Email]?.self),
           .field("username", String.self),
           .field("name", String.self),
           .field("bio", HackersPub.Markdown.self),
@@ -59,8 +58,6 @@ public extension HackersPub {
 
         public var id: HackersPub.ID { __data["id"] }
         public var uuid: HackersPub.UUID { __data["uuid"] }
-        /// Private email credentials, visible only to this authenticated personal account's owner; `null` for other viewers and organizations. New registrations are limited to five verified addresses; existing legacy addresses remain visible.
-        public var emails: [Email]? { __data["emails"] }
         public var username: String { __data["username"] }
         /// The account holder's display name.  Empty when the account is permanently suspended (banned) and the viewer is neither the account holder nor a moderator (mirrors the redacted `Actor`).
         public var name: String { __data["name"] }
@@ -78,32 +75,6 @@ public extension HackersPub {
         public var handle: String { __data["handle"] }
         /// Profile links displayed on the account's public page, ordered by their display index. Links with a non-null `verified` timestamp have passed rel-me verification.  Empty when the account is permanently suspended (banned) and the viewer is neither the account holder nor a moderator, mirroring the suspended ActivityPub actor stub.
         public var links: [Link] { __data["links"] }
-
-        /// Viewer.Email
-        ///
-        /// Parent Type: `AccountEmail`
-        nonisolated public struct Email: HackersPub.SelectionSet {
-          @_spi(Unsafe) public let __data: DataDict
-          @_spi(Unsafe) public init(_dataDict: DataDict) { __data = _dataDict }
-
-          @_spi(Execution) public static var __parentType: any ApolloAPI.ParentType { HackersPub.Objects.AccountEmail }
-          @_spi(Execution) public static var __selections: [ApolloAPI.Selection] { [
-            .field("__typename", String.self),
-            .field("email", String.self),
-            .field("primary", Bool.self),
-            .field("verified", HackersPub.DateTime?.self),
-          ] }
-          @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [
-            ViewerQuery.Data.Viewer.Email.self
-          ] }
-
-          /// The stored address, preserving its original spelling. Visible only to its account owner.
-          public var email: String { __data["email"] }
-          /// Whether ordinary notification digests are sent here. The primary address must be verified.
-          public var primary: Bool { __data["primary"] }
-          /// When ownership was confirmed; `null` for a legacy address awaiting verification.
-          public var verified: HackersPub.DateTime? { __data["verified"] }
-        }
 
         /// Viewer.Actor
         ///

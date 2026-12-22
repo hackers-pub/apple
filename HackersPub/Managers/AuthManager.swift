@@ -4,7 +4,6 @@
 import ApolloAPI
 import Foundation
 import Network
-import SentrySwift
 import UIKit
 
 enum AuthSessionInvalidationPolicy {
@@ -106,11 +105,6 @@ private enum PasskeySignInCommitContext {
     @TaskLocal static var activeID: UUID?
 }
 
-struct AuthMonitoringIdentity: Equatable {
-    let uuid: String
-    let email: String?
-}
-
 @Observable
 @MainActor
 // Splitting this lifecycle across files would obscure ordering-sensitive ownership guards.
@@ -124,7 +118,8 @@ class AuthManager {
     let passkeyAuthorizer: any PasskeyAuthorizing
     private let sessionCredentialStore: any SessionCredentialStore
     private let sessionInvalidationStore: any SessionInvalidationStore
-    private let setMonitoringIdentity: (AuthMonitoringIdentity?) -> Void
+    /// Receives the account's UUID, and nothing else about the person.
+    private let setMonitoringUserID: (String?) -> Void
     /// Forgets what the previous account shared, saved and followed.
     private let resetViewerState: @MainActor () -> Void
     private let purgeSteps: [SessionPurgeStep]
@@ -188,13 +183,7 @@ class AuthManager {
             client: apolloClient,
             sessionCredentialStore: Self.launchCredentialStore,
             sessionInvalidationStore: Self.launchInvalidationStore,
-            setMonitoringIdentity: { identity in
-                SentrySDK.setUser(identity.map {
-                    let user = User(userId: $0.uuid)
-                    user.email = $0.email
-                    return user
-                })
-            },
+            setMonitoringUserID: { DiagnosticsReporter.shared.setUser(id: $0) },
             pushLifecycle: PushNotificationCoordinator.shared,
             resetViewerState: Self.resetSharedViewerState,
             purgeSteps: SessionPurgeStep.all,
@@ -253,7 +242,7 @@ class AuthManager {
         sessionCredentialStore: any SessionCredentialStore,
         sessionInvalidationStore: any SessionInvalidationStore,
         passkeyAuthorizer: any PasskeyAuthorizing = PasskeyService.shared,
-        setMonitoringIdentity: @escaping (AuthMonitoringIdentity?) -> Void = { _ in },
+        setMonitoringUserID: @escaping (String?) -> Void = { _ in },
         pushLifecycle: (any PushSessionLifecycleHandling)? = nil,
         pushUnregisterTimeout: Duration = .seconds(3),
         resetViewerState: @escaping @MainActor () -> Void = {},
@@ -266,7 +255,7 @@ class AuthManager {
         self.passkeyAuthorizer = passkeyAuthorizer
         self.sessionCredentialStore = sessionCredentialStore
         self.sessionInvalidationStore = sessionInvalidationStore
-        self.setMonitoringIdentity = setMonitoringIdentity
+        self.setMonitoringUserID = setMonitoringUserID
         self.pushLifecycle = pushLifecycle
         self.pushUnregisterTimeout = pushUnregisterTimeout
         self.resetViewerState = resetViewerState
@@ -285,7 +274,7 @@ class AuthManager {
         passkeyAuthorizer = PasskeyService.shared
         sessionCredentialStore = KeychainHelper.shared
         sessionInvalidationStore = UserDefaultsSessionInvalidationStore.shared
-        setMonitoringIdentity = { _ in }
+        setMonitoringUserID = { _ in }
         resetViewerState = {}
         purgeSteps = []
         identityStore = nil
@@ -448,7 +437,7 @@ class AuthManager {
         do {
             var requestConfiguration = client.defaultRequestConfiguration
             requestConfiguration.requestTimeout = Self.requestTimeout
-            // The viewer response includes private email addresses.
+            // The account details stay out of the cache on disk.
             requestConfiguration.writeResultsToCache = false
             let binding = AuthRequestCredentialBinding(sessionToken: expectedIdentity.token)
             let response = try await AuthRequestCredentialBinding.$current.withValue(binding) {
@@ -478,9 +467,7 @@ class AuthManager {
                 if let token = expectedIdentity.token {
                     identityStore?.save(CachedAccountIdentity(viewer), token: token)
                 }
-                let verifiedEmails = viewer.emails?.filter { $0.verified != nil } ?? []
-                let email = (verifiedEmails.first(where: \.primary) ?? verifiedEmails.first)?.email
-                setMonitoringIdentity(AuthMonitoringIdentity(uuid: viewer.uuid, email: email))
+                setMonitoringUserID(viewer.uuid)
             } else {
                 // Partial/malformed GraphQL data is not proof that the credential expired.
                 isAuthenticated = sessionToken != nil
@@ -601,7 +588,7 @@ class AuthManager {
         sessionToken = nil
         currentAccount = nil
         storedIdentity = nil
-        setMonitoringIdentity(nil)
+        setMonitoringUserID(nil)
         passkeys = []
         passkeysLoadError = nil
         activePasskeyListRequestID = nil
@@ -865,7 +852,7 @@ class AuthManager {
         let isNewSession = sessionToken != token
         sessionToken = token
         if isNewSession {
-            setMonitoringIdentity(nil)
+            setMonitoringUserID(nil)
             currentAccount = nil
             storedIdentity = identityStore?.identity(
                 tokenFingerprint: SessionInvalidationMarker.fingerprint(for: token)

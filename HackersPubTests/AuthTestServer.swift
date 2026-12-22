@@ -103,7 +103,7 @@ final class AuthTestServer: Sendable {
         .json("""
         {"data": {"viewer": {
             "__typename": "Account", "id": "\(id)", "uuid": "8a68d305-54a1-4d17-b7cd-73428d8fa947",
-            "emails": null, "username": "\(username)", "name": "Alice", "bio": "", "avatarMediumId": null,
+            "username": "\(username)", "name": "Alice", "bio": "", "avatarMediumId": null,
             "defaultNoteVisibility": "PUBLIC", "defaultQuotePolicy": "EVERYONE",
             "actor": {"__typename": "Actor", "id": "actor-1", "name": "Alice", "rawName": "Alice",
                 "handle": "@\(username)@hackers.pub", "avatarUrl": "https://hackers.pub/avatar.png"},

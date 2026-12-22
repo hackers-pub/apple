@@ -321,33 +321,30 @@ private final class ProductionAuthNetworkTransport: NetworkTransport, @unchecked
 
 @MainActor
 struct ProductionAuthRelationshipWiringTests {
-    @Test(arguments: [true, false])
-    func monitoringIdentityFollowsVerifiedViewerAndClearsBetweenSessions(includeEmailAddresses: Bool) async throws {
+    @Test
+    func monitoringFollowsVerifiedViewerAndClearsBetweenSessions() async throws {
         let credentials = ProductionAuthCredentialStore()
         try await credentials.save(key: "sessionToken", value: "saved-session")
-        var monitoringIdentities: [AuthMonitoringIdentity?] = []
-        let expectedIdentity = AuthMonitoringIdentity(
-            uuid: "8a68d305-54a1-4d17-b7cd-73428d8fa947",
-            email: includeEmailAddresses ? "primary@example.invalid" : nil
-        )
+        var userIDs: [String?] = []
+        let uuid = "8a68d305-54a1-4d17-b7cd-73428d8fa947"
         let manager = AuthManager(
             client: ApolloClient(
-                networkTransport: ProductionAuthNetworkTransport(includeEmailAddresses: includeEmailAddresses),
+                networkTransport: ProductionAuthNetworkTransport(includeEmailAddresses: true),
                 store: ApolloStore(cache: InMemoryNormalizedCache())
             ),
             sessionCredentialStore: credentials,
             sessionInvalidationStore: ProductionAuthInvalidationStore(),
-            setMonitoringIdentity: { monitoringIdentities.append($0) }
+            setMonitoringUserID: { userIDs.append($0) }
         )
 
         await manager.loadSession()
-        #expect(monitoringIdentities == [nil, expectedIdentity])
+        #expect(userIDs == [nil, uuid])
 
         try await manager.persistAndInstallSession("replacement-session")
-        #expect(monitoringIdentities == [nil, expectedIdentity, nil, expectedIdentity])
+        #expect(userIDs == [nil, uuid, nil, uuid])
 
         await manager.signOut()
-        #expect(monitoringIdentities == [nil, expectedIdentity, nil, expectedIdentity, nil])
+        #expect(userIDs == [nil, uuid, nil, uuid, nil])
         #expect(manager.currentAccount == nil)
     }
 

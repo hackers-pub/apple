@@ -77,9 +77,9 @@ Xcode configuration. When a commit hash is available, the app adds it to
 Sentry events as `git_commit`. Local builds can send events without this tag.
 
 Once the app verifies a signed-in account, it sets the account UUID as the
-Sentry user ID and attaches a verified email address when available. It
-prefers the primary address. It clears both values on sign-out, session
-invalidation, and when a different session token is installed.
+Sentry user ID and sends no other personal data. It clears the ID on
+sign-out, session invalidation, and when a different session token is
+installed. People can turn reports off in Settings.
 
 After a successful archive, Xcode Cloud uploads the dSYMs to
 `hackerspub/apple`. Missing dSYMs or upload failures appear as warnings in

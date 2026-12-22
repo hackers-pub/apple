@@ -34,7 +34,6 @@ public extension HackersPub {
       "AccountArticleDraftsConnectionEdge": HackersPub.Objects.AccountArticleDraftsConnectionEdge,
       "AccountBannedError": HackersPub.Objects.AccountBannedError,
       "AccountDeletionUnavailableError": HackersPub.Objects.AccountDeletionUnavailableError,
-      "AccountEmail": HackersPub.Objects.AccountEmail,
       "AccountLink": HackersPub.Objects.AccountLink,
       "AccountNotFoundError": HackersPub.Objects.AccountNotFoundError,
       "AccountNotificationsConnection": HackersPub.Objects.AccountNotificationsConnection,
