@@ -18,6 +18,7 @@ final class NewsFeedController {
     }
 
     var moderation = NewsModerationPresentationState()
+    @ObservationIgnored private var lastPenalty: (penalty: HackersPub.NewsPenalty, storyID: String)?
     @ObservationIgnored private let client: ApolloClient
     @ObservationIgnored private(set) lazy var stories = PagedRows<NewsStoryEdge>(
         context: .news,
@@ -31,6 +32,33 @@ final class NewsFeedController {
 
     init(client: ApolloClient = apolloClient) {
         self.client = client
+    }
+
+    func setPenalty(_ penalty: HackersPub.NewsPenalty, for storyID: String) async {
+        lastPenalty = (penalty, storyID)
+        moderation.clearError()
+        do {
+            let mutation = HackersPub.SetNewsScorePenaltyMutation(id: storyID, penalty: .case(penalty))
+            let result = try await client.payload(of: mutation).setNewsScorePenalty
+            if result?.asPostLink != nil {
+                await stories.refresh()
+            } else if result?.asNotAuthenticatedError != nil {
+                moderation.record(.notAuthenticated)
+            } else if result?.asNotAuthorizedError != nil {
+                moderation.record(.notAuthorized)
+            } else {
+                moderation.record(.missingResult)
+            }
+        } catch where UserFacingErrorMapper.isCancellation(error) {
+            // Nobody is left to read about it.
+        } catch {
+            moderation.record(.request(UserFacingErrorMapper.map(error, context: .news)))
+        }
+    }
+
+    func retryPenalty() async {
+        guard let lastPenalty else { return }
+        await setPenalty(lastPenalty.penalty, for: lastPenalty.storyID)
     }
 
     private func fetch(after cursor: String?) async throws -> RowsPage<NewsStoryEdge> {

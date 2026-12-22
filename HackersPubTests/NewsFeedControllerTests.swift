@@ -73,6 +73,27 @@ struct NewsFeedControllerTests {
         #expect(transport.requests.map(\.after) == [nil, "popular-end", nil])
     }
 
+    @Test("L10N-3: a failed penalty shows no server text, and retry repeats it")
+    func penaltyFailure() async {
+        let transport = StubNetworkTransport([
+            Self.storiesQuery: [stories(["a"], moderator: true)],
+            HackersPub.SetNewsScorePenaltyMutation.operationName: [
+                .errors([GraphQLError(["message": "relation \"penalty\" does not exist"])]),
+                .data(#"{"setNewsScorePenalty": {"__typename": "NotAuthorizedError", "notAuthorized": ""}}"#)
+            ]
+        ])
+        let feed = NewsFeedController(client: transport.makeClient())
+        await feed.stories.loadIfNeeded()
+        await feed.setPenalty(.bury, for: "a")
+        #expect(feed.moderation.error?.canRetry == true)
+        #expect(feed.moderation.error?.message == UserFacingError(category: .unknown, context: .news).localizedDescription)
+
+        await feed.retryPenalty()
+        #expect(feed.moderation.error == .notAuthorized)
+        #expect(!feed.moderation.isModerator)
+        #expect(transport.requests.count == 3)
+    }
+
     @Test("A failed request is not a missing story")
     func detailFailureAndNotFound() async {
         let transport = StubNetworkTransport([Self.detailQuery: [

@@ -1,3 +1,5 @@
+import Foundation
+
 enum NewsRequestOutcome: Equatable {
     case success
     case failure(String)
@@ -71,18 +73,19 @@ struct NewsAdminLoadState: Equatable {
 }
 
 enum NewsModerationFailure: Equatable {
-    case graphQLError(String)
     case missingResult
     case notAuthenticated
     case notAuthorized
-    case network(String)
+    case request(UserFacingError)
 
     var canRetry: Bool {
         switch self {
-        case .graphQLError, .missingResult, .network:
+        case .missingResult:
             return true
         case .notAuthenticated, .notAuthorized:
             return false
+        case let .request(error):
+            return error.isRetryable
         }
     }
 
@@ -90,8 +93,21 @@ enum NewsModerationFailure: Equatable {
         switch self {
         case .notAuthenticated, .notAuthorized:
             return true
-        case .graphQLError, .missingResult, .network:
+        case .missingResult, .request:
             return false
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .missingResult:
+            return NSLocalizedString("news.moderation.missingResult", comment: "News moderation missing result")
+        case .notAuthenticated:
+            return NSLocalizedString("news.moderation.notAuthenticated", comment: "News moderation requires sign in")
+        case .notAuthorized:
+            return NSLocalizedString("news.moderation.notAuthorized", comment: "News moderation requires a moderator")
+        case let .request(error):
+            return error.localizedDescription
         }
     }
 }

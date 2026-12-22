@@ -242,7 +242,6 @@
 "news.opinions.count" = "의견 %d개";
 "news.lastActive" = "마지막 활동: %@";
 "news.firstShared" = "처음 공유: %@";
-"news.shareLink" = "링크로 단문 작성";
 "news.composeLink" = "링크로 단문 작성";
 "news.openLink" = "링크 열기";
 "news.source.local" = "해커스펍 %d개";
@@ -252,7 +251,6 @@
 "news.moderation.demote" = "순위 낮추기";
 "news.moderation.bury" = "숨기기";
 "news.moderation.clear" = "페널티 해제";
-"news.moderation.failed" = "뉴스 관리 상태를 업데이트하지 못했습니다.";
 "news.moderation.error.title" = "뉴스 관리 오류";
 "news.moderation.missingResult" = "관리 요청의 결과를 받지 못했습니다.";
 "news.moderation.notAuthenticated" = "뉴스를 관리하려면 로그인해야 합니다.";

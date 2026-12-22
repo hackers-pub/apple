@@ -2,15 +2,9 @@
 import Testing
 
 struct NewsToolbarPolicyTests {
-    @Test func guestCanOpenSettingsButCannotSeeProfileOrAdminControls() {
-        #expect(NewsToolbarPolicy.showsSettings(isAuthenticated: false))
-        #expect(!NewsToolbarPolicy.showsProfile(isAuthenticated: false))
-        #expect(!NewsToolbarPolicy.showsAdmin(isAuthenticated: false, isModerator: false))
-    }
-
-    @Test func authenticatedModeratorKeepsAllEligibleToolbarControls() {
-        #expect(NewsToolbarPolicy.showsSettings(isAuthenticated: true))
-        #expect(NewsToolbarPolicy.showsProfile(isAuthenticated: true))
+    @Test func onlyASignedInModeratorSeesTheAdminControl() {
         #expect(NewsToolbarPolicy.showsAdmin(isAuthenticated: true, isModerator: true))
+        #expect(!NewsToolbarPolicy.showsAdmin(isAuthenticated: true, isModerator: false))
+        #expect(!NewsToolbarPolicy.showsAdmin(isAuthenticated: false, isModerator: true))
     }
 }

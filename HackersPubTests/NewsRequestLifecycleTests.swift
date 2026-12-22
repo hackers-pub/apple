@@ -53,10 +53,11 @@ struct NewsModerationPresentationStateTests {
 
     @Test func transientResponseFailureKeepsModeratorAffordancesAndCanRetry() {
         var state = NewsModerationPresentationState(isModerator: true)
+        let failure = NewsModerationFailure.request(UserFacingError(category: .timedOut, context: .news))
 
-        state.record(.graphQLError("server unavailable"))
+        state.record(failure)
 
-        #expect(state.error == .graphQLError("server unavailable"))
+        #expect(state.error == failure)
         #expect(state.isModerator)
         #expect(state.error?.canRetry == true)
     }
@@ -69,14 +70,6 @@ struct NewsModerationPresentationStateTests {
         #expect(state.error == .missingResult)
         #expect(state.isModerator)
         #expect(state.error?.canRetry == true)
-    }
-}
-
-struct NewsCancellationTests {
-    @Test func cancellationHelperMatchesCancellationErrorAndURLErrorCancelled() {
-        #expect(isNewsRequestCancellation(CancellationError()))
-        #expect(isNewsRequestCancellation(URLError(.cancelled)))
-        #expect(!isNewsRequestCancellation(URLError(.notConnectedToInternet)))
     }
 }
 

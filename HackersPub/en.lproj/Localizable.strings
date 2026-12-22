@@ -242,7 +242,6 @@
 "news.opinions.count" = "%d opinions";
 "news.lastActive" = "Last active: %@";
 "news.firstShared" = "First shared: %@";
-"news.shareLink" = "Write Note with Link";
 "news.composeLink" = "Write Note with Link";
 "news.openLink" = "Open Link";
 "news.source.local" = "%d from Hackers' Pub";
@@ -252,7 +251,6 @@
 "news.moderation.demote" = "Demote";
 "news.moderation.bury" = "Bury";
 "news.moderation.clear" = "Clear Penalty";
-"news.moderation.failed" = "Failed to update news moderation.";
 "news.moderation.error.title" = "News Moderation Error";
 "news.moderation.missingResult" = "Couldn't confirm the change. Please try again.";
 "news.moderation.notAuthenticated" = "Sign in to manage News.";
