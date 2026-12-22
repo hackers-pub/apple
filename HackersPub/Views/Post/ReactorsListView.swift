@@ -4,6 +4,7 @@ import SwiftUI
 struct ReactorsListView: View {
     let model: ReactionSheetModel
     let retry: () -> Void
+    let loadMore: (ReactionGroupInfo) -> Void
     let onReactorSelected: (String) -> Void
 
     var body: some View {
@@ -40,7 +41,13 @@ struct ReactorsListView: View {
             } else {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(model.reactions) { reaction in
-                        ReactorsGroupView(reaction: reaction, onReactorSelected: onReactorSelected)
+                        ReactorsGroupView(
+                            group: reaction,
+                            isLoadingMore: model.loadingGroupIDs.contains(reaction.id),
+                            pageError: model.pageErrors[reaction.id],
+                            loadMore: { loadMore(reaction) },
+                            onReactorSelected: onReactorSelected
+                        )
                     }
                 }
             }

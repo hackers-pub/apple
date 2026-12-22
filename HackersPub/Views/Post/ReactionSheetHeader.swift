@@ -11,7 +11,8 @@ struct ReactionSheetHeader: View {
             Spacer()
 
             Button(action: close) {
-                Image(systemName: "xmark")
+                Label(ReactionL10n.close, systemImage: "xmark")
+                    .labelStyle(.iconOnly)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.primary)
                     .padding(8)
@@ -23,7 +24,6 @@ struct ReactionSheetHeader: View {
                     .minimumHitTarget()
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(ReactionL10n.close)
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)

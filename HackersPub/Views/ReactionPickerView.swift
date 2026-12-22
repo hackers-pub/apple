@@ -30,7 +30,53 @@ struct ReactionGroupSnapshot: Identifiable, Hashable {
     var viewerHasReacted: Bool
 }
 
+extension ReactionIdentity {
+    /// The emoji, or the shortcode of a custom one.
+    var name: String {
+        switch self {
+        case let .unicode(emoji): emoji
+        case let .custom(_, shortcode, _): shortcode
+        }
+    }
+}
+
+extension ReactionGroupSnapshot {
+    /// `nil` for a group that names no emoji.
+    var reaction: ReactionIdentity? {
+        if let emoji {
+            return .unicode(emoji)
+        }
+        let prefix = "custom:"
+        guard id.hasPrefix(prefix) else { return nil }
+        return .custom(
+            id: String(id.dropFirst(prefix.count)),
+            shortcode: customEmojiName ?? "",
+            imageURL: customEmojiImageUrl.flatMap(URL.init(string:))
+        )
+    }
+}
+
 enum ReactionGroupIndex {
+    /// Reactions outside the picker's own emoji that the viewer can add or take back.
+    /// The server accepts any custom emoji, but no other standard ones.
+    static func otherGroups(in groups: [ReactionGroupSnapshot]) -> [ReactionGroupSnapshot] {
+        let supported = Set(supportedReactionEmojis.map(canonicalEmojiKey))
+        return groups.filter { group in
+            guard let emoji = group.emoji else { return group.reaction != nil }
+            return group.viewerHasReacted && !supported.contains(canonicalEmojiKey(emoji))
+        }
+    }
+
+    static func viewerHasReacted(
+        with reaction: ReactionIdentity,
+        in groups: [ReactionGroupSnapshot]
+    ) -> Bool {
+        switch reaction {
+        case let .unicode(emoji): viewerHasReacted(to: emoji, in: groups)
+        case .custom: groups.contains { $0.id == reaction.key && $0.viewerHasReacted }
+        }
+    }
+
     static func standardGroupsByEmoji(
         _ groups: [ReactionGroupSnapshot]
     ) -> [String: ReactionGroupSnapshot] {

@@ -1,20 +1,21 @@
 import SwiftUI
 
 struct ReactionEmojiButton: View {
-    let emoji: String
+    let reaction: ReactionIdentity
     let count: Int
     let isSelected: Bool
     let isDisabled: Bool
-    let action: () -> Void
+    let toggle: (ReactionIdentity) -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            toggle(reaction)
+        } label: {
             VStack(spacing: 3) {
-                Text(emoji)
-                    .font(.title3)
+                ReactionIcon(reaction: reaction)
 
                 Text(count, format: .number)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -29,7 +30,7 @@ struct ReactionEmojiButton: View {
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.55 : 1)
         .accessibilityLabel(
-            String(format: isSelected ? ReactionL10n.removeFormat : ReactionL10n.addFormat, emoji)
+            String(format: isSelected ? ReactionL10n.removeFormat : ReactionL10n.addFormat, reaction.name)
         )
         .accessibilityValue(count.formatted())
         .accessibilityAddTraits(isSelected ? .isSelected : [])

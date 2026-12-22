@@ -13,8 +13,6 @@ struct ReactionSheet: View {
     @State private var model = ReactionSheetModel()
 
     var body: some View {
-        let groups = ReactionGroupIndex.standardGroupsByEmoji(entry.reactionGroups ?? [])
-
         VStack(spacing: 0) {
             ReactionSheetHeader(close: close)
 
@@ -22,7 +20,7 @@ struct ReactionSheet: View {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     if let failure = model.failedReaction {
                         ReactionErrorFeedback(message: failure.message, retryTitle: PostL10n.retry) {
-                            toggle(failure.emoji)
+                            toggle(failure.reaction)
                         }
                     }
 
@@ -31,10 +29,15 @@ struct ReactionSheet: View {
                             .font(.subheadline)
                             .fontWeight(.semibold)
 
-                        ReactionPickerGrid(groups: groups, isDisabled: isSubmitting, toggle: toggle)
+                        ReactionPickerGrid(groups: entry.reactionGroups ?? [], isDisabled: isSubmitting, toggle: toggle)
                     }
 
-                    ReactorsListView(model: model, retry: reload, onReactorSelected: onReactorSelected)
+                    ReactorsListView(
+                        model: model,
+                        retry: reload,
+                        loadMore: loadMoreReactors,
+                        onReactorSelected: onReactorSelected
+                    )
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
@@ -55,13 +58,19 @@ struct ReactionSheet: View {
         }
     }
 
-    private func toggle(_ emoji: String) {
+    private func loadMoreReactors(of group: ReactionGroupInfo) {
+        Task {
+            await model.loadMoreReactors(of: group.id, postID: entry.postID)
+        }
+    }
+
+    private func toggle(_ reaction: ReactionIdentity) {
         guard !isSubmitting else { return }
         isSubmitting = true
         // Ties the reaction to the account that is signed in now.
         Task.immediate {
             await model.toggle(
-                emoji,
+                reaction,
                 on: entry,
                 isAuthenticated: authManager.isAuthenticated,
                 actions: actions,

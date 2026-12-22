@@ -1,20 +1,19 @@
-import Kingfisher
 import SwiftUI
 
 /// One reaction and the people who used it.
 struct ReactorsGroupView: View {
-    let reaction: ReactionGroupInfo
+    let group: ReactionGroupInfo
+    let isLoadingMore: Bool
+    let pageError: UserFacingError?
+    let loadMore: () -> Void
     let onReactorSelected: (String) -> Void
-
-    @Environment(\.displayScale) private var displayScale
-    @ScaledMetric(relativeTo: .title3) private var iconSize = 28.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                icon
+                ReactionIcon(reaction: group.reaction)
 
-                Text(reaction.totalCount, format: .number)
+                Text(group.totalCount, format: .number)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -24,10 +23,10 @@ struct ReactorsGroupView: View {
             .padding(.top, 12)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityLabel(String(format: ReactionL10n.reactedWithFormat, reaction.emoji))
-            .accessibilityValue(reaction.totalCount.formatted())
+            .accessibilityLabel(title)
+            .accessibilityValue(group.totalCount.formatted())
 
-            if reaction.reactors.isEmpty {
+            if group.reactors.isEmpty {
                 Text(NSLocalizedString("reaction.reactors.notLoaded", comment: "Reactors unavailable message"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -35,7 +34,7 @@ struct ReactorsGroupView: View {
                     .padding(.bottom, 12)
             } else {
                 LazyVStack(spacing: 0) {
-                    ForEach(reaction.reactors) { reactor in
+                    ForEach(group.reactors) { reactor in
                         VStack(spacing: 0) {
                             Button {
                                 onReactorSelected(reactor.handle)
@@ -51,11 +50,15 @@ struct ReactorsGroupView: View {
                             }
                             .buttonStyle(.plain)
 
-                            if reactor.id != reaction.reactors.last?.id {
+                            if reactor.id != group.reactors.last?.id {
                                 Divider()
                                     .padding(.leading, 46)
                             }
                         }
+                    }
+
+                    if group.nextCursor != nil {
+                        footer
                     }
                 }
                 .padding(.horizontal, 12)
@@ -66,21 +69,36 @@ struct ReactorsGroupView: View {
         .clipShape(.rect(cornerRadius: 8))
     }
 
-    @ViewBuilder
-    private var icon: some View {
-        if let customEmojiUrl = reaction.customEmojiUrl, let url = URL(string: customEmojiUrl) {
-            KFImage(url)
-                .placeholder {
-                    Text(reaction.emoji)
-                        .font(.title3)
+    /// A button, because several groups in one list cannot all load at its end.
+    private var footer: some View {
+        VStack(spacing: 4) {
+            if let pageError {
+                Text(pageError.localizedDescription)
+                    .font(.footnote)
+                    .foregroundStyle(.secondaryText)
+                    .multilineTextAlignment(.center)
+            }
+            Button(action: loadMore) {
+                Text(
+                    pageError == nil
+                        ? NSLocalizedString("paging.loadMore", comment: "Load the next page")
+                        : PostL10n.retry
+                )
+                .opacity(isLoadingMore ? 0 : 1)
+                .overlay {
+                    if isLoadingMore {
+                        ProgressView()
+                    }
                 }
-                .downsampled(toPoints: CGSize(width: iconSize, height: iconSize), scale: displayScale)
-                .resizable()
-                .scaledToFit()
-                .frame(width: iconSize, height: iconSize)
-        } else {
-            Text(reaction.emoji)
-                .font(.title3)
+                .minimumHitTarget()
+            }
+            .disabled(isLoadingMore)
+            .accessibilityHint(title)
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var title: String {
+        String(format: ReactionL10n.reactedWithFormat, group.reaction.name)
     }
 }

@@ -224,13 +224,18 @@ struct PostAccessibilityTests {
         let group = ReactionGroupSnapshot(
             id: "heart", emoji: "❤️", customEmojiName: nil, customEmojiImageUrl: nil, totalCount: 3, viewerHasReacted: true
         )
+        let custom = ReactionGroupSnapshot(
+            id: "custom:parrot", emoji: nil, customEmojiName: "party_parrot", customEmojiImageUrl: nil, totalCount: 2,
+            viewerHasReacted: true
+        )
+        var toggled: [ReactionIdentity] = []
         let host = try PostViewHost(
-            ReactionPickerGrid(groups: ["❤️": group], isDisabled: false) { _ in },
+            ReactionPickerGrid(groups: [group, custom], isDisabled: false) { toggled.append($0) },
             width: 320,
             textSize: textSize
         )
         defer { host.close() }
-        try await host.settle { host.buttons.count == supportedReactionEmojis.count }
+        try await host.settle { host.buttons.count == supportedReactionEmojis.count + 1 }
         #expect(host.buttons.allSatisfy {
             $0.accessibilityFrame.width >= Self.minimumTarget && $0.accessibilityFrame.height >= Self.minimumTarget
         })
@@ -238,8 +243,12 @@ struct PostAccessibilityTests {
         #expect(heart.accessibilityLabel == String(format: ReactionL10n.removeFormat, "❤️"))
         #expect(heart.accessibilityValue == "3")
         #expect(heart.accessibilityTraits.contains(.selected))
-        #expect(host.buttons.last?.accessibilityLabel == String(format: ReactionL10n.addFormat, "👀"))
-        #expect(host.buttons.last?.accessibilityTraits.contains(.selected) == false)
+        let eyes = try #require(host.element(label: String(format: ReactionL10n.addFormat, "👀")))
+        #expect(!eyes.accessibilityTraits.contains(.selected))
+        let parrot = try #require(host.buttons.last)
+        #expect(parrot.accessibilityLabel == String(format: ReactionL10n.removeFormat, "party_parrot"))
+        #expect(parrot.accessibilityActivate())
+        #expect(toggled == [.custom(id: "parrot", shortcode: "party_parrot", imageURL: nil)])
     }
 
     @Test("Small buttons of the sheets have large targets", arguments: textSizes)
