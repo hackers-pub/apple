@@ -22,6 +22,7 @@ struct HTMLMediaIdentityTests {
         #expect(ids == ["photo", "photo#3", "photo#2"])
         #expect(Set(ids).count == ids.count)
         #expect(disambiguated.map(\.url) == items.map(\.url))
+        #expect(HTMLMediaPager.initialIndex(for: disambiguated[1], in: disambiguated) == 1)
     }
 
     @Test
@@ -46,6 +47,7 @@ struct HTMLMediaIdentityTests {
 
         #expect(plan.media.map(\.id) == ["photo", "photo#3", "photo#2"])
         #expect(plan.media.map(\.id) == MediaItem.disambiguatedItems(items).map(\.id))
+        #expect(plan.media.map(\.item.id) == items.map(\.id))
     }
 
     @Test

@@ -7,6 +7,9 @@ enum HTMLVisibleTextFallback {
     struct ScanResult {
         let text: String
         let unsafeTagPrefixCharactersInspected: Int
+        /// Bytes and memo entries visited while searching for tag ends and for
+        /// the closing tag of script and style blocks.
+        let tagEndVisits: Int
     }
 
     static func text(from html: String) -> String {
@@ -20,6 +23,7 @@ enum HTMLVisibleTextFallback {
         var index = utf8.startIndex
         var tagEndScanner = HTMLUTF8TagEndScanner(utf8: utf8)
         var unsafeTagPrefixCharactersInspected = 0
+        var rawTextVisits = 0
 
         while index < utf8.endIndex {
             if utf8[index] != HTMLASCII.lessThan {
@@ -46,7 +50,8 @@ enum HTMLVisibleTextFallback {
                     named: unsafeName,
                     in: html,
                     from: index,
-                    tagEndScanner: &tagEndScanner
+                    tagEndScanner: &tagEndScanner,
+                    rawTextVisits: &rawTextVisits
                 )
                 appendSeparator(to: &outputBytes)
                 continue
@@ -72,7 +77,8 @@ enum HTMLVisibleTextFallback {
             .joined(separator: " ")
         return ScanResult(
             text: text,
-            unsafeTagPrefixCharactersInspected: unsafeTagPrefixCharactersInspected
+            unsafeTagPrefixCharactersInspected: unsafeTagPrefixCharactersInspected,
+            tagEndVisits: tagEndScanner.visitCount + rawTextVisits
         )
     }
 
@@ -148,15 +154,20 @@ enum HTMLVisibleTextFallback {
         named name: String,
         in html: String,
         from start: String.Index,
-        tagEndScanner: inout HTMLUTF8TagEndScanner
+        tagEndScanner: inout HTMLUTF8TagEndScanner,
+        rawTextVisits: inout Int
     ) -> String.Index {
         let utf8 = html.utf8
         guard let openingEnd = tagEndScanner.tagEnd(from: utf8.index(after: start)) else {
             return utf8.endIndex
         }
         let contentStart = utf8.index(after: openingEnd)
-        return HTMLRawTextScanner.indexAfterClosingTag(named: name, in: html, from: contentStart)
-            ?? utf8.endIndex
+        return HTMLRawTextScanner.indexAfterClosingTag(
+            named: name,
+            in: html,
+            from: contentStart,
+            visitCount: &rawTextVisits
+        ) ?? utf8.endIndex
     }
 
     private static func appendSeparator(to outputBytes: inout [UInt8]) {

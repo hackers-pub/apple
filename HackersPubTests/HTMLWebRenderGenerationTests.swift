@@ -356,18 +356,6 @@ struct HTMLWebRenderGenerationTests {
         #expect(HTMLHeightCache.shared.height(for: keyAt480) == 160)
     }
 
-    @Test
-    func measurementScriptReportsTheMeasuredLayoutWidth() {
-        let source = HTMLWebViewScriptBuilder.source(
-            suppressLongPressInteractions: false,
-            pressToTapThresholdMs: 450,
-            renderGeneration: 9
-        )
-
-        #expect(source.contains("width: measuredLayoutWidth()"))
-        #expect(source.contains("function measuredLayoutWidth()"))
-    }
-
     /// R6: a fractional resize from 320 to 320 2/3 keeps the render generation
     /// but moves the cache key from the 320 bucket to the 321 bucket, so a
     /// height measured at 320 must not be applied or cached under 321.

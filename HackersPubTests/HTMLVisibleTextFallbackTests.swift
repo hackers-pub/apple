@@ -85,29 +85,4 @@ struct HTMLVisibleTextFallbackTests {
         let text = HTMLVisibleTextFallback.text(from: "<p>👨‍👩‍👧\u{00A0}  🏳️‍🌈</p>")
         #expect(Array(text.utf8) == Array("👨‍👩‍👧 🏳️‍🌈".utf8))
     }
-
-    @Test
-    func handlesAdversarialUnclosedTagInputsInLinearTime() {
-        let clock = ContinuousClock()
-        let elapsed = clock.measure {
-            let strayLessThan = String(repeating: "<", count: 32_000)
-            #expect(HTMLVisibleTextFallback.text(from: strayLessThan) == strayLessThan)
-
-            let strayWithClose = strayLessThan + ">"
-            #expect(HTMLVisibleTextFallback.text(from: strayWithClose) == strayWithClose)
-
-            let unclosedTags = String(repeating: "<a ", count: 12_000)
-            let unclosedResult = HTMLVisibleTextFallback.text(from: unclosedTags)
-            #expect(unclosedResult.hasPrefix("<a "))
-
-            let quoteHidingClose = String(repeating: "<a ", count: 12_000) + "\" >"
-            let quoteHidingResult = HTMLVisibleTextFallback.text(from: quoteHidingClose)
-            #expect(quoteHidingResult.hasPrefix("<a "))
-
-            let rawTextUnclosedClose = "Before <script>" + String(repeating: "</script ", count: 12_000)
-            #expect(HTMLVisibleTextFallback.text(from: rawTextUnclosedClose) == "Before")
-        }
-
-        #expect(elapsed < .seconds(2))
-    }
 }

@@ -158,6 +158,9 @@ struct HTMLUTF8TagEndScanner {
     private var noGreaterThanFrom: String.Index?
     private var memoizedRuns: [Run]?
     private var runCursor = 0
+    /// Bytes and memo entries visited so far, so tests can assert linear work
+    /// without relying on wall-clock timing.
+    private(set) var visitCount = 0
 
     init(utf8: String.UTF8View) {
         self.utf8 = utf8
@@ -182,6 +185,7 @@ struct HTMLUTF8TagEndScanner {
         var sawGreaterThan = false
 
         while index < utf8.endIndex {
+            visitCount += 1
             let byte = utf8[index]
             if let activeQuote = quote {
                 if byte == activeQuote {
@@ -208,7 +212,7 @@ struct HTMLUTF8TagEndScanner {
         return lookupMemoizedTagEnd(at: scanStart, in: runs)
     }
 
-    private func buildMemoizedRuns(from minIndex: String.Index) -> [Run] {
+    private mutating func buildMemoizedRuns(from minIndex: String.Index) -> [Run] {
         var unquotedEnd: String.Index?
         var doubleQuotedEnd: String.Index?
         var singleQuotedEnd: String.Index?
@@ -216,6 +220,7 @@ struct HTMLUTF8TagEndScanner {
 
         var index = utf8.endIndex
         while index > minIndex {
+            visitCount += 1
             let previous = utf8.index(before: index)
             let byte = utf8[previous]
             let previousUnquotedEnd = unquotedEnd
@@ -252,6 +257,7 @@ struct HTMLUTF8TagEndScanner {
         }
         while runCursor + 1 < runs.count, runs[runCursor + 1].start <= scanStart {
             runCursor += 1
+            visitCount += 1
         }
         return runs[runCursor].tagEnd
     }
@@ -263,19 +269,29 @@ enum HTMLRawTextScanner {
         in html: String,
         from start: String.Index
     ) -> String.Index? {
+        var visitCount = 0
+        return indexAfterClosingTag(named: name, in: html, from: start, visitCount: &visitCount)
+    }
+
+    /// Adds the bytes visited while searching to `visitCount`.
+    static func indexAfterClosingTag(
+        named name: String,
+        in html: String,
+        from start: String.Index,
+        visitCount: inout Int
+    ) -> String.Index? {
         let utf8 = html.utf8
         var searchIndex = start
 
         while searchIndex < utf8.endIndex {
-            guard let candidate = utf8[searchIndex...].firstIndex(of: HTMLASCII.lessThan) else {
-                break
-            }
+            let candidate = utf8[searchIndex...].firstIndex(of: HTMLASCII.lessThan)
+            visitCount += utf8.distance(from: searchIndex, to: candidate ?? utf8.endIndex)
+            guard let candidate else { break }
 
             if let boundaryIndex = closingTagBoundaryIndex(named: name, in: utf8, at: candidate) {
-                guard let tagEnd = utf8[boundaryIndex...].firstIndex(of: HTMLASCII.greaterThan) else {
-                    return nil
-                }
-                return utf8.index(after: tagEnd)
+                let tagEnd = utf8[boundaryIndex...].firstIndex(of: HTMLASCII.greaterThan)
+                visitCount += utf8.distance(from: boundaryIndex, to: tagEnd ?? utf8.endIndex)
+                return tagEnd.map { utf8.index(after: $0) }
             }
 
             searchIndex = utf8.index(after: candidate)

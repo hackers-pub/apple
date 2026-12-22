@@ -11,8 +11,6 @@ struct HTMLReadMoreRendererTests {
             .htmlTruncatedContent(maxLength: 4, readMoreText: "Read more")
 
         #expect(truncated.readMoreText == "Read more")
-        #expect(!truncated.html.contains(HTMLReadMoreMarker.start))
-        #expect(!truncated.html.contains(HTMLReadMoreMarker.end))
 
         let rendered = try await HTMLTextRenderer.attributedString(
             cacheKey: UUID().uuidString,
@@ -50,7 +48,7 @@ struct HTMLReadMoreRendererTests {
     func untrustedReadMoreMarkersAndEntitiesAreNotStyledAsReadMoreByDefault() async throws {
         let bodyColor = UIColor(red: 0.18, green: 0.42, blue: 0.27, alpha: 1)
         let payloads = [
-            "Hello \(HTMLReadMoreMarker.start)Fake\(HTMLReadMoreMarker.end)",
+            "Hello \u{E000}Fake\u{E001}",
             "<p>Hello &#xE000;Fake&#xE001;</p>"
         ]
 

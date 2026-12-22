@@ -1,15 +1,14 @@
 import Foundation
 
-/// Builds the app-owned script that measures remote HTML documents. Content
-/// JavaScript stays disabled; this is the only JavaScript allowed in the view.
+/// Builds the app-owned script that measures remote HTML documents and reports
+/// pressed links. Content JavaScript stays disabled; this is the only JavaScript
+/// allowed in the view.
 enum HTMLWebViewScriptBuilder {
     static func source(
         suppressLongPressInteractions: Bool,
-        pressToTapThresholdMs: Int,
         renderGeneration: UInt64
     ) -> String {
         sourceTemplate
-            .replacingOccurrences(of: "__PRESS_TO_TAP_THRESHOLD__", with: String(pressToTapThresholdMs))
             .replacingOccurrences(of: "__RENDER_GENERATION__", with: String(renderGeneration))
             .replacingOccurrences(
                 of: "__SELECTION_SUPPRESSION__",
@@ -85,8 +84,6 @@ enum HTMLWebViewScriptBuilder {
         }
     }
 
-    var pressStartTimestamp = 0;
-    var ignoreClickUntil = 0;
     function closestAnchor(node) {
         var current = node;
         while (current) {
@@ -97,8 +94,7 @@ enum HTMLWebViewScriptBuilder {
         }
         return null;
     }
-    function markPressStart(event) {
-        pressStartTimestamp = Date.now();
+    function reportPressedLink(event) {
         var anchor = closestAnchor(event.target);
         if (anchor && anchor.href) {
             window.webkit.messageHandlers.linkPressHandler.postMessage(anchor.href);
@@ -109,9 +105,9 @@ enum HTMLWebViewScriptBuilder {
     function isInsideLink(node) {
         return closestAnchor(node) !== null;
     }
-    document.addEventListener('touchstart', markPressStart, true);
-    document.addEventListener('pointerdown', markPressStart, true);
-    document.addEventListener('mousedown', markPressStart, true);
+    document.addEventListener('touchstart', reportPressedLink, true);
+    document.addEventListener('pointerdown', reportPressedLink, true);
+    document.addEventListener('mousedown', reportPressedLink, true);
     window.addEventListener('load', reportHeightSoon, true);
     window.addEventListener('resize', reportHeightSoon, true);
 
@@ -160,19 +156,6 @@ enum HTMLWebViewScriptBuilder {
     });
     bindImageHeightListeners(document);
 
-    document.addEventListener('click', function(e) {
-        if (Date.now() < ignoreClickUntil) {
-            return;
-        }
-        if (pressStartTimestamp > 0 && Date.now() - pressStartTimestamp > __PRESS_TO_TAP_THRESHOLD__) {
-            return;
-        }
-        if (isInsideLink(e.target)) {
-            return;
-        }
-        window.webkit.messageHandlers.tapHandler.postMessage('tap');
-        e.preventDefault();
-    }, true);
     __SELECTION_SUPPRESSION__
     resetScrollPosition();
     reportHeightSoon();

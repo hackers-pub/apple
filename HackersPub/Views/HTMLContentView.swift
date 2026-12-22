@@ -1,4 +1,3 @@
-import SafariServices
 import SwiftUI
 import UIKit
 
@@ -179,15 +178,10 @@ struct HTMLContentView: View {
                         HTMLWebView(
                             html: html,
                             height: richHeightBinding(for: html),
-                            onTap: onTap,
                             authManager: authManager,
                             navigationCoordinator: navigationCoordinator,
                             externalURLRouter: externalURLRouter,
-                            suppressLongPressInteractions: suppressLongPressInteractions,
-                            sneakPeekPostId: sneakPeekPostId,
-                            sneakPeekActorHandle: sneakPeekActorHandle,
-                            sneakPeekShareURL: sneakPeekShareURL,
-                            onLinkPressStateChange: nil
+                            suppressLongPressInteractions: suppressLongPressInteractions
                         )
                         .id(plan.contentIdentity)
                         .frame(height: richContentHeight > 0 ? richContentHeight : estimatedMinHeight)
@@ -334,93 +328,6 @@ struct HTMLContentView: View {
         } message: {
             Text(mediaActionMessage ?? "")
         }
-    }
-
-    private func openLink(_ url: URL) {
-        guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return }
-
-        switch RendererLinkRoutingPolicy.action(for: url, hasNavigationCoordinator: true) {
-        case .consumeOwnedScheme:
-            return
-        case .inAppBrowser:
-            externalURLRouter.openInApp(url)
-        case .external:
-            externalURLRouter.open(url)
-        case .deepLink:
-            DeepLinkNavigator.open(
-                url,
-                authManager: authManager,
-                navigationCoordinator: navigationCoordinator,
-                externalURLRouter: externalURLRouter
-            )
-        }
-    }
-
-    private func makePostContextMenuConfiguration() -> UIContextMenuConfiguration? {
-        guard let sneakPeekPostId else { return nil }
-
-        return UIContextMenuConfiguration(
-            identifier: nil,
-            previewProvider: {
-                let preview = PostDetailView(postId: sneakPeekPostId)
-                    .frame(width: 360, height: 560)
-                    .ignoresSafeArea()
-                    .environment(authManager)
-                    .environment(navigationCoordinator)
-                    .environment(externalURLRouter)
-                    .environmentObject(FontSettingsManager.shared)
-                let controller = UIHostingController(rootView: preview)
-                controller.view.backgroundColor = .systemBackground
-                controller.view.insetsLayoutMarginsFromSafeArea = false
-                controller.view.directionalLayoutMargins = .zero
-                return controller
-            },
-            actionProvider: { _ in
-                makePostContextMenu()
-            }
-        )
-    }
-
-    private func makePostContextMenu() -> UIMenu {
-        var children: [UIMenuElement] = []
-
-        if let sneakPeekShareURL {
-            let shareAction = UIAction(
-                title: NSLocalizedString("sneakpeek.action.sharePost", comment: "Share post"),
-                image: UIImage(systemName: "square.and.arrow.up")
-            ) { _ in
-                presentShareSheet(items: [sneakPeekShareURL])
-            }
-            children.append(shareAction)
-        }
-
-        return UIMenu(children: children)
-    }
-
-    private func makeLinkContextMenuConfiguration(url: URL) -> UIContextMenuConfiguration {
-        UIContextMenuConfiguration(
-            identifier: nil,
-            previewProvider: {
-                SafariPreviewPolicy.url(for: url).map { SFSafariViewController(url: $0) }
-            },
-            actionProvider: { _ in
-                let openAction = UIAction(
-                    title: NSLocalizedString("sneakpeek.action.openLink", comment: "Open link"),
-                    image: UIImage(systemName: "safari")
-                ) { _ in
-                    openLink(url)
-                }
-
-                let shareAction = UIAction(
-                    title: NSLocalizedString("sneakpeek.action.shareLink", comment: "Share link"),
-                    image: UIImage(systemName: "square.and.arrow.up")
-                ) { _ in
-                    presentShareSheet(items: [url])
-                }
-
-                return UIMenu(children: [openAction, shareAction])
-            }
-        )
     }
 
     private func saveImage(_ item: MediaItem) {

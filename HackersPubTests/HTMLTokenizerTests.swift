@@ -114,36 +114,4 @@ struct HTMLTokenizerTests {
             .text("\u{0301}")
         ])
     }
-
-    @Test func tokenizerHandlesAdversarialUnclosedTagInputsInLinearTime() {
-        let clock = ContinuousClock()
-        let elapsed = clock.measure {
-            let strayLessThan = String(repeating: "<", count: 32_000)
-            let strayTokens = HTMLTokenizer.tokenize(strayLessThan)
-            #expect(strayTokens.count == 32_000)
-
-            let strayWithClose = strayLessThan + ">"
-            let strayWithCloseTokens = HTMLTokenizer.tokenize(strayWithClose)
-            #expect(strayWithCloseTokens.count == 32_001)
-            #expect(strayWithCloseTokens.last == .text(">"))
-
-            let unclosedTags = String(repeating: "<a ", count: 12_000)
-            let unclosedTagTokens = HTMLTokenizer.tokenize(unclosedTags)
-            #expect(unclosedTagTokens.count == 24_000)
-
-            let contiguousPseudoTags = String(repeating: "<a", count: 12_000)
-            let contiguousTokens = HTMLTokenizer.tokenize(contiguousPseudoTags)
-            #expect(contiguousTokens.count == 24_000)
-
-            let unclosedQuotedTags = String(repeating: "<a x=\"", count: 12_001) + ">"
-            let unclosedQuotedTokens = HTMLTokenizer.tokenize(unclosedQuotedTags)
-            #expect(!unclosedQuotedTokens.isEmpty)
-
-            let quoteHidingClose = String(repeating: "<a ", count: 12_000) + "\" >"
-            let quoteHidingCloseTokens = HTMLTokenizer.tokenize(quoteHidingClose)
-            #expect(quoteHidingCloseTokens.first == .text("<"))
-        }
-
-        #expect(elapsed < .seconds(2))
-    }
 }

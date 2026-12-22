@@ -59,6 +59,9 @@ enum HTMLServerContentSanitizer {
         /// cost one comparison per scanned entry, which an unmatched close
         /// spends on the whole stack.
         var closeLookupComparisons = 0
+        /// Bytes and memo entries visited while searching for tag ends and for
+        /// the closing tag of discarded elements.
+        var tagEndVisits = 0
     }
 
     /// Open allowed elements in document order plus a per-name count, so an
@@ -169,6 +172,7 @@ enum HTMLServerContentSanitizer {
         }
 
         openTagStack.closeAll(into: &outputBytes, metrics: &metrics)
+        metrics.tagEndVisits += tagEndScanner.visitCount
 
         return String(decoding: outputBytes, as: UTF8.self)
     }
@@ -201,7 +205,7 @@ enum HTMLServerContentSanitizer {
     ) -> String.Index {
         if discardContentsTags.contains(tag.name) {
             guard !tag.isClosing, !voidTags.contains(tag.name) else { return tagEnd }
-            return indexAfterDiscardedElement(named: tag.name, in: html, from: tagEnd)
+            return indexAfterDiscardedElement(named: tag.name, in: html, from: tagEnd, metrics: &metrics)
         }
 
         guard !discardOnlyTags.contains(tag.name), allowedTags.contains(tag.name) else {
@@ -538,9 +542,15 @@ enum HTMLServerContentSanitizer {
     private static func indexAfterDiscardedElement(
         named name: String,
         in html: String,
-        from start: String.Index
+        from start: String.Index,
+        metrics: inout WorkMetrics
     ) -> String.Index {
-        HTMLRawTextScanner.indexAfterClosingTag(named: name, in: html, from: start) ?? html.utf8.endIndex
+        HTMLRawTextScanner.indexAfterClosingTag(
+            named: name,
+            in: html,
+            from: start,
+            visitCount: &metrics.tagEndVisits
+        ) ?? html.utf8.endIndex
     }
 
     private static func skipWhitespace(

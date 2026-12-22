@@ -2,7 +2,7 @@ import WebKit
 
 @MainActor
 enum HTMLWebViewLifecycle {
-    static let messageHandlerNames = ["tapHandler", "linkPressHandler", "heightHandler"]
+    static let messageHandlerNames = ["linkPressHandler", "heightHandler"]
 
     static func dismantle(_ webView: WKWebView) {
         webView.stopLoading()

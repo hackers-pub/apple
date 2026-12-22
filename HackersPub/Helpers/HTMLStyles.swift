@@ -210,14 +210,6 @@ enum HTMLStyles {
             .replacingOccurrences(of: "{{fontFamily}}", with: fontFamily)
     }
 
-    /// Default CSS using system body font size
-    @MainActor
-    static var defaultCSS: String {
-        let fontSettings = FontSettingsManager.shared
-        let fontSize = fontSettings.scaledSize(for: .body)
-        return generateCSS(fontSize: fontSize, fontFamily: fontSettings.cssFontFamily)
-    }
-
     /// Compose preview CSS using custom font settings
     @MainActor
     static var composePreviewCSS: String {

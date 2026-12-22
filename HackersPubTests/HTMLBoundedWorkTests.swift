@@ -79,4 +79,75 @@ struct HTMLBoundedWorkTests {
         #expect(tokens == [.text("after"), .text("tail")])
         #expect(metrics.processingInstructionTerminatorBytes <= 40)
     }
+
+    /// Inputs that make a scanner search the rest of the document at every tag.
+    /// Rescanning costs length * length / 2 visits; with the memo each byte is
+    /// visited by one failed scan, one memo pass and one lookup pass.
+    static let unclosedTagInputs = [
+        String(repeating: "<", count: 32_000),
+        String(repeating: "<", count: 32_000) + ">",
+        String(repeating: "<a ", count: 12_000),
+        String(repeating: "<a", count: 12_000),
+        String(repeating: "<a x=\"", count: 12_001) + ">",
+        String(repeating: "<a ", count: 12_000) + "\" >",
+        "<p>Before</p><script>" + String(repeating: "</script ", count: 12_000)
+    ]
+
+    @Test(arguments: unclosedTagInputs.indices)
+    func scannersVisitUnclosedTagsALinearNumberOfTimes(_ index: Int) {
+        let input = Self.unclosedTagInputs[index]
+        let limit = input.utf8.count * 4
+
+        var sanitizerMetrics = HTMLServerContentSanitizer.WorkMetrics()
+        _ = HTMLServerContentSanitizer.sanitize(input, metrics: &sanitizerMetrics)
+        #expect(sanitizerMetrics.tagEndVisits <= limit)
+
+        var tokenizerMetrics = HTMLTokenizer.WorkMetrics()
+        _ = HTMLTokenizer.tokenize(input, metrics: &tokenizerMetrics)
+        #expect(tokenizerMetrics.tagEndVisits <= limit)
+
+        #expect(HTMLVisibleTextFallback.scan(input).tagEndVisits <= limit)
+    }
+
+    @Test
+    func tagEndVisitsCountTheBytesOfAnUnclosedTag() {
+        let input = "<a " + String(repeating: "x", count: 100)
+
+        var sanitizerMetrics = HTMLServerContentSanitizer.WorkMetrics()
+        _ = HTMLServerContentSanitizer.sanitize(input, metrics: &sanitizerMetrics)
+        var tokenizerMetrics = HTMLTokenizer.WorkMetrics()
+        _ = HTMLTokenizer.tokenize(input, metrics: &tokenizerMetrics)
+
+        #expect(sanitizerMetrics.tagEndVisits >= 100)
+        #expect(tokenizerMetrics.tagEndVisits >= 100)
+        #expect(HTMLVisibleTextFallback.scan(input).tagEndVisits >= 100)
+    }
+
+    @Test
+    func unclosedTagsKeepTheirVisibleTextAndNeverBecomeMarkup() {
+        let strayLessThan = String(repeating: "<", count: 32_000)
+        #expect(HTMLServerContentSanitizer.sanitize(strayLessThan) == String(repeating: "&lt;", count: 32_000))
+        #expect(HTMLServerContentSanitizer.sanitize(strayLessThan + ">").hasSuffix("&lt;>"))
+        #expect(HTMLTokenizer.tokenize(strayLessThan).count == 32_000)
+        #expect(HTMLTokenizer.tokenize(strayLessThan + ">").last == .text(">"))
+        #expect(HTMLVisibleTextFallback.text(from: strayLessThan) == strayLessThan)
+        #expect(HTMLVisibleTextFallback.text(from: strayLessThan + ">") == strayLessThan + ">")
+
+        let unclosedTags = String(repeating: "<a ", count: 12_000)
+        #expect(HTMLTokenizer.tokenize(unclosedTags).count == 24_000)
+        #expect(HTMLTokenizer.tokenize(String(repeating: "<a", count: 12_000)).count == 24_000)
+        for input in [unclosedTags, unclosedTags + "\" >"] {
+            #expect(!HTMLServerContentSanitizer.sanitize(input).contains("<a "))
+            #expect(HTMLTokenizer.tokenize(input).first == .text("<"))
+            #expect(HTMLVisibleTextFallback.text(from: input).hasPrefix("<a "))
+        }
+
+        let unclosedQuotes = String(repeating: "<a x=\"", count: 12_001) + ">"
+        #expect(!HTMLServerContentSanitizer.sanitize(unclosedQuotes).isEmpty)
+        #expect(!HTMLTokenizer.tokenize(unclosedQuotes).isEmpty)
+
+        let unclosedScript = "<p>Before</p><script>" + String(repeating: "</script ", count: 12_000)
+        #expect(HTMLServerContentSanitizer.sanitize(unclosedScript) == "<p>Before</p>")
+        #expect(HTMLVisibleTextFallback.text(from: unclosedScript) == "Before")
+    }
 }

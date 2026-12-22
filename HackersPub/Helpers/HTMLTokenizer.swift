@@ -23,6 +23,8 @@ enum HTMLTokenizer {
         /// Bytes examined while searching for a processing-instruction `?>`
         /// terminator.
         var processingInstructionTerminatorBytes = 0
+        /// Bytes and memo entries visited while searching for tag ends.
+        var tagEndVisits = 0
     }
 
     /// Per-document memo for ignored-markup terminators. Once `?>` is known to
@@ -44,7 +46,10 @@ enum HTMLTokenizer {
         var cursor = utf8.startIndex
         var tagEndScanner = HTMLUTF8TagEndScanner(utf8: utf8)
         var ignoredMarkupState = IgnoredMarkupScanState(metrics: metrics)
-        defer { metrics = ignoredMarkupState.metrics }
+        defer {
+            metrics = ignoredMarkupState.metrics
+            metrics.tagEndVisits += tagEndScanner.visitCount
+        }
 
         while cursor < utf8.endIndex {
             switch utf8[cursor] {

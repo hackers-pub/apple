@@ -223,35 +223,4 @@ struct HTMLRenderingSecurityTests {
             ) == "<p>A<br>B<hr><img src=\"https://example.com/a.png\"></p>"
         )
     }
-
-    @Test
-    func sanitizerHandlesAdversarialUnclosedTagInputsInLinearTime() {
-        let clock = ContinuousClock()
-        let elapsed = clock.measure {
-            let strayLessThan = String(repeating: "<", count: 32_000)
-            let strayResult = HTMLServerContentSanitizer.sanitize(strayLessThan)
-            #expect(strayResult.utf8.count == 32_000 * 4)
-
-            let strayWithClose = strayLessThan + ">"
-            let strayWithCloseResult = HTMLServerContentSanitizer.sanitize(strayWithClose)
-            #expect(strayWithCloseResult.hasSuffix(">"))
-
-            let unclosedTags = String(repeating: "<a ", count: 12_000)
-            let unclosedTagsResult = HTMLServerContentSanitizer.sanitize(unclosedTags)
-            #expect(!unclosedTagsResult.contains("<a "))
-
-            let unclosedQuotedTags = String(repeating: "<a x=\"", count: 12_001) + ">"
-            let unclosedQuotedResult = HTMLServerContentSanitizer.sanitize(unclosedQuotedTags)
-            #expect(!unclosedQuotedResult.isEmpty)
-
-            let quoteHidingClose = String(repeating: "<a ", count: 12_000) + "\" >"
-            let quoteHidingCloseResult = HTMLServerContentSanitizer.sanitize(quoteHidingClose)
-            #expect(!quoteHidingCloseResult.contains("<a "))
-
-            let rawTextUnclosedClose = "<p>Before</p><script>" + String(repeating: "</script ", count: 12_000)
-            #expect(HTMLServerContentSanitizer.sanitize(rawTextUnclosedClose) == "<p>Before</p>")
-        }
-
-        #expect(elapsed < .seconds(2))
-    }
 }

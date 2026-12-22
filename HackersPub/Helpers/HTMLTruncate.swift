@@ -6,21 +6,14 @@ import Foundation
 public struct HTMLTruncateOptions: Sendable {
     public let keepImageTag: Bool
     public let ellipsis: String
-    /// Optional text displayed after the ellipsis when truncation occurs
-    /// (e.g. "Read more").
-    public let readMoreText: String?
 
     public init(
         keepImageTag: Bool = false,
-        ellipsis: String = "\u{2026}",
-        readMoreText: String? = nil
+        ellipsis: String = "\u{2026}"
     ) {
         self.keepImageTag = keepImageTag
         self.ellipsis = ellipsis
-        self.readMoreText = readMoreText
     }
-
-    public static let `default` = HTMLTruncateOptions()
 }
 
 /// Result of truncating HTML while keeping any read-more label out-of-band
@@ -35,12 +28,6 @@ public struct HTMLTruncatedContent: Equatable, Sendable {
     }
 }
 
-/// Private-use characters that must never be interpreted as read-more styling.
-enum HTMLReadMoreMarker {
-    static let start = "\u{E000}"
-    static let end = "\u{E001}"
-}
-
 // MARK: - String Extension
 
 public extension String {
@@ -48,15 +35,8 @@ public extension String {
     ///
     /// The implementation counts only visible text characters (excluding HTML tags)
     /// and closes any open tags after the truncation point. HTML entities such as
-    /// `&amp;` count as a single visible character.
-    func htmlTruncated(limit: Int, options: HTMLTruncateOptions = .default) -> String {
-        guard limit > 0 else { return "" }
-
-        return HTMLSafeTruncator.truncate(html: self, limit: limit, options: options)
-    }
-
-    /// Truncate an HTML string and return any read-more label out-of-band so
-    /// untrusted HTML content never needs private-use marker interpretation.
+    /// `&amp;` count as a single visible character. Any read-more label is returned
+    /// out-of-band, so untrusted HTML cannot spoof it.
     func htmlTruncatedContent(
         maxLength: Int,
         readMoreText: String? = nil,
@@ -70,10 +50,10 @@ public extension String {
         return HTMLSafeTruncator.truncateContent(
             html: self,
             limit: maxLength,
+            readMoreText: readMoreText,
             options: HTMLTruncateOptions(
                 keepImageTag: keepImageTag,
-                ellipsis: ellipsis,
-                readMoreText: readMoreText
+                ellipsis: ellipsis
             )
         )
     }
@@ -85,23 +65,12 @@ public extension String {
 /// counting only visible text towards the limit while preserving the full
 /// tag structure.
 enum HTMLSafeTruncator {
-    /// Truncate *html* so that at most *limit* visible characters remain.
-    static func truncate(html: String, limit: Int, options: HTMLTruncateOptions) -> String {
-        let tokens = HTMLTokenizer.tokenize(html)
-        let visibleLength = visibleTextLength(of: tokens)
-
-        guard visibleLength > limit else {
-            return rebuildSafe(tokens: tokens, options: options)
-        }
-
-        return buildTruncatedOutput(tokens: tokens, limit: limit, options: options)
-    }
-
-    /// Truncate *html* and keep any read-more label out-of-band instead of
-    /// embedding private-use marker characters into the HTML string.
+    /// Truncate *html* so that at most *limit* visible characters remain, and
+    /// keep any read-more label out-of-band.
     static func truncateContent(
         html: String,
         limit: Int,
+        readMoreText: String?,
         options: HTMLTruncateOptions
     ) -> HTMLTruncatedContent {
         let tokens = HTMLTokenizer.tokenize(html)
@@ -114,16 +83,9 @@ enum HTMLSafeTruncator {
             )
         }
 
-        let bodyOptions = HTMLTruncateOptions(
-            keepImageTag: options.keepImageTag,
-            ellipsis: options.ellipsis,
-            readMoreText: nil
-        )
-        let truncatedHTML = buildTruncatedOutput(tokens: tokens, limit: limit, options: bodyOptions)
-        let normalizedReadMore = options.readMoreText.flatMap { $0.isEmpty ? nil : $0 }
         return HTMLTruncatedContent(
-            html: truncatedHTML,
-            readMoreText: normalizedReadMore
+            html: buildTruncatedOutput(tokens: tokens, limit: limit, options: options),
+            readMoreText: readMoreText.flatMap { $0.isEmpty ? nil : $0 }
         )
     }
 }

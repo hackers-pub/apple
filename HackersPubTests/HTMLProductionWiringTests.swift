@@ -395,40 +395,6 @@ struct HTMLProductionWiringTests {
         #expect(coordinator.navigationDecision(for: initialDocument) == .cancel)
     }
 
-    @Test
-    func contentPlanDisambiguatesDuplicateMediaIDsWithoutMutatingItemID() {
-        let first = MediaItem(
-            id: "dup-media",
-            url: "https://example.com/dup.jpg",
-            thumbnailUrl: nil,
-            alt: "first",
-            width: 800,
-            height: 600
-        )
-        let second = MediaItem(
-            id: "dup-media",
-            url: "https://example.com/dup.jpg",
-            thumbnailUrl: nil,
-            alt: "second",
-            width: 800,
-            height: 600
-        )
-        let plan = HTMLContentRenderPlan.make(.init(
-            html: "<p>gallery</p>",
-            media: [first, second],
-            renderMode: .richWebView,
-            renderingContext: .detail,
-            hasTapHandler: false,
-            sneakPeekPostId: nil,
-            sneakPeekShareURL: nil,
-            mediaContainerWidth: 320,
-            displayScale: 2
-        ))
-
-        #expect(plan.media.map(\.id) == ["dup-media", "dup-media#2"])
-        #expect(plan.media.map(\.item.id) == ["dup-media", "dup-media"])
-    }
-
     @Test(arguments: [
         "\u{0600}<a href=\"https://example.com\">grapheme anchor</a>",
         "<A\tHREF = \"https://example.com\">tab anchor</A>",
@@ -510,6 +476,130 @@ struct HTMLProductionWiringTests {
         #expect(router.destination == nil)
         #expect(systemOpener.openedURLs.isEmpty)
     }
+
+    @Test
+    func detailsOpenOnClickAndTheViewGrows() async throws {
+        var measuredHeight: CGFloat = 0
+        let host = RendererViewHost(
+            HTMLWebView(
+                html: "<details><summary>Spoiler</summary><p>one<br>two<br>three<br>four</p></details>",
+                height: Binding(get: { measuredHeight }, set: { measuredHeight = $0 })
+            )
+        )
+        defer { host.close() }
+
+        let webView = try await host.firstSubview(ofType: WKWebView.self)
+        try await eventually(attempts: 500) { measuredHeight > 0 }
+        let closedHeight = measuredHeight
+
+        _ = try await webView.evaluateJavaScript("document.querySelector('summary').click()")
+        let isOpen = try await webView.evaluateJavaScript("document.querySelector('details').open") as? Bool
+        #expect(isOpen == true)
+        try await eventually(attempts: 500) { measuredHeight > closedHeight + 40 }
+
+        _ = try await webView.evaluateJavaScript("document.querySelector('summary').click()")
+        try await eventually(attempts: 500) { measuredHeight == closedHeight }
+    }
+
+    @Test
+    func pressedLinksOfferTheLinkMenuAndPlainTextOffersNone() async throws {
+        var measuredHeight: CGFloat = 0
+        let host = RendererViewHost(
+            HTMLWebView(
+                html: "<p>plain</p><a href=\"https://example.com/post\">link</a>",
+                height: Binding(get: { measuredHeight }, set: { measuredHeight = $0 })
+            )
+        )
+        defer { host.close() }
+
+        let webView = try await host.firstSubview(ofType: WKWebView.self)
+        try await eventually(attempts: 500) { measuredHeight > 0 }
+        let coordinator = try #require(webView.navigationDelegate as? HTMLWebView.Coordinator)
+        let interaction = try #require(
+            webView.interactions.compactMap { $0 as? UIContextMenuInteraction }.first { $0.delegate === coordinator }
+        )
+        func press(_ selector: String) async throws {
+            _ = try await webView.evaluateJavaScript(
+                "document.querySelector('\(selector)').dispatchEvent(new Event('touchstart', { bubbles: true }))"
+            )
+        }
+
+        try await press("a")
+        try await eventually {
+            coordinator.fallbackPressedLinkURL() == URL(string: "https://example.com/post")
+        }
+        #expect(coordinator.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) != nil)
+
+        try await press("p")
+        try await eventually { coordinator.fallbackPressedLinkURL() == nil }
+        #expect(coordinator.contextMenuInteraction(interaction, configurationForMenuAtLocation: .zero) == nil)
+    }
+
+    @Test
+    func documentReturnsAfterItsContentProcessEnds() async throws {
+        var measuredHeight: CGFloat = 0
+        let host = RendererViewHost(
+            HTMLWebView(
+                html: "<p>long article</p>",
+                height: Binding(get: { measuredHeight }, set: { measuredHeight = $0 })
+            )
+        )
+        defer { host.close() }
+
+        let webView = try await host.firstSubview(ofType: WKWebView.self)
+        try await eventually(attempts: 500) { measuredHeight > 0 }
+        let coordinator = try #require(webView.navigationDelegate as? HTMLWebView.Coordinator)
+        #expect(coordinator.documentLoadCount == 1)
+
+        try await endContentProcess(of: webView)
+        try await eventually(attempts: 1000) {
+            await reloadedText(in: webView) == "long article"
+        }
+        #expect(coordinator.documentLoadCount == 2)
+    }
+
+    @Test
+    func markdownPreviewReturnsAfterItsContentProcessEnds() async throws {
+        var isLoading = false
+        let host = RendererViewHost(
+            appEnvironment(
+                MarkdownPreviewView(
+                    html: "<p>draft preview</p>",
+                    isLoading: Binding(get: { isLoading }, set: { isLoading = $0 })
+                ),
+                navigationCoordinator: NavigationCoordinator(),
+                externalURLRouter: ExternalURLRouter()
+            )
+        )
+        defer { host.close() }
+
+        let webView = try await host.firstSubview(ofType: WKWebView.self)
+        try await eventually(attempts: 500) { await reloadedText(in: webView) == "draft preview" }
+
+        try await endContentProcess(of: webView)
+        try await eventually(attempts: 1000) {
+            await reloadedText(in: webView) == "draft preview"
+        }
+        try await eventually { !isLoading }
+    }
+}
+
+/// Marks the current document, then ends its WebKit process the way iOS does
+/// under memory pressure.
+@MainActor
+private func endContentProcess(of webView: WKWebView) async throws {
+    _ = try await webView.evaluateJavaScript("window.isOldDocument = true")
+    let selector = NSSelectorFromString("_killWebContentProcess")
+    try #require(webView.responds(to: selector))
+    webView.perform(selector)
+}
+
+/// The first paragraph, or nil while the marked document is still showing.
+@MainActor
+private func reloadedText(in webView: WKWebView) async -> String? {
+    try? await webView.evaluateJavaScript(
+        "window.isOldDocument ? null : document.querySelector('p')?.textContent"
+    ) as? String
 }
 
 @MainActor

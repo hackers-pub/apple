@@ -325,6 +325,7 @@ struct HTMLTextView: View {
     let attributedStringImporter: HTMLAttributedStringImporter
     @State private var attributedText: AttributedString?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(ExternalURLRouter.self) private var externalURLRouter: ExternalURLRouter?
     @EnvironmentObject private var fontSettings: FontSettingsManager
 
     init(
@@ -354,7 +355,7 @@ struct HTMLTextView: View {
             guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
                 return .discarded
             }
-            ExternalURLRouter.shared.open(url)
+            (externalURLRouter ?? .shared).open(url)
             return .handled
         })
         .task(id: renderConfigurationKey) {
