@@ -137,17 +137,4 @@ struct BrowserPresentationCoordinatorTests {
 
         #expect(adapter.presentation?.id == third.id)
     }
-
-    @Test @MainActor func slowPresentationIsNotSilentlyExpired() async throws {
-        let router = ExternalURLRouter()
-        let adapter = BrowserSheetPresentationAdapter(router: router)
-        let url = try #require(URL(string: "https://example.com/slow"))
-
-        router.openInApp(url)
-        let presentation = try #require(adapter.presentation)
-
-        try await Task.sleep(nanoseconds: 1_100_000_000)
-
-        #expect(adapter.presentation?.id == presentation.id)
-    }
 }

@@ -312,20 +312,6 @@ struct HTMLSafeTruncateTests {
         #expect(result == "Hello [...]")
     }
 
-    @Test func readMoreIsEscapedAfterOpenFormattingTagsAreClosed() {
-        let html = #"<p><strong><a href="https://example.com">Long linked text</a></strong></p>"#
-        let options = HTMLTruncateOptions(readMoreText: "Read <more> & go")
-        let result = html.htmlTruncated(limit: 4, options: options)
-
-        #expect(
-            result == #"<p><strong><a href="https://example.com">Long</a></strong></p>\#u{2026} <span>"#
-                + HTMLReadMoreMarker.start
-                + "Read &lt;more&gt; &amp; go"
-                + HTMLReadMoreMarker.end
-                + "</span>"
-        )
-    }
-
     @Test func mixedCaseClosingTagDoesNotLeaveAnExtraOpenTag() {
         let html = "<DIV>Hello</div><p>World more</p>"
         let result = html.htmlTruncated(limit: 9)

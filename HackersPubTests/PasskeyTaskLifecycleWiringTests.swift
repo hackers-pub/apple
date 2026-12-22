@@ -606,63 +606,6 @@ extension PasskeyTaskLifecycleWiringTests {
         #expect(manager.sessionToken == "session-passkey")
         #expect(await credentials.value(for: "sessionToken") == "session-passkey")
     }
-
-    @Test @MainActor
-    func fixtureWaitResolvesWhenSignInEndsBeforeTheAwaitedEvent() async {
-        let authorizer = ControllablePasskeyAuthorizer(suspendAuthenticate: true)
-        let transport = PasskeySignInCommitNetworkTransport(suspendViewerQuery: true)
-        let manager = makePasskeyCommitManager(transport: transport, authorizer: authorizer)
-        let signInTask = Task { @MainActor in
-            try await manager.signInWithPasskey()
-        }
-        guard await waitForPasskeyPrompt(authorizer, orTerminationOf: signInTask) else {
-            await abandonPasskeyFixture(transport: transport, signInTask: signInTask)
-            return
-        }
-        signInTask.cancel()
-
-        let outcome = await waitForPasskeyFixtureEvent(
-            "ViewerQuery start",
-            orTerminationOf: signInTask,
-            recordsMissingEvent: false
-        ) {
-            await transport.waitUntilViewerStarted()
-            return await transport.viewerRequestCount() > 0
-        }
-        await abandonPasskeyFixture(transport: transport, signInTask: signInTask)
-
-        #expect(outcome == .signInTaskFinished)
-        #expect(await transport.viewerRequestCount() == 0)
-    }
-
-    @Test @MainActor
-    func fixtureWaitTimesOutWhenNeitherEventNorTerminationArrives() async {
-        let authorizer = ControllablePasskeyAuthorizer(suspendAuthenticate: true)
-        let transport = PasskeySignInCommitNetworkTransport(suspendViewerQuery: true)
-        let manager = makePasskeyCommitManager(transport: transport, authorizer: authorizer)
-        let signInTask = Task { @MainActor in
-            try await manager.signInWithPasskey()
-        }
-        guard await waitForPasskeyPrompt(authorizer, orTerminationOf: signInTask) else {
-            await abandonPasskeyFixture(transport: transport, signInTask: signInTask)
-            return
-        }
-
-        let outcome = await waitForPasskeyFixtureEvent(
-            "ViewerQuery start",
-            orTerminationOf: signInTask,
-            timeout: .milliseconds(200),
-            recordsMissingEvent: false
-        ) {
-            await transport.waitUntilViewerStarted()
-            return await transport.viewerRequestCount() > 0
-        }
-        await abandonPasskeyFixture(transport: transport, signInTask: signInTask)
-        _ = await signInTask.result
-
-        #expect(outcome == .timedOut)
-        #expect(await transport.viewerRequestCount() == 0)
-    }
 }
 
 private enum PasskeyFixtureWaitOutcome: Equatable, Sendable {

@@ -4,21 +4,6 @@ import Testing
 
 @MainActor
 struct NotificationPostPreviewTests {
-    typealias MentionPost = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsMentionNotification.Post
-    typealias ReplyPost = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsReplyNotification.Post
-    typealias QuotePost = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsQuoteNotification.Post
-    typealias ReactPost = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsReactNotification.Post
-    typealias SharePost = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsShareNotification.Post
-
-    @Test("[POST-20][TL-10] generated notification posts use preview-only adapters")
-    func generatedNotificationPostsUsePreviewOnlyAdapters() {
-        requirePreviewOnlyAdapter(MentionPost.self)
-        requirePreviewOnlyAdapter(ReplyPost.self)
-        requirePreviewOnlyAdapter(QuotePost.self)
-        requirePreviewOnlyAdapter(ReactPost.self)
-        requirePreviewOnlyAdapter(SharePost.self)
-    }
-
     @Test("[POST-20][TL-10] a stable post identifier exposes only the detail action")
     func stableIdentifierProducesDetailNavigationOnly() {
         let preview = NotificationPostPreview(
@@ -89,22 +74,6 @@ struct NotificationPostPreviewTests {
         #expect(invalidPresentation.action == nil)
     }
 
-    @Test("[POST-20][TL-10] preview values cannot become mutation-capable posts")
-    func previewValueDoesNotConformToMutationProtocols() {
-        let preview = NotificationPostPreview(
-            postID: "post-42",
-            author: nil,
-            title: nil,
-            published: nil,
-            content: nil,
-            summary: nil,
-            media: []
-        )
-
-        #expect(!(preview is any PostProtocol))
-        #expect(!(preview is any ReactionCapablePostProtocol))
-    }
-
     @Test("[POST-20][TL-10] avatar accessibility labels preserve emoji alt text and fall back to handles")
     func avatarAccessibilityLabelsUsePlainNamesOrHandles() {
         let actorNameWithCustomEmoji = #"<img alt=":wave:" src="https://e.t/w"><strong>Ada</strong>"#
@@ -154,17 +123,5 @@ struct NotificationPostPreviewTests {
         )
         #expect(previewPlainText("1 < 2") == "1 < 2")
         #expect(previewPlainText("<script>alert(1)</script>") == nil)
-    }
-
-    private func requirePreviewOnlyAdapter<Source: NotificationPostPreviewSource>(_ sourceType: Source.Type) {
-        let adapter: (Source) -> NotificationPostPreview = NotificationPostPreview.init
-        _ = adapter
-
-        requireNoMutationProtocolConformance(sourceType)
-    }
-
-    private func requireNoMutationProtocolConformance(_ sourceType: Any.Type) {
-        #expect(!(sourceType is any PostProtocol.Type))
-        #expect(!(sourceType is any ReactionCapablePostProtocol.Type))
     }
 }

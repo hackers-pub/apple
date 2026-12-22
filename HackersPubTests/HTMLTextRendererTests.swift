@@ -5,58 +5,6 @@ import UIKit
 struct HTMLReadMoreRendererTests {
     @Test
     @MainActor
-    func readMoreRetainsSemanticEmphasisAfterBodyStyling() async throws {
-        let bodyColor = UIColor(red: 0.18, green: 0.42, blue: 0.27, alpha: 1)
-        let html = #"<p><span style="color: red">Body text that is truncated</span></p>"#
-            .htmlTruncated(
-                limit: 4,
-                options: HTMLTruncateOptions(readMoreText: "Read more")
-            )
-
-        let rendered = try await HTMLTextRenderer.attributedString(
-            cacheKey: UUID().uuidString,
-            html: html,
-            uiFont: .preferredFont(forTextStyle: .body),
-            uiColor: bodyColor,
-            allowsReadMoreMarkers: true
-        )
-        let renderedText = rendered.string as NSString
-        let bodyRange = renderedText.range(of: "Body")
-        let readMoreRange = renderedText.range(of: "Read more")
-
-        #expect(bodyRange.location != NSNotFound)
-        #expect(readMoreRange.location != NSNotFound)
-        guard bodyRange.location != NSNotFound, readMoreRange.location != NSNotFound else { return }
-
-        let renderedBodyColor = rendered.attribute(
-            .foregroundColor,
-            at: bodyRange.location,
-            effectiveRange: nil
-        ) as? UIColor
-        let renderedReadMoreColor = rendered.attribute(
-            .foregroundColor,
-            at: readMoreRange.location,
-            effectiveRange: nil
-        ) as? UIColor
-        let lightTraits = UITraitCollection(userInterfaceStyle: .light)
-        let darkTraits = UITraitCollection(userInterfaceStyle: .dark)
-
-        #expect(renderedBodyColor?.isEqual(bodyColor) == true)
-        #expect(
-            renderedReadMoreColor?.resolvedColor(with: lightTraits)
-                .isEqual(UIColor.link.resolvedColor(with: lightTraits)) == true
-        )
-        #expect(
-            renderedReadMoreColor?.resolvedColor(with: darkTraits)
-                .isEqual(UIColor.link.resolvedColor(with: darkTraits)) == true
-        )
-        #expect(rendered.attribute(.link, at: readMoreRange.location, effectiveRange: nil) == nil)
-        #expect(!rendered.string.contains(HTMLReadMoreMarker.start))
-        #expect(!rendered.string.contains(HTMLReadMoreMarker.end))
-    }
-
-    @Test
-    @MainActor
     func outOfBandReadMoreAppendsLinkStyledLabelWithoutMarkers() async throws {
         let bodyColor = UIColor(red: 0.18, green: 0.42, blue: 0.27, alpha: 1)
         let truncated = #"<p><strong>Body text that is truncated</strong></p>"#

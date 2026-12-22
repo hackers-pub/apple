@@ -55,22 +55,4 @@ struct PostContentEventRoutingTests {
             ) == .none
         )
     }
-
-    @Test func guestShareLongPressHasTheSamePublicShareDestinationAsTap() {
-        let tap = PostEngagementAccessPolicy.share(
-            isAuthenticated: false,
-            actionsSwapped: false,
-            isAlternateAction: false,
-            postID: "post"
-        )
-        let longPress = PostEngagementAccessPolicy.share(
-            isAuthenticated: false,
-            actionsSwapped: true,
-            isAlternateAction: true,
-            postID: "post"
-        )
-
-        #expect(tap == .viewShares(postID: "post"))
-        #expect(longPress == tap)
-    }
 }

@@ -14,28 +14,6 @@ struct NotificationPostPreviewProjectionTests {
     typealias SharedPostUpdatedPost = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsSharedPostUpdatedNotification.Post
     typealias QuotedPostUpdatedPost = HackersPub.NotificationsQuery.Data.Viewer.Notifications.Edge.Node.AsQuotedPostUpdatedNotification.Post
 
-    @Test("Notifications query selects every server-defined notification type")
-    func notificationsQuerySelectsEveryNotificationType() throws {
-        let root = URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let operation = try String(
-            contentsOf: root.appending(path: "operation.graphql"),
-            encoding: .utf8
-        )
-        let requiredTypes = [
-            "PollEndedNotification",
-            "SharedPostUpdatedNotification",
-            "QuotedPostUpdatedNotification",
-            "OrganizationInvitationNotification",
-            "OrganizationConversionRequestNotification",
-        ]
-
-        for type in requiredTypes {
-            #expect(operation.contains("... on \(type)"))
-        }
-    }
-
     @Test("[POST-20][TL-10] mention notification previews project generated values")
     func mentionProjectionUsesGeneratedPostValues() {
         assertProjection(

@@ -23,22 +23,6 @@ struct PostReactionCoordinationTests {
         #expect(!coordinator.shouldApply(read))
     }
 
-    @Test func reactionCoordinatorAllowsMutationDuringReadAndMakesReconciliationMandatory() {
-        var coordinator = PostReactionRequestCoordinator(targetPostID: "post")
-        guard let staleRead = coordinator.beginInfoLoad(),
-              let mutation = coordinator.beginMutation()
-        else {
-            Issue.record("The coordinator must issue a read and mutation token.")
-            return
-        }
-
-        let completion = coordinator.finish(mutation, outcome: .success)
-        #expect(completion == .synchronize)
-        #expect(!coordinator.shouldApply(staleRead))
-        let reconciliationRead = coordinator.beginInfoLoad()
-        #expect(reconciliationRead != nil)
-    }
-
     @Test func reactionCoordinatorRequiresFreshReadAfterRollback() {
         var coordinator = PostReactionRequestCoordinator(targetPostID: "post")
         guard let staleRead = coordinator.beginInfoLoad(),

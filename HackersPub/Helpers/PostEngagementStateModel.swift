@@ -13,7 +13,6 @@ struct PostEngagementState: Equatable {
     var shareErrorMessage: String?
     private var shareGeneration = 0
     var reactionErrorMessage: String?
-    private(set) var pendingReactionErrorMessage: String?
 
     init<P: PostProtocol & ReactionCapablePostProtocol>(post: P) where P.SharedPostType: ReactionCapablePostProtocol {
         if let displayedPost = post.sharedPost {
@@ -43,18 +42,6 @@ struct PostEngagementState: Equatable {
 
     mutating func prepareReactionPicker() {
         reactionErrorMessage = nil
-        pendingReactionErrorMessage = nil
-    }
-
-    mutating func deferReactionErrorUntilPickerDismissed(_ message: String) {
-        reactionErrorMessage = nil
-        pendingReactionErrorMessage = message
-    }
-
-    mutating func reactionPickerDidDismiss() {
-        guard let pendingReactionErrorMessage else { return }
-        reactionErrorMessage = pendingReactionErrorMessage
-        self.pendingReactionErrorMessage = nil
     }
 
     mutating func beginShareToggle() -> PostShareAttempt? {

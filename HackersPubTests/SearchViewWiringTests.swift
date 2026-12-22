@@ -61,20 +61,6 @@ struct SearchViewWiringTests {
         session.viewDidDisappear()
     }
 
-    @Test func keyboardSearchSubmitIsCapturedByTheSearchableChainAndForwardedOnce() throws {
-        let contentSource = try source(named: "ContentView.swift")
-        let searchSource = try source(named: "SearchView.swift")
-
-        #expect(contentSource.contains("@State private var searchSubmitRequest"))
-        let searchableRange = try #require(contentSource.range(of: ".searchable(text: $searchText)"))
-        let submitRange = try #require(contentSource.range(of: ".onSubmit(of: .search)"))
-        #expect(searchableRange.lowerBound < submitRange.lowerBound)
-        #expect(contentSource.contains("SearchSubmitRequest("))
-        #expect(block(after: ".onChange(of: searchSubmitRequest)", in: searchSource)
-            .contains("searchSession.submit(submitRequest.query)"))
-        #expect(!searchSource.contains(".onSubmit"))
-    }
-
     @Test @MainActor func identicalRouterSearchRequestsCarryDistinctNoncesAndForwardIndividually() throws {
         let coordinator = NavigationCoordinator()
         let consumer = ContentViewSearchRequestConsumer(navigationCoordinator: coordinator)
@@ -93,19 +79,6 @@ struct SearchViewWiringTests {
         #expect(secondRequest.query == "swift")
         #expect(firstRequest.id != secondRequest.id)
         #expect(forwardedRequests == [firstRequest, secondRequest])
-    }
-
-    @Test func searchViewPresentsFailuresAndRoutesBothRetryPathsToTheSession() throws {
-        let source = try source(named: "SearchView.swift")
-        let emptyFailureBranch = block(
-            after: "else if let errorMessage = searchSession.failureMessage, searchSession.results.isEmpty",
-            in: source
-        )
-        let inlineFailureBranch = block(after: "InlineLoadFailureView(message: errorMessage)", in: source)
-
-        #expect(emptyFailureBranch.contains("LoadFailureView(message: errorMessage)"))
-        #expect(emptyFailureBranch.contains("searchSession.retry()"))
-        #expect(inlineFailureBranch.contains("searchSession.retry()"))
     }
 
     @Test func everySearchResultVariantHasOneNavigationOwnerAndVisibleDestination() {
@@ -144,45 +117,6 @@ struct SearchViewWiringTests {
         ))
     }
 
-    @Test func searchViewCompositionDoesNotWrapActorOrPostOwnedControls() throws {
-        let source = try source(named: "SearchView.swift")
-        let directActors = block(after: "ForEach(directActors", in: source)
-        let relatedActors = block(after: "ForEach(relatedActors", in: source)
-        let posts = block(after: "ForEach(posts", in: source)
-        let resultRow = block(after: "struct SearchResultRow: View", in: source)
-
-        #expect(!directActors.contains("NavigationLink"))
-        #expect(!relatedActors.contains("NavigationLink"))
-        #expect(posts.occurrenceCount(of: "NavigationLink") == 1)
-        #expect(posts.contains("case .post:"))
-        #expect(resultRow.occurrenceCount(of: "NavigationLink(value:") == 1)
-        #expect(resultRow.contains(".accessibilityElement(children: .ignore)"))
-        #expect(resultRow.contains(".accessibilityLabel(actorAccessibilityLabel(actor))"))
-        #expect(resultRow.contains(#".accessibilityIdentifier("search.result.actor.\(actor.id)")"#))
-    }
-
-    @Test func searchViewUsesTheRecentStoreForExplicitSuccessfulSearchesAndManagement() throws {
-        let source = try source(named: "SearchView.swift")
-
-        #expect(source.contains("@State private var recentSearchStore: SearchRecentStore"))
-        #expect(source.contains("onSuccessfulExplicitSearch:"))
-        #expect(block(after: "ForEach(recentSearches", in: source).contains("searchSession.selectRecent(query)"))
-        #expect(source.contains("recentSearchStore.delete(query)"))
-        #expect(source.contains("recentSearchStore.clear()"))
-        #expect(source.contains("search.initial.description"))
-        #expect(!source.contains("addToRecentSearches"))
-    }
-
-    private func source(named filename: String) throws -> String {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: repositoryRoot.appendingPathComponent("HackersPub/Views/\(filename)"),
-            encoding: .utf8
-        )
-    }
-
     private func searchPost(
         id: String,
         typename: String,
@@ -212,37 +146,5 @@ struct SearchViewWiringTests {
             }
             await Task.yield()
         }
-    }
-
-    private func block(after marker: String, in source: String) -> String {
-        guard let markerRange = source.range(of: marker),
-              let openingBrace = source[markerRange.upperBound...].firstIndex(of: "{")
-        else {
-            return ""
-        }
-
-        var depth = 0
-        var index = openingBrace
-        while index < source.endIndex {
-            switch source[index] {
-            case "{":
-                depth += 1
-            case "}":
-                depth -= 1
-                if depth == 0 {
-                    return String(source[openingBrace ... index])
-                }
-            default:
-                break
-            }
-            index = source.index(after: index)
-        }
-        return ""
-    }
-}
-
-private extension String {
-    func occurrenceCount(of needle: String) -> Int {
-        components(separatedBy: needle).count - 1
     }
 }

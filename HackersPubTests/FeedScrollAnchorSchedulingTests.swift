@@ -99,63 +99,6 @@ struct FeedScrollAnchorSchedulingTests {
         }
     }
 
-    @Test("SOC-13: a manual display scheduler requires a physical-frame boundary and cancels stale work")
-    @MainActor
-    func manualSchedulerArmsBeforeExecutingAndCancels() {
-        let scheduler = ManualFeedScrollCommandFrameScheduler()
-        var executedFrames = [Int]()
-
-        scheduler.schedule { frame in
-            executedFrames.append(frame.generation)
-        }
-        scheduler.advanceFrame()
-        #expect(executedFrames.isEmpty)
-        scheduler.advanceFrame()
-        #expect(executedFrames == [2])
-
-        scheduler.schedule { frame in
-            executedFrames.append(frame.generation)
-        }
-        scheduler.cancel()
-        scheduler.advanceFrame()
-        scheduler.advanceFrame()
-        #expect(executedFrames == [2])
-    }
-
-    @Test("SOC-13: replacing pending reconciliation does not reset its physical arm")
-    @MainActor
-    func manualSchedulerReplacementKeepsTheFirstEligibleFrame() {
-        let scheduler = ManualFeedScrollCommandFrameScheduler()
-        var executedTokens = [Int]()
-
-        scheduler.schedule { _ in
-            executedTokens.append(1)
-        }
-        scheduler.advanceFrame()
-        scheduler.schedule { _ in
-            executedTokens.append(2)
-        }
-        scheduler.advanceFrame()
-
-        #expect(executedTokens == [2])
-    }
-
-    @Test("SOC-13: continuous reconciliation updates execute the latest token at each armed boundary")
-    @MainActor
-    func manualSchedulerDoesNotStarveWhenReplacingPendingReconciliation() {
-        let scheduler = ManualFeedScrollCommandFrameScheduler()
-        var executedTokens = [Int]()
-
-        for token in 1 ... 8 {
-            scheduler.schedule { _ in
-                executedTokens.append(token)
-            }
-            scheduler.advanceFrame()
-        }
-
-        #expect(executedTokens == [2, 4, 6, 8])
-    }
-
     @Test("SOC-13: the production scheduler preserves its arm on replacement and cancels stale work")
     @MainActor
     func productionSchedulerPreservesArmOnReplacementAndCancels() {

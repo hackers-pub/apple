@@ -143,27 +143,6 @@ struct DateFormatHelperTests {
             ) == "1 year ago"
         )
     }
-
-    @Test func timelineAndDetailDateLabelsUseTheSharedSafeFormatter() throws {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let consumers = [
-            "HackersPub/Views/PostView.swift",
-            "HackersPub/Views/NotificationRowView.swift",
-            "HackersPub/Views/PostDetailView.swift",
-            "HackersPub/Views/ArticleDetailView.swift",
-            "HackersPub/Views/ArticleViews.swift"
-        ]
-
-        for consumer in consumers {
-            let source = try String(
-                contentsOf: repositoryRoot.appending(path: consumer),
-                encoding: .utf8
-            )
-            #expect(source.contains("DateFormatHelper."))
-        }
-    }
 }
 
 private func gregorianCalendar(in timeZone: TimeZone) -> Calendar {

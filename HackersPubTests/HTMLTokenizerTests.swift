@@ -2,16 +2,6 @@
 import Testing
 
 struct HTMLTokenizerTests {
-    @Test func tokenizerHasNoUnreachableThrowingPath() {
-        let tokenize: (String) -> [HTMLToken] = HTMLTokenizer.tokenize
-
-        #expect(tokenize("<p>safe</p>") == [
-            .openTag(raw: "<p>", name: "p"),
-            .text("safe"),
-            .closeTag(raw: "</p>", name: "p")
-        ])
-    }
-
     @Test func commentIsConsumedAndNotExposedAsAToken() {
         let tokens = HTMLTokenizer.tokenize("<p>A<!-- <script> -->B</p><p>rest</p>")
 

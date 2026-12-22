@@ -14,15 +14,9 @@ enum PostL10n {
     static let unshareAction = localized("share.confirm.unshareAction")
     static let sharesTitle = localized("post.shares.title")
     static let viewSharesAction = localized("post.shares.showAction")
-    static let noShares = localized("post.shares.empty")
-    static let loadMoreShares = localized("post.shares.loadMore")
     static let quotesTitle = localized("post.quotes.title")
     static let quoteAction = localized("post.quotes.createAction")
     static let viewQuotesAction = localized("post.quotes.showAction")
-    static let noQuotes = localized("post.quotes.empty")
-    static let loadMoreQuotes = localized("post.quotes.loadMore")
-    static let loadMore = localized("post.engagement.loadMore")
-    static let retry = localized("common.retry")
     static let unknownError = localized("common.error.unknown")
     static let postNotFound = localized("post.error.notFound")
 
@@ -166,11 +160,6 @@ enum PostEngagementRoute: CaseIterable {
     case sharesList
     case quote
     case quotesList
-}
-
-enum ReactionPickerPresentation: Equatable {
-    case sheet
-    case popover
 }
 
 enum EngagementToolbarGestureAction: Equatable {

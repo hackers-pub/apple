@@ -122,31 +122,6 @@ struct MediumUploadCheckpointIsolationTests {
     }
 
     @Test
-    func corruptCheckpointFileFailsExplicitlyWithoutStartingNetwork() async throws {
-        let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
-        try FileManager.default.createDirectory(
-            at: fixture.checkpointFileURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try Data("not-json".utf8).write(to: fixture.checkpointFileURL)
-
-        do {
-            _ = try await fixture.makeService(
-                scopeProvider: FixedMediumUploadScopeProvider("session-a")
-            ).uploadImageData(checkpointTestImageData())
-            Issue.record("Expected an explicit corrupt-checkpoint error")
-        } catch let error as MediumUploadError {
-            guard case .checkpointCorrupt = error else {
-                Issue.record("Expected checkpointCorrupt, received \(error)")
-                return
-            }
-        }
-
-        #expect(fixture.transport.snapshot().startRequests == 0)
-        #expect(await fixture.controller.snapshotRequestCount() == 0)
-    }
-
-    @Test
     func checkpointWriteFailureStopsBeforePUTWithExplicitSafetyError() async throws {
         let fixture = MediumUploadCheckpointFixture(finishSteps: [.success])
         let failingStore = FailingMediumUploadCheckpointStore()

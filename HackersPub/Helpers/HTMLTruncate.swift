@@ -7,8 +7,7 @@ public struct HTMLTruncateOptions {
     public let keepImageTag: Bool
     public let ellipsis: String
     /// Optional text displayed after the ellipsis when truncation occurs
-    /// (e.g. "Read more"). When non-nil the text is marked so the app's HTML
-    /// renderer can give it link-like emphasis without making it a URL.
+    /// (e.g. "Read more").
     public let readMoreText: String?
 
     public init(
@@ -36,8 +35,7 @@ public struct HTMLTruncatedContent: Equatable, Sendable {
     }
 }
 
-/// Private-use characters that carry app-generated read-more semantics through
-/// Foundation's HTML importer. `HTMLTextRenderer` removes both before display.
+/// Private-use characters that must never be interpreted as read-more styling.
 enum HTMLReadMoreMarker {
     static let start = "\u{E000}"
     static let end = "\u{E001}"
@@ -171,16 +169,8 @@ private extension HTMLSafeTruncator {
             )
         }
 
-        if let readMore = options.readMoreText {
-            appendClosingTags(to: &state.result, tagStack: state.tagStack)
-            state.result += options.ellipsis
-            state.result += " <span>\(HTMLReadMoreMarker.start)"
-            state.result += escapeHTMLText(readMore)
-            state.result += "\(HTMLReadMoreMarker.end)</span>"
-        } else {
-            state.result += options.ellipsis
-            appendClosingTags(to: &state.result, tagStack: state.tagStack)
-        }
+        state.result += options.ellipsis
+        appendClosingTags(to: &state.result, tagStack: state.tagStack)
         return state.result
     }
 
@@ -296,19 +286,6 @@ private extension HTMLSafeTruncator {
             count += 1
         }
         return (String(text[text.startIndex ..< endIndex]), count)
-    }
-
-    static func escapeHTMLText(_ text: String) -> String {
-        text.reduce(into: "") { escaped, character in
-            switch character {
-            case "&": escaped += "&amp;"
-            case "<": escaped += "&lt;"
-            case ">": escaped += "&gt;"
-            case "\"": escaped += "&quot;"
-            case "'": escaped += "&#39;"
-            default: escaped.append(character)
-            }
-        }
     }
 
     static func visibleTextLength(of tokens: [HTMLToken]) -> Int {

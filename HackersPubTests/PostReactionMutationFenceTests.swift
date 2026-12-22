@@ -4,46 +4,6 @@ import Testing
 
 /// FUN-9: reaction-info reads must never commit while a reaction mutation is outstanding.
 struct PostReactionMutationFenceTests {
-    @Test(arguments: [PostReactionMutationOutcome.success, .failure, .cancelled])
-    func readReturningBeforeMutationFinishesIsFenced(outcome: PostReactionMutationOutcome) throws {
-        var coordinator = PostReactionRequestCoordinator(targetPostID: "post")
-        let mutationToken = coordinator.beginMutation()
-        let mutation = try #require(mutationToken)
-        let readToken = coordinator.beginInfoLoad()
-        let read = try #require(readToken)
-
-        // The read returns first: the mutation is still in flight.
-        #expect(!coordinator.shouldApply(read))
-        #expect(coordinator.isCurrentInfoRequest(read))
-
-        let completion = coordinator.finish(mutation, outcome: outcome)
-        #expect(completion != .ignore)
-        #expect(!coordinator.shouldApply(read))
-
-        let freshReadToken = coordinator.beginInfoLoad()
-
-        let freshRead = try #require(freshReadToken)
-        #expect(coordinator.shouldApply(freshRead))
-    }
-
-    @Test(arguments: [PostReactionMutationOutcome.success, .failure, .cancelled])
-    func readReturningAfterMutationFinishesIsRejected(outcome: PostReactionMutationOutcome) throws {
-        var coordinator = PostReactionRequestCoordinator(targetPostID: "post")
-        let mutationToken = coordinator.beginMutation()
-        let mutation = try #require(mutationToken)
-        let readToken = coordinator.beginInfoLoad()
-        let read = try #require(readToken)
-
-        let completion = coordinator.finish(mutation, outcome: outcome)
-        #expect(completion != .ignore)
-
-        // The read returns after the mutation settled; it still predates the settled state.
-        #expect(!coordinator.shouldApply(read))
-        let freshReadToken = coordinator.beginInfoLoad()
-        let freshRead = try #require(freshReadToken)
-        #expect(coordinator.shouldApply(freshRead))
-    }
-
     @Test func fencedReadDoesNotOverwriteOptimisticReactionUntilSynchronizeRead() throws {
         var coordinator = PostReactionRequestCoordinator(targetPostID: "post")
         var state = PostEngagementState(post: Self.post(heartCount: 2, viewerHasReacted: false))

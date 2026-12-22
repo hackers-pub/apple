@@ -592,19 +592,6 @@ extension NewsStoryDetailStateTests {
         #expect(requestedCursors == ["page-1"])
         #expect(state.sharingPosts == [edge("kept")])
     }
-
-    // R4: the detail view gates only the initial fetch, not the continuation, on appearance.
-    @Test func newsDetailAppearanceRunsTheContinuationOutsideTheInitialGate() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appending(path: "HackersPub/Views/NewsView.swift"),
-            encoding: .utf8
-        )
-
-        #expect(!source.contains("guard detailState.shouldLoadInitial else { return }"))
-        #expect(source.contains("shouldLoadInitial: detailState.shouldLoadInitial,"))
-        #expect(source.contains("{ await continueThroughFilteredDiscussion() }"))
-    }
 }
 
 struct NewsExternalURLPolicyTests {

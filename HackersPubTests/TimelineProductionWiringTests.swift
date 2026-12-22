@@ -4,19 +4,6 @@ import Foundation
 import Testing
 
 struct TimelineProductionWiringTests {
-    @Test func allTimelineQueriesUseTheSharedRefreshCoordinatorAndTypedSources() throws {
-        let source = try source(named: "HackersPub/Views/TimelineFeedController.swift")
-
-        #expect(source.occurrenceCount(of: "TimelineRefreshCoordinator(") == 1)
-        #expect(source.occurrenceCount(of: "limits: .production") == 1)
-        #expect(source.occurrenceCount(of: "fetchRefreshPage: {") == 3)
-        #expect(source.contains("TimelineInitialRequestFactory.publicTimeline()"))
-        #expect(source.contains("TimelineInitialRequestFactory.personalTimeline()"))
-        #expect(source.contains("TimelineInitialRequestFactory.localTimeline()"))
-        #expect(source.occurrenceCount(of: "postListItemIdentity(rowID: $0.timelineListID, post: $0.node)") == 3)
-        #expect(!source.contains("fetchFreshFirstPage"))
-    }
-
     @Test func typedInitialRequestsUseCacheAndNetworkForAllTimelineQueries() {
         let publicRequest: TimelineInitialRequest<HackersPub.PublicTimelineQuery> =
             TimelineInitialRequestFactory.publicTimeline()

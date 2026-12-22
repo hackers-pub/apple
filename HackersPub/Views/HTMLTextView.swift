@@ -25,8 +25,6 @@ enum HTMLTextRenderer {
         .link
     }
 
-    private static let readMoreAttribute = NSAttributedString.Key("HackersPubReadMore")
-
     static func renderConfigurationKey(
         html: String,
         readMoreText: String? = nil,
@@ -79,8 +77,7 @@ enum HTMLTextRenderer {
         html: String,
         uiFont: UIFont,
         uiColor: UIColor,
-        readMoreText: String? = nil,
-        allowsReadMoreMarkers: Bool = false
+        readMoreText: String? = nil
     ) async throws -> NSAttributedString {
         if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
             return cached
@@ -92,8 +89,7 @@ enum HTMLTextRenderer {
                 from: NSMutableAttributedString(string: html),
                 uiFont: uiFont,
                 uiColor: uiColor,
-                readMoreText: readMoreText,
-                allowsReadMoreMarkers: allowsReadMoreMarkers
+                readMoreText: readMoreText
             )
         } else {
             let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
@@ -102,8 +98,7 @@ enum HTMLTextRenderer {
                     from: NSMutableAttributedString(string: sanitizedHTML),
                     uiFont: uiFont,
                     uiColor: uiColor,
-                    readMoreText: readMoreText,
-                    allowsReadMoreMarkers: allowsReadMoreMarkers
+                    readMoreText: readMoreText
                 )
             }
 
@@ -119,8 +114,7 @@ enum HTMLTextRenderer {
                 from: parsed,
                 uiFont: uiFont,
                 uiColor: uiColor,
-                readMoreText: readMoreText,
-                allowsReadMoreMarkers: allowsReadMoreMarkers
+                readMoreText: readMoreText
             )
         }
 
@@ -133,13 +127,9 @@ enum HTMLTextRenderer {
         from attributed: NSAttributedString,
         uiFont: UIFont,
         uiColor: UIColor,
-        readMoreText: String? = nil,
-        allowsReadMoreMarkers: Bool = false
+        readMoreText: String? = nil
     ) -> NSAttributedString {
         let mutableAttributed = NSMutableAttributedString(attributedString: attributed)
-        if allowsReadMoreMarkers {
-            stripReadMoreMarkers(from: mutableAttributed)
-        }
         trimTrailingWhitespace(from: mutableAttributed)
         let fullRange = NSRange(location: 0, length: mutableAttributed.length)
 
@@ -187,14 +177,6 @@ enum HTMLTextRenderer {
             for range in allowedLinkRanges {
                 mutableAttributed.addAttribute(.foregroundColor, value: richLinkColor, range: range)
                 mutableAttributed.addAttribute(.underlineStyle, value: 0, range: range)
-            }
-
-            if allowsReadMoreMarkers {
-                mutableAttributed.enumerateAttribute(readMoreAttribute, in: fullRange) { value, range, _ in
-                    guard value != nil else { return }
-                    mutableAttributed.addAttribute(.foregroundColor, value: richLinkColor, range: range)
-                }
-                mutableAttributed.removeAttribute(readMoreAttribute, range: fullRange)
             }
         }
 
@@ -264,52 +246,6 @@ enum HTMLTextRenderer {
             .paragraphStyle: paragraphStyle
         ]
         attributed.append(NSAttributedString(string: prefix + readMoreText, attributes: attributes))
-    }
-
-    private static func stripReadMoreMarkers(from attributed: NSMutableAttributedString) {
-        while attributed.length > 0 {
-            let source = attributed.string as NSString
-            let fullRange = NSRange(location: 0, length: source.length)
-            let startRange = source.range(of: HTMLReadMoreMarker.start, range: fullRange)
-            guard startRange.location != NSNotFound else { break }
-
-            let contentStart = NSMaxRange(startRange)
-            let remainingRange = NSRange(location: contentStart, length: source.length - contentStart)
-            let endRange = source.range(of: HTMLReadMoreMarker.end, range: remainingRange)
-
-            guard endRange.location != NSNotFound else {
-                attributed.deleteCharacters(in: startRange)
-                continue
-            }
-
-            let contentRange = NSRange(
-                location: contentStart,
-                length: endRange.location - contentStart
-            )
-            if contentRange.length > 0 {
-                attributed.addAttribute(readMoreAttribute, value: true, range: contentRange)
-            }
-            attributed.deleteCharacters(in: endRange)
-            attributed.deleteCharacters(in: startRange)
-        }
-
-        removeRemainingMarker(HTMLReadMoreMarker.start, from: attributed)
-        removeRemainingMarker(HTMLReadMoreMarker.end, from: attributed)
-    }
-
-    private static func removeRemainingMarker(
-        _ marker: String,
-        from attributed: NSMutableAttributedString
-    ) {
-        while attributed.length > 0 {
-            let source = attributed.string as NSString
-            let range = source.range(
-                of: marker,
-                range: NSRange(location: 0, length: source.length)
-            )
-            guard range.location != NSNotFound else { return }
-            attributed.deleteCharacters(in: range)
-        }
     }
 
     @MainActor

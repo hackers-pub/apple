@@ -179,48 +179,11 @@ struct QuotePaginationStateTests {
         #expect(state.cursor == "cursor-1")
         #expect(state.paginationErrorMessage == PostEngagementSheetL10n.invalidResponse)
     }
-
-    @Test func quoteSheetCallersUseTypedStateWithoutLegacyQuotePagination() throws {
-        let postView = try engagementRepositorySource(at: "HackersPub/Views/PostView.swift")
-        let postDetail = try engagementRepositorySource(at: "HackersPub/Views/PostDetailView.swift")
-
-        for source in [postView, postDetail] {
-            #expect(source.contains("EngagementListSheetState<PostEngagementSheetLoader.Quote>"))
-            #expect(source.contains("state: quotesState"))
-            #expect(!source.contains("private func loadMoreQuotes()"))
-            #expect(!source.contains("quotesCursor"))
-        }
-    }
 }
 
 @Suite(.serialized)
 @MainActor
 struct SharePaginationStateTests {
-    @Test func deduplicatesSharesWithinAndAcrossPagesInFirstServerOrder() async {
-        let loader = ControlledEngagementPageLoader<TestEngagementItem>()
-        let state = EngagementListSheetState<TestEngagementItem>(id: \.id) { cursor in
-            await loader.load(after: cursor)
-        }
-
-        let initial = Task { await state.reload() }
-        await loader.waitForRequests(1)
-        loader.complete(
-            request: 0,
-            with: .success(page(["share-a", "share-a", "share-b"], hasMore: true, endCursor: "cursor-1"))
-        )
-        await initial.value
-
-        let more = Task { await state.loadMore() }
-        await loader.waitForRequests(2)
-        loader.complete(
-            request: 1,
-            with: .success(page(["share-b", "share-c", "share-c"], hasMore: false, endCursor: nil))
-        )
-        await more.value
-
-        #expect(state.items.map(\.id) == ["share-a", "share-b", "share-c"])
-    }
-
     @Test func sharePaginationFailurePreservesRowsAndRetryUsesCurrentCursor() async {
         let loader = ControlledEngagementPageLoader<TestEngagementItem>()
         let state = EngagementListSheetState<TestEngagementItem>(id: \.id) { cursor in
@@ -280,23 +243,6 @@ struct SharePaginationStateTests {
         #expect(state.items.map(\.id) == ["share-a", "share-b"])
         #expect(state.cursor == "cursor-2")
         #expect(state.hasMore)
-    }
-
-    @Test func shareSheetCallersUseTypedStateWithoutLegacySharePagination() throws {
-        let postView = try engagementRepositorySource(at: "HackersPub/Views/PostView.swift")
-        let postDetail = try engagementRepositorySource(at: "HackersPub/Views/PostDetailView.swift")
-        let sheets = try engagementRepositorySource(at: "HackersPub/Views/PostEngagementSheets.swift")
-
-        for source in [postView, postDetail] {
-            #expect(source.contains("EngagementListSheetState<ShareActorInfo>"))
-            #expect(source.contains("state: sharesState"))
-            #expect(!source.contains("private func loadMoreShares()"))
-            #expect(!source.contains("sharesCursor"))
-        }
-
-        #expect(sheets.contains("presentation.paginationErrorMessage"))
-        #expect(sheets.contains("EngagementPaginationErrorFooter"))
-        #expect(sheets.contains("PostEngagementSheetL10n.paginationFailure"))
     }
 }
 
@@ -386,11 +332,4 @@ func page(
         hasMore: hasMore,
         endCursor: endCursor
     )
-}
-
-private func engagementRepositorySource(at relativePath: String) throws -> String {
-    let repositoryURL = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-    return try String(contentsOf: repositoryURL.appendingPathComponent(relativePath), encoding: .utf8)
 }

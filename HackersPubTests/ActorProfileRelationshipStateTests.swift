@@ -150,31 +150,6 @@ struct ActorProfileRelationshipStateTests {
         #expect(retry.actionIfCurrent(actorID: "actor-a", generation: 2) == nil)
     }
 
-    @Test func profileViewClearsAndGuardsRelationshipRetriesAtActorBoundaries() throws {
-        let source = try actorProfileViewSource()
-        let reset = try #require(source.block(after: "private func resetTabs"))
-        let action = try #require(source.block(after: "private func performRelationshipAction"))
-
-        #expect(reset.contains("relationshipRetryGeneration &+= 1"))
-        #expect(reset.contains("relationshipActionTask?.cancel()"))
-        #expect(reset.contains("failedRelationshipRetry = nil"))
-        #expect(reset.contains("relationshipActionErrorMessage = nil"))
-        #expect(action.contains("ActorProfileRelationshipRetry"))
-        #expect(action.contains("retryGeneration == relationshipRetryGeneration"))
-    }
-
-    @Test func profileViewUsesTheConfirmedReceiptCoordinatorInsteadOfRefetchingPostsForAnAction() throws {
-        let source = try actorProfileViewSource()
-        let action = try #require(source.block(after: "private func performRelationshipAction"))
-
-        #expect(action.contains("relationshipActionCoordinator.begin"))
-        #expect(action.contains("ActorRelationshipService.perform"))
-        #expect(action.contains("relationshipActionCoordinator.apply"))
-        #expect(!action.contains("fetchProfile(cachePolicy:"))
-        #expect(source.contains("failedRelationshipRetry"))
-        #expect(source.contains("NSLocalizedString(\"common.retry\""))
-    }
-
     @Test func relationshipServiceValidatesGraphQLErrorsAndReturnsTypedReceipts() throws {
         let source = try actorRelationshipServiceSource()
 
@@ -200,10 +175,6 @@ struct ActorProfileRelationshipStateTests {
             followsViewer: followsViewer,
             viewerBlocks: viewerBlocks
         )
-    }
-
-    private func actorProfileViewSource() throws -> String {
-        try repositorySource(at: "HackersPub/Views/Profile/ActorProfileView.swift")
     }
 
     private func actorRelationshipServiceSource() throws -> String {

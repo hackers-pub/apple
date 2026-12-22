@@ -193,33 +193,6 @@ struct SearchServiceTests {
         #expect(wasCancelled)
         #expect(network.actorQueries.isEmpty)
     }
-
-    @Test func guestPostRequestStartWaitIsBoundedWhenNoSearchStarts() async {
-        let network = SuspendedGuestSearchNetwork()
-
-        let didStart = await network.waitForPostRequest(timeout: .zero)
-
-        #expect(!didStart)
-    }
-
-    @Test func liveSearchUsesTheBoundedBatchAndSingleURLQueries() throws {
-        let source = try source(named: "SearchService.swift")
-
-        #expect(source.contains("SearchActorsByHandleQuery"))
-        #expect(source.contains("PostByUrlQuery"))
-        #expect(!source.contains("ActorByHandleQuery"))
-        #expect(!source.contains("DeepLinkPostResolver"))
-    }
-
-    private func source(named filename: String) throws -> String {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: repositoryRoot.appendingPathComponent("HackersPub/Views/\(filename)"),
-            encoding: .utf8
-        )
-    }
 }
 
 @MainActor

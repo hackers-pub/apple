@@ -534,30 +534,6 @@ extension ExploreTimelineScopeStoreTests {
         store.cancelVisibleWork()
         #expect(store.pendingPostContentReplay == nil)
     }
-
-    @Test("FUN-10: ExploreView forwards .postContentDidChange to both stores while ExploreTimelineContent observes deletionFenceRevision")
-    func exploreViewForwardsPostContentEventsToBothStores() throws {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let exploreViewSource = try String(
-            contentsOf: repositoryRoot.appendingPathComponent("HackersPub/Views/ExploreView.swift"),
-            encoding: .utf8
-        )
-        let exploreContentSource = try String(
-            contentsOf: repositoryRoot.appendingPathComponent("HackersPub/Views/ExploreTimelineContent.swift"),
-            encoding: .utf8
-        )
-
-        #expect(exploreViewSource.contains(".onReceive(NotificationCenter.default.publisher(for: .postContentDidChange))"))
-        #expect(exploreViewSource.contains("ExploreTimelinePostContentSync.handleNotification"))
-        #expect(exploreViewSource.contains("localStore: localTimelineStore"))
-        #expect(exploreViewSource.contains("globalStore: globalTimelineStore"))
-
-        #expect(exploreContentSource.contains(".onChange(of: store.deletionFenceRevision)"))
-        #expect(exploreContentSource.contains("store.consumePendingPostContentReplay()"))
-        #expect(!exploreContentSource.contains(".postContentDidChange"))
-    }
 }
 
 extension ExploreTimelineScopeStoreTests {
@@ -691,16 +667,6 @@ extension ExploreTimelineScopeStoreTests {
         )
         store.cancelVisibleWork()
         #expect(store.startAppearanceLoadIfNeeded() == nil)
-    }
-
-    @Test func exploreContentStartsAppearanceWorkThroughTheStore() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(
-            contentsOf: root.appending(path: "HackersPub/Views/ExploreTimelineContent.swift"),
-            encoding: .utf8
-        )
-        #expect(source.contains("await launch(store.startAppearanceLoadIfNeeded())"))
-        #expect(!source.contains("await launch(store.startInitialLoadIfNeeded())"))
     }
 
     @Test("F11: a fully filtered newer page advances the newer continuation")

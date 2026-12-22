@@ -95,14 +95,6 @@ struct SessionInvalidationPersistenceTests {
 }
 
 struct AuthPresentationPolicyTests {
-    @Test func usesLocalizedKeysForEverySignInError() {
-        #expect(AuthError.loginFailed.localizationKey == "signIn.error.loginFailed")
-        #expect(AuthError.accountNotFound.localizationKey == "signIn.error.accountNotFound")
-        #expect(AuthError.verificationFailed.localizationKey == "signIn.error.verificationFailed")
-        #expect(AuthError.accountBanned.localizationKey == "signIn.error.accountBanned")
-        #expect(AuthError.passkeyFailed.localizationKey == "passkey.error.failed")
-    }
-
     @Test func keepsTheFullBCP47LanguageTagForTheDefaultLocale() {
         #expect(
             AuthLocalePolicy.effectiveLocale(

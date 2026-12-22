@@ -56,19 +56,6 @@ struct HTMLWebRenderGenerationTests {
     }
 
     @Test
-    func measurementScriptCarriesTheExplicitRenderGeneration() {
-        let source = HTMLWebViewScriptBuilder.source(
-            suppressLongPressInteractions: false,
-            pressToTapThresholdMs: 450,
-            renderGeneration: 42
-        )
-
-        #expect(source.contains("generation: 42"))
-        #expect(source.contains("height: computedDocumentHeight()"))
-        #expect(!source.contains("__RENDER_GENERATION__"))
-    }
-
-    @Test
     func coordinatorDefersInitialLoadWhileWidthIsZeroAndLoadsOnceWhenLaidOut() {
         var measuredHeight: CGFloat = 0
         let html = "<p>deferred-\(UUID().uuidString)</p>"

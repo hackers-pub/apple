@@ -168,19 +168,6 @@ struct PushNotificationTapRoutingTests {
         #expect(foregroundCount == 0, sourceLocation: sourceLocation)
     }
 
-    @Test func delegateUsesCompletionHandlerEntryPointsRatherThanAsyncBridge() {
-        let _: (PushNotificationCoordinator) -> (
-            UNUserNotificationCenter,
-            UNNotificationResponse,
-            @escaping () -> Void
-        ) -> Void = PushNotificationCoordinator.userNotificationCenter(_:didReceive:withCompletionHandler:)
-        let _: (PushNotificationCoordinator) -> (
-            UNUserNotificationCenter,
-            UNNotification,
-            @escaping (UNNotificationPresentationOptions) -> Void
-        ) -> Void = PushNotificationCoordinator.userNotificationCenter(_:willPresent:withCompletionHandler:)
-    }
-
     @Test func notificationResponseCompletionRunsOnMainThreadFromMainAndBackgroundCallers() async {
         let coordinator = makeCoordinator()
         let accountID = sessionA.accountID

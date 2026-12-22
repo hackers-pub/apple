@@ -82,48 +82,4 @@ struct ActorProfileDestinationStateTests {
         #expect(context.matches(handle: "@@ALICE@EXAMPLE.COM"))
         #expect(!context.matches(handle: "bob@example.com"))
     }
-
-    @Test func wrapperUsesLatestContextRetryTypedFailuresAndPreservesLoadedContent() throws {
-        let wrapper = try profileSource(named: "ActorProfileViewWrapper.swift")
-
-        #expect(wrapper.contains("authManager.currentAccount?.id"))
-        #expect(wrapper.contains(".task(id: destinationContext)"))
-        #expect(wrapper.contains("destinationLoadCoordinator.begin"))
-        #expect(wrapper.contains("response.errors?.first"))
-        #expect(wrapper.contains("LoadFailureView"))
-        #expect(wrapper.contains("InlineLoadFailureView"))
-        #expect(wrapper.contains("if let actor"))
-        #expect(wrapper.contains("destinationContext == context"))
-        #expect(!wrapper.contains("Profile not found"))
-        #expect(!wrapper.contains("Failed to load profile"))
-    }
-
-    @Test func timelineNoLongerOwnsTheProfileDestinationAndEveryNavigationSiteUsesIt() throws {
-        let timeline = try repositorySource(at: "HackersPub/Views/TimelineView.swift")
-        #expect(!timeline.contains("struct ActorProfileViewWrapper"))
-
-        for sourcePath in [
-            "HackersPub/Views/ExploreView.swift",
-            "HackersPub/Views/SearchView.swift",
-            "HackersPub/Views/NotificationsView.swift",
-            "HackersPub/Views/BookmarksView.swift"
-        ] {
-            let source = try repositorySource(at: sourcePath)
-            #expect(source.contains("ActorProfileViewWrapper(handle: handle)"))
-        }
-    }
-
-    private func profileSource(named fileName: String) throws -> String {
-        try repositorySource(at: "HackersPub/Views/Profile/\(fileName)")
-    }
-
-    private func repositorySource(at relativePath: String) throws -> String {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: repositoryRoot.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
-    }
 }

@@ -68,30 +68,6 @@ enum BookmarkFeedIntegration {
         existing.append(contentsOf: newEdges)
     }
 
-    static func mergingNewerPage(
-        _ incoming: [BookmarkEdge],
-        into existing: [BookmarkEdge],
-        nextCursor: String?,
-        hasNextPage: Bool
-    ) -> BookmarkFeedNewerPageMerge {
-        guard !incoming.isEmpty else {
-            return BookmarkFeedNewerPageMerge(
-                edges: existing,
-                pendingNewerCursor: nil,
-                hasPreviousPage: false,
-                scrollAnchorAction: .none
-            )
-        }
-
-        let edges = itemsExcludingKnownIDs(incoming, knownBy: existing) + existing
-        return BookmarkFeedNewerPageMerge(
-            edges: edges,
-            pendingNewerCursor: hasNextPage ? nextCursor : nil,
-            hasPreviousPage: hasNextPage && nextCursor != nil,
-            scrollAnchorAction: edges.count > existing.count ? .restore : .reset
-        )
-    }
-
     static func applyScrollAnchorAction(
         for merge: BookmarkFeedNewerPageMerge,
         policy: inout FeedScrollAnchorPolicy<String>,

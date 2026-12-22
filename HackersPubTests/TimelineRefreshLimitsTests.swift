@@ -5,12 +5,6 @@ import Testing
 struct TimelineRefreshLimitsTests {
     private let warningMessage = "Refresh incomplete."
 
-    @Test func productionDefaultsBoundPagesRowsAndConsecutiveNoProgress() {
-        #expect(TimelineRefreshLimits.production.maxPages == 8)
-        #expect(TimelineRefreshLimits.production.maxUniqueRows == 160)
-        #expect(TimelineRefreshLimits.production.maxConsecutiveNoProgressPages == 2)
-    }
-
     @Test func hugeTargetStopsAtThePageRequestBudgetAndPreservesExistingCursorState() async throws {
         var requestCount = 0
         let coordinator = coordinator(

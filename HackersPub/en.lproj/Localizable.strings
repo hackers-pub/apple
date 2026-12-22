@@ -224,9 +224,7 @@
 
 /* Reactions */
 "reaction.title" = "Reactions";
-"reaction.action.react" = "React";
 "reaction.action.close" = "Close";
-"reaction.error.title" = "Failed to React";
 "reaction.error.signInRequired" = "Sign in is required to react.";
 "reaction.error.unableToAdd" = "Unable to add reaction. Please try again.";
 "reaction.error.unableToRemove" = "Unable to remove reaction. Please try again.";
@@ -501,18 +499,13 @@
 "post.share.action" = "Share Link";
 "post.shares.title" = "Shares";
 "post.shares.showAction" = "Show Shares";
-"post.shares.empty" = "No shares yet";
-"post.shares.loadMore" = "Load More Shares";
 "post.shares.error.loadFailed" = "Failed to load shares: %@";
 "post.shares.error.loadMoreFailed" = "Failed to load more shares: %@";
 "post.quotes.title" = "Quotes";
 "post.quotes.createAction" = "Quote Post";
 "post.quotes.showAction" = "Show Quotes";
-"post.quotes.empty" = "No quotes yet";
-"post.quotes.loadMore" = "Load More Quotes";
 "post.quotes.error.loadFailed" = "Failed to load quotes: %@";
 "post.quotes.error.loadMoreFailed" = "Failed to load more quotes: %@";
-"post.engagement.loadMore" = "Load More";
 "post.error.notFound" = "Post Not Found";
 "post.error.loadFailed" = "Failed to load post: %@";
 "common.error.unknown" = "Unknown error";
@@ -540,7 +533,6 @@
 "article.editDraft" = "Edit Draft";
 "article.read" = "Read Article";
 "article.readOnWeb" = "Read on Web";
-"article.detail.title" = "Article";
 "article.translate" = "Translate";
 "article.showOriginal" = "Show Original";
 "article.toc" = "Contents";

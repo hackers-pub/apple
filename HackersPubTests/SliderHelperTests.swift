@@ -59,18 +59,6 @@ struct SliderHelperTests {
         assertApproximatelyEqual(storage, 0.8)
         assertApproximatelyEqual(binding.wrappedValue, 0.8)
     }
-
-    @Test func typographySettingsUsesTheSharedSnappingBinding() throws {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let settingsSource = try String(
-            contentsOf: repositoryRoot.appending(path: "HackersPub/Views/SettingsView.swift"),
-            encoding: .utf8
-        )
-
-        #expect(settingsSource.contains("SliderHelper.snappedBinding"))
-    }
 }
 
 private func assertApproximatelyEqual(

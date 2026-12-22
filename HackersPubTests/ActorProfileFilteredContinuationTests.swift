@@ -87,45 +87,6 @@ struct ActorProfileFilteredContinuationTests {
         #expect(!state.needsFilteredContinuation(visibleCount: 0))
     }
 
-    @Test func profileTabsRunTheContinuationAfterFirstPageLoads() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let supplemental = try String(
-            contentsOf: root.appending(path: "HackersPub/Views/Profile/ActorProfileSupplementalLoading.swift"),
-            encoding: .utf8
-        )
-        let posts = try String(
-            contentsOf: root.appending(path: "HackersPub/Views/Profile/ActorProfilePostLoading.swift"),
-            encoding: .utf8
-        )
-
-        #expect(supplemental.components(separatedBy: "await continueThroughFilteredNotes()").count - 1 == 2)
-        #expect(supplemental.components(separatedBy: "await continueThroughFilteredArticles()").count - 1 == 2)
-        #expect(posts.components(separatedBy: "await continueThroughFilteredPosts()").count - 1 == 2)
-        #expect(posts.contains("postsPageState.needsFilteredContinuation(visibleCount: posts.count)"))
-        #expect(posts.contains("notesPageState.needsFilteredContinuation(visibleCount: notes.count)"))
-        #expect(posts.contains("articlesPageState.needsFilteredContinuation(visibleCount: articles.count)"))
-    }
-
-    // R4: each tab gates only its first page on `hasLoaded`; a continuation that
-    // a tab switch or navigation cancelled resumes when the tab appears again.
-    @Test func profileTabAppearanceResumesContinuationOutsideTheInitialGate() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let posts = try String(
-            contentsOf: root.appending(path: "HackersPub/Views/Profile/ActorProfilePostLoading.swift"),
-            encoding: .utf8
-        )
-
-        for (state, drain) in [
-            ("postsPageState", "continueThroughFilteredPosts"),
-            ("notesPageState", "continueThroughFilteredNotes"),
-            ("articlesPageState", "continueThroughFilteredArticles")
-        ] {
-            #expect(!posts.contains("if !\(state).hasLoaded {"))
-            #expect(posts.contains("shouldLoadInitial: !\(state).hasLoaded,"))
-            #expect(posts.contains("continueThroughFilteredPages: { await \(drain)() }"))
-        }
-    }
-
     @Test func cancelledTabContinuationResumesOnAppearance() async {
         // A loaded tab whose continuation was cancelled: idle, zero rows, cursor kept.
         var state = loadedState(hasNextPage: true, endCursor: "page-1")

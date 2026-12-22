@@ -91,31 +91,4 @@ struct ActorProfileTabRequestTests {
         let didFinishReplacement = coordinator.finish(replacement)
         #expect(didFinishReplacement)
     }
-
-    @Test func notesAndArticlesGuardSuccessErrorAndCancellationBeforeMutatingState() throws {
-        let loadingSource = try repositorySource(
-            at: "HackersPub/Views/Profile/ActorProfileSupplementalLoading.swift"
-        )
-        let viewSource = try repositorySource(at: "HackersPub/Views/Profile/ActorProfileView.swift")
-
-        #expect(loadingSource.contains("notesRequestCoordinator.begin"))
-        #expect(loadingSource.contains("articlesRequestCoordinator.begin"))
-        #expect(loadingSource.contains("Task.checkCancellation()"))
-        #expect(loadingSource.contains("actor.id == request.actorID"))
-        #expect(loadingSource.contains("notesRequestCoordinator.isCurrent(request)"))
-        #expect(loadingSource.contains("articlesRequestCoordinator.isCurrent(request)"))
-        #expect(loadingSource.contains("catch is CancellationError"))
-        #expect(viewSource.contains("notesRequestCoordinator.reset(actorID: actor.id)"))
-        #expect(viewSource.contains("articlesRequestCoordinator.reset(actorID: actor.id)"))
-    }
-
-    private func repositorySource(at relativePath: String) throws -> String {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return try String(
-            contentsOf: repositoryRoot.appendingPathComponent(relativePath),
-            encoding: .utf8
-        )
-    }
 }

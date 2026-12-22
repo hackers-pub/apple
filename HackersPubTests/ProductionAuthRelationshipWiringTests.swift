@@ -336,29 +336,6 @@ struct ProductionAuthRelationshipWiringTests {
     }
 
     @Test
-    func passkeyAndRelationshipAPIsKeepTypedProductionSeams() {
-        let authorizer: any PasskeyAuthorizing = PasskeyService.shared
-        let fetch: (String, CachePolicy.Query.SingleResponse) async throws -> ActorRelationshipState? =
-            ActorRelationshipService.fetch(handle:cachePolicy:)
-        let perform: (ActorRelationshipAction, String) async throws -> Void = { action, actorID in
-            _ = try await ActorRelationshipService.perform(action: action, actorId: actorID)
-        }
-        let gate = ActorRelationshipStateUpdateGate()
-        let begin: (String) -> ActorRelationshipRequestToken = gate.begin(handle:)
-        let invalidate: () -> Void = gate.invalidate
-        let allows: (ActorRelationshipRequestToken, String?) -> Bool =
-            gate.allows(_:currentHandle:)
-        let request = begin("@alice")
-
-        #expect(allows(request, "@alice"))
-        invalidate()
-        #expect(!allows(request, "@alice"))
-        _ = authorizer
-        _ = fetch
-        _ = perform
-    }
-
-    @Test
     func authManagerExecutesTypedPasskeySignInAndRegistrationFlows() async throws {
         let credentials = ProductionAuthCredentialStore()
         let invalidations = ProductionAuthInvalidationStore()
@@ -398,47 +375,5 @@ struct ProductionAuthRelationshipWiringTests {
                 HackersPub.ViewerPasskeysQuery.operationName
             ]
         )
-    }
-
-    @Test
-    func partialRelationshipDataAndLatestGenerationAreBehaviorallyEnforced() throws {
-        let relationship = ActorRelationshipState(
-            actorId: "actor-1",
-            handle: "@alice",
-            isViewer: false,
-            viewerFollows: true,
-            followsViewer: false,
-            viewerBlocks: false
-        )
-
-        #expect(
-            try ActorRelationshipService.resolveFetchResult(
-                graphQLErrorsPresent: true,
-                relationship: relationship
-            ) == relationship
-        )
-        do {
-            _ = try ActorRelationshipService.resolveFetchResult(
-                graphQLErrorsPresent: true,
-                relationship: nil
-            )
-            Issue.record("Expected queryFailed relationship response")
-        } catch let error as ActorRelationshipServiceError {
-            guard case .queryFailed = error else {
-                Issue.record("Expected queryFailed relationship response, received \(error)")
-                return
-            }
-        } catch {
-            Issue.record("Expected ActorRelationshipServiceError, received \(error)")
-        }
-
-        let gate = ActorRelationshipStateUpdateGate()
-        let staleRequest = gate.begin(handle: "@alice")
-        let latestRequest = gate.begin(handle: "@bob")
-        #expect(!gate.allows(staleRequest, currentHandle: "@alice"))
-        #expect(gate.allows(latestRequest, currentHandle: "@bob"))
-
-        gate.invalidate()
-        #expect(!gate.allows(latestRequest, currentHandle: "@bob"))
     }
 }

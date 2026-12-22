@@ -4,8 +4,6 @@ let supportedReactionEmojis = ["❤️", "🎉", "😂", "😲", "🤔", "😢",
 
 enum ReactionL10n {
     static let title = NSLocalizedString("reaction.title", comment: "Reactions title")
-    static let react = NSLocalizedString("reaction.action.react", comment: "React action")
-    static let failedTitle = NSLocalizedString("reaction.error.title", comment: "Reaction error title")
     static let signInRequired = NSLocalizedString(
         "reaction.error.signInRequired",
         comment: "Sign in required to react message"

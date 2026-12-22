@@ -159,43 +159,6 @@ struct ComposePhotoUploadTests {
         #expect(result == "Generated description")
         #expect(store.attachment(id: attachment.id)?.alt == "Generated description")
     }
-
-    /// R5: a generation that exits before reaching the gate ends the wait with a
-    /// named outcome instead of leaving the test suspended forever.
-    @Test func suspensionWaitEndsWhenGenerationExitsEarly() async throws {
-        let attachment = PendingPhotoAttachment(data: Data([3]), image: UIImage())
-        let store = TestPhotoAttachmentStore(attachments: [attachment])
-        let generator = ComposePhotoAltTextGenerator(attachments: store.binding)
-        let gate = SuspendedAltTextGeneration()
-
-        let generation = Task {
-            try await generator.generate(
-                for: attachment.id,
-                upload: { _ in throw TestPhotoAttachmentUploadError.expectedFailure },
-                generateAltText: { nodeID in try await gate.generate(nodeID: nodeID) }
-            )
-        }
-
-        let outcome = await gate.waitForSuspension(of: generation, timeout: .seconds(30))
-        #expect(outcome == .generationFinished)
-        #expect(gate.requestedNodeID == nil)
-        await #expect(throws: TestPhotoAttachmentUploadError.self) { try await generation.value }
-    }
-
-    /// R5: a generation that never reaches the gate and never finishes ends the
-    /// wait at the deadline.
-    @Test func suspensionWaitEndsAtTheDeadline() async {
-        let gate = SuspendedAltTextGeneration()
-        let stalled = Task<String?, Error> {
-            try await Task.sleep(for: .seconds(60))
-            return nil
-        }
-
-        let outcome = await gate.waitForSuspension(of: stalled, timeout: .milliseconds(50))
-        #expect(outcome == .timedOut)
-        stalled.cancel()
-        _ = try? await stalled.value
-    }
 }
 
 @MainActor

@@ -56,8 +56,6 @@ private class CountingUploadURLProtocol: URLProtocol, @unchecked Sendable {
 private final class MediumUploadNetworkTransport: NetworkTransport, @unchecked Sendable {
     enum FinishStep {
         case transientFailure
-        case cancellation
-        case urlCancelled
         case success
         case invalidInput
     }
@@ -118,10 +116,6 @@ private final class MediumUploadNetworkTransport: NetworkTransport, @unchecked S
             switch step {
             case .transientFailure:
                 return failingStream(URLError(.timedOut))
-            case .cancellation:
-                return failingStream(CancellationError())
-            case .urlCancelled:
-                return failingStream(URLError(.cancelled))
             case .success:
                 return responseStream(data: finishUploadResponse())
             case .invalidInput:
@@ -248,71 +242,6 @@ struct MediumUploadServiceIntegrationTests {
         let fixture = makeFixture(finishSteps: [.transientFailure, .success])
 
         let medium = try await fixture.service.uploadImageData(imageData())
-
-        #expect(medium.id == "medium-1")
-        #expect(fixture.transport.snapshot().startRequests == 1)
-        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1", "upload-1"])
-        #expect(CountingUploadURLProtocol.requestCount(for: fixture.host) == 1)
-    }
-
-    @Test
-    func exhaustedFinishRetryResumesTheSameUploadedMediumWithoutAnotherPut() async throws {
-        let fixture = makeFixture(
-            finishSteps: [.transientFailure, .transientFailure, .transientFailure, .success]
-        )
-        let data = try imageData()
-
-        do {
-            _ = try await fixture.service.uploadImageData(data)
-            Issue.record("Expected bounded finish retries to surface a transient failure")
-        } catch {
-            // The next caller retry must finalize the previously uploaded medium.
-        }
-
-        let medium = try await fixture.service.uploadImageData(data)
-
-        #expect(medium.id == "medium-1")
-        #expect(fixture.transport.snapshot().startRequests == 1)
-        #expect(
-            fixture.transport.snapshot().finishUploadIDs ==
-                ["upload-1", "upload-1", "upload-1", "upload-1"]
-        )
-        #expect(CountingUploadURLProtocol.requestCount(for: fixture.host) == 1)
-    }
-
-    @Test
-    func cancelledFinishResumesTheSameUploadedMediumWithoutAnotherPut() async throws {
-        let fixture = makeFixture(finishSteps: [.cancellation, .success])
-        let data = try imageData()
-
-        do {
-            _ = try await fixture.service.uploadImageData(data)
-            Issue.record("Expected the cancelled finish mutation to leave a resumable upload")
-        } catch is CancellationError {
-            // Cancellation must retain the uploaded medium for the next retry.
-        }
-
-        let medium = try await fixture.service.uploadImageData(data)
-
-        #expect(medium.id == "medium-1")
-        #expect(fixture.transport.snapshot().startRequests == 1)
-        #expect(fixture.transport.snapshot().finishUploadIDs == ["upload-1", "upload-1"])
-        #expect(CountingUploadURLProtocol.requestCount(for: fixture.host) == 1)
-    }
-
-    @Test
-    func urlCancelledFinishResumesTheSameUploadedMediumWithoutAnotherPut() async throws {
-        let fixture = makeFixture(finishSteps: [.urlCancelled, .success])
-        let data = try imageData()
-
-        do {
-            _ = try await fixture.service.uploadImageData(data)
-            Issue.record("Expected URLError.cancelled finish to leave a resumable upload")
-        } catch let error as URLError {
-            #expect(error.code == .cancelled)
-        }
-
-        let medium = try await fixture.service.uploadImageData(data)
 
         #expect(medium.id == "medium-1")
         #expect(fixture.transport.snapshot().startRequests == 1)

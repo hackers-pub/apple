@@ -215,31 +215,6 @@ struct PostEngagementCoreTests {
         #expect(newState.sharesCount == 12)
     }
 
-    @Test func reactionFailureWaitsForPickerDismissalBeforePresentingAlert() {
-        let post = StubEngagementPost(
-            id: "post",
-            engagementStats: StubPostEngagementStats(replies: 0, reactions: 0, shares: 0, quotes: 0)
-        )
-        var state = PostEngagementState(post: post)
-        state.reactionErrorMessage = "stale"
-
-        state.prepareReactionPicker()
-        #expect(state.reactionErrorMessage == nil)
-        #expect(state.pendingReactionErrorMessage == nil)
-
-        state.deferReactionErrorUntilPickerDismissed("Unable to react")
-        #expect(state.reactionErrorMessage == nil)
-        #expect(state.pendingReactionErrorMessage == "Unable to react")
-
-        state.reactionPickerDidDismiss()
-        #expect(state.reactionErrorMessage == "Unable to react")
-        #expect(state.pendingReactionErrorMessage == nil)
-
-        state.reactionPickerDidDismiss()
-        #expect(state.reactionErrorMessage == "Unable to react")
-        #expect(state.pendingReactionErrorMessage == nil)
-    }
-
     @Test func reactionInfoFailurePreservesPriorRowsAndRetryClearsOnlyTheError() {
         var state = ReactionInfoLoadState(items: ["reactor-a"])
 
@@ -295,12 +270,6 @@ struct PostEngagementCoreTests {
 
         state.beginTranslation()
         #expect(state.translationMessage == nil)
-    }
-
-    @Test func successfulReactionMutationsRequestOnlyReactionDetailSynchronization() {
-        let result = PostReactionMutationResult.success
-
-        #expect(result.refreshScope == .reactionDetails)
     }
 
     @Test func engagementToolbarGestureDispatchesExactlyOneResolvedAction() {
@@ -475,17 +444,6 @@ struct PostEngagementCoreTests {
         #expect(rollback)
         #expect(changes.map(\.0) == ["original"])
         #expect(changes.map(\.1) == [false])
-    }
-
-    @Test @MainActor func postDetailExposesTheBookmarkChangeConsumer() {
-        var change: (String, Bool)?
-        let detail = PostDetailView(postId: "wrapper") { change = ($0, $1) }
-
-        detail.onBookmarkChanged?("original", false)
-
-        #expect(detail.postId == "wrapper")
-        #expect(change?.0 == "original")
-        #expect(change?.1 == false)
     }
 
     @Test func engagementToolbarAccessibilityDescribesMetricAndAlternateAction() {

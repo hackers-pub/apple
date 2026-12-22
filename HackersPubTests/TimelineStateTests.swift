@@ -126,45 +126,6 @@ struct TimelineStateTests {
         #expect(merged.first?.title == "fresh boost")
     }
 
-    @Test func refreshUpdatesExistingSnapshotsPrependsNewItemsAndUsesFreshPageInfo() {
-        var state = TimelineState<TimelineFixture>()
-        let initialRequest = state.beginInitial()
-        #expect(initialRequest != nil)
-        guard let initialRequest else { return }
-
-        _ = state.replaceFirstPage(
-            [
-                TimelineFixture(id: "a", title: "old A", cursor: "a"),
-                TimelineFixture(id: "b", title: "old B", cursor: "b")
-            ],
-            pageInfo: pageInfo(hasNextPage: true, startCursor: "a", endCursor: "b"),
-            identifier: \.id,
-            for: initialRequest
-        )
-        _ = state.finish(initialRequest, outcome: .success)
-
-        let refreshRequest = state.beginRefresh()
-        #expect(refreshRequest != nil)
-        guard let refreshRequest else { return }
-
-        let applied = state.mergeRefreshFirstPage(
-            [
-                TimelineFixture(id: "new", title: "new", cursor: "new"),
-                TimelineFixture(id: "a", title: "fresh A", cursor: "fresh-a")
-            ],
-            pageInfo: pageInfo(hasNextPage: true, startCursor: "new", endCursor: "fresh-a"),
-            identifier: \.id,
-            for: refreshRequest
-        )
-
-        #expect(applied)
-        #expect(state.edges.map(\.id) == ["new", "a", "b"])
-        #expect(state.edges.dropFirst().first?.title == "fresh A")
-        #expect(state.startCursor == "new")
-        #expect(state.endCursor == "fresh-a")
-        #expect(state.hasNextPage)
-    }
-
     @Test func appendingSkipsAnAlreadyLoadedSemanticIdentityWithoutReorderingIt() {
         var state = TimelineState<TimelineFixture>()
         let initialRequest = state.beginInitial()

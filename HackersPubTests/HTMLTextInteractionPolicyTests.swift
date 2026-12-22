@@ -62,19 +62,6 @@ struct HTMLTextInteractionPolicyTests {
         #expect(systemOpener.openedURLs.isEmpty)
     }
 
-    @Test
-    func selectableCoordinatorUsesTheSharedRendererRoutingPolicy() throws {
-        let sourceURL = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("HackersPub/Views/SelectableHTMLTextView.swift")
-        let source = try String(contentsOf: sourceURL, encoding: .utf8)
-
-        #expect(source.contains("RendererLinkRoutingPolicy.action("))
-        #expect(source.contains("case .external:"))
-        #expect(source.contains("(parent.externalURLRouter ?? .shared).open(url)"))
-    }
-
     @Test(arguments: [
         "shortcuts://run-shortcut?name=pwn",
         "hackerspub://post/123",
@@ -163,23 +150,5 @@ struct HTMLTextInteractionPolicyTests {
         coordinator.route(url: allowedURL)
         #expect(router.destination?.url == allowedURL)
         #expect(systemOpener.openedURLs.isEmpty)
-    }
-
-    @Test(arguments: [
-        "shortcuts://run-shortcut?name=pwn",
-        "mailto:someone@example.com"
-    ])
-    func recordingSystemOpenerObservesNonWebRoutesThatBypassRendererPolicy(_ rawURL: String) throws {
-        // Positive control: without the renderer guard, a non-web URL reaches the
-        // system opener while `destination` stays nil, which is exactly what the
-        // zero-call assertions above detect.
-        let systemOpener = HTMLTestRecordingSystemURLOpener()
-        let router = systemOpener.makeRouter()
-        let url = try #require(URL(string: rawURL))
-
-        router.open(url)
-
-        #expect(router.destination == nil)
-        #expect(systemOpener.openedURLs == [url])
     }
 }
