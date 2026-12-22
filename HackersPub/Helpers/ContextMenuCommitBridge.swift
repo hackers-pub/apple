@@ -31,6 +31,8 @@ struct ContextMenuContainer<Content: View>: UIViewControllerRepresentable {
     let content: Content
     let makeConfiguration: (_ windowSize: CGSize?) -> UIContextMenuConfiguration?
     let onCommit: (() -> Void)?
+    /// Reading it makes a new text size update this view, and so measure it again.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeUIViewController(context _: Context) -> HostingController<Content> {
         HostingController(
@@ -44,7 +46,8 @@ struct ContextMenuContainer<Content: View>: UIViewControllerRepresentable {
         uiViewController.update(
             rootView: content,
             makeConfiguration: makeConfiguration,
-            onCommit: onCommit
+            onCommit: onCommit,
+            dynamicTypeSize: dynamicTypeSize
         )
     }
 
@@ -61,6 +64,7 @@ final class HostingController<Content: View>: UIViewController, UIContextMenuInt
     private let hostingController: UIHostingController<Content>
     private var makeConfiguration: (_ windowSize: CGSize?) -> UIContextMenuConfiguration?
     private var onCommit: (() -> Void)?
+    private var dynamicTypeSize: DynamicTypeSize?
 
     init(
         rootView: Content,
@@ -95,9 +99,7 @@ final class HostingController<Content: View>: UIViewController, UIContextMenuInt
             hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         hostingController.didMove(toParent: self)
-        if #available(iOS 16.0, *) {
-            hostingController.sizingOptions = [.intrinsicContentSize]
-        }
+        hostingController.sizingOptions = [.intrinsicContentSize, .preferredContentSize]
 
         view.addInteraction(UIContextMenuInteraction(delegate: self))
     }
@@ -105,11 +107,24 @@ final class HostingController<Content: View>: UIViewController, UIContextMenuInt
     func update(
         rootView: Content,
         makeConfiguration: @escaping (_ windowSize: CGSize?) -> UIContextMenuConfiguration?,
-        onCommit: (() -> Void)?
+        onCommit: (() -> Void)?,
+        dynamicTypeSize: DynamicTypeSize
     ) {
         hostingController.rootView = rootView
         self.makeConfiguration = makeConfiguration
         self.onCommit = onCommit
+        if self.dynamicTypeSize != dynamicTypeSize {
+            self.dynamicTypeSize = dynamicTypeSize
+            view.invalidateIntrinsicContentSize()
+        }
+    }
+
+    /// The content also grows and shrinks by itself: a name is rendered again some
+    /// time after the text size changed. The SwiftUI view around this controller
+    /// keeps the old height unless it is told.
+    override func preferredContentSizeDidChange(forChildContentContainer container: any UIContentContainer) {
+        super.preferredContentSizeDidChange(forChildContentContainer: container)
+        view.invalidateIntrinsicContentSize()
     }
 
     func preferredSize(for proposal: ProposedViewSize) -> CGSize {

@@ -20,7 +20,7 @@ extension QuotePaginationStateTests {
 
         let newPostLoad = Task { await state.reload() }
         await newLoader.waitForRequests(1)
-        newLoader.complete(request: 0, with: .failure(.graphQL("new quote error")))
+        newLoader.complete(request: 0, with: .failure(.failed("new quote error")))
         await newPostLoad.value
 
         oldLoader.complete(
@@ -68,7 +68,7 @@ extension QuotePaginationStateTests {
         )
         await reopened.value
 
-        loader.complete(request: 0, with: .failure(.graphQL("stale quote error")))
+        loader.complete(request: 0, with: .failure(.failed("stale quote error")))
         await firstOpen.value
 
         #expect(state.items.map(\.id) == ["quote-reopened"])

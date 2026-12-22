@@ -55,47 +55,6 @@ func reportHandleHost(_ handle: String) -> String {
     return String(host)
 }
 
-/// An overflow ("...") menu for a post row with the report actions.  Only
-/// shown to signed-in viewers for posts they did not write; for a repost,
-/// callers pass the original post and its author, since reporting the
-/// boost wrapper would file the report against the booster instead.
-struct PostReportMenu: View {
-    let postTarget: ReportContentTarget
-    let authorTarget: ReportContentTarget
-    @State private var activeTarget: ReportContentTarget?
-
-    var body: some View {
-        Menu {
-            Button {
-                activeTarget = postTarget
-            } label: {
-                Label(ReportL10n.reportPostAction, systemImage: "flag")
-            }
-            .accessibilityIdentifier("post.action.report")
-
-            Button {
-                activeTarget = authorTarget
-            } label: {
-                Label(
-                    ReportL10n.reportActorAction,
-                    systemImage: "person.crop.circle.badge.exclamationmark"
-                )
-            }
-            .accessibilityIdentifier("post.action.reportAuthor")
-        } label: {
-            Label(ReportL10n.moreActions, systemImage: "ellipsis")
-                .labelStyle(.iconOnly)
-                .frame(minWidth: 24, minHeight: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityIdentifier("post.moreActions")
-        .sheet(item: $activeTarget) { target in
-            ReportContentSheet(target: target)
-        }
-    }
-}
-
 struct ReportContentSheet: View {
     let target: ReportContentTarget
     var dispatcher: ContentReportDispatcher = .live

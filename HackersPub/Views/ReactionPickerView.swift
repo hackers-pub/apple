@@ -8,14 +8,6 @@ enum ReactionL10n {
         "reaction.error.signInRequired",
         comment: "Sign in required to react message"
     )
-    static let unableToAdd = NSLocalizedString(
-        "reaction.error.unableToAdd",
-        comment: "Unable to add reaction message"
-    )
-    static let unableToRemove = NSLocalizedString(
-        "reaction.error.unableToRemove",
-        comment: "Unable to remove reaction message"
-    )
     static let close = NSLocalizedString("reaction.action.close", comment: "Close reaction picker")
     static let reactedWithFormat = NSLocalizedString(
         "reaction.reactors.titleFormat",
@@ -53,10 +45,6 @@ enum ReactionGroupIndex {
         in groups: [ReactionGroupSnapshot]
     ) -> ReactionGroupSnapshot? {
         standardGroupsByEmoji(groups)[canonicalEmojiKey(emoji)]
-    }
-
-    static func isEquivalentStandardEmoji(_ lhs: String, _ rhs: String) -> Bool {
-        canonicalEmojiKey(lhs) == canonicalEmojiKey(rhs)
     }
 
     static func mutationEmoji(

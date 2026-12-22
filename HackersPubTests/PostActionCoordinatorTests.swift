@@ -6,15 +6,47 @@ import Testing
 @MainActor
 private final class PostActionServiceStub: PostActionServicing {
     enum Request: Equatable {
-        case share(Bool), bookmark(Bool), reaction(ReactionIdentity, Bool), delete, vote([Int])
+        case share(Bool), bookmark(Bool), reaction(ReactionIdentity, Bool), delete, vote(questionID: String, [Int])
     }
 
+    /// The account that requests are sent for.
+    var liveToken: String?
+    /// Set it where no request may arrive, so that one that does fails the test
+    /// instead of blocking it.
+    var answersAtOnce = false
     private(set) var requests: [Request] = []
-    private var waiting: [CheckedContinuation<PostInteractionServerState?, any Error>] = []
+    private var waiting: [CheckedContinuation<PostInteractionServerState?, any Error>?] = []
+    private var arrivals: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     private func send(_ request: Request) async throws -> PostInteractionServerState? {
-        requests.append(request)
-        return try await withCheckedThrowingContinuation { waiting.append($0) }
+        // As `AuthInterceptor` does, before anything leaves the device.
+        try #require(AuthRequestCredentialBinding.current).validate(liveToken)
+        if answersAtOnce {
+            requests.append(request)
+            return nil
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            requests.append(request)
+            waiting.append(continuation)
+            let ready = arrivals.filter { $0.count <= requests.count }
+            arrivals.removeAll { $0.count <= requests.count }
+            for arrival in ready {
+                arrival.continuation.resume()
+            }
+        }
+    }
+
+    /// Returns once this many requests have arrived and can be answered.
+    func waitForRequests(_ count: Int) async {
+        guard requests.count < count else { return }
+        await withCheckedContinuation { arrivals.append((count, $0)) }
+    }
+
+    /// Answers the request at this position in `requests`.
+    func answer(_ index: Int, _ result: Result<PostInteractionServerState?, any Error>) async {
+        await waitForRequests(index + 1)
+        waiting[index]?.resume(with: result)
+        waiting[index] = nil
     }
 
     func setShared(_ isShared: Bool, postID _: String) async throws -> PostInteractionServerState? {
@@ -37,23 +69,11 @@ private final class PostActionServiceStub: PostActionServicing {
         _ = try await send(.delete)
     }
 
-    func vote(questionID _: String, optionIndices: [Int]) async throws -> PollSnapshot {
-        guard let poll = try await send(.vote(optionIndices))?.poll else {
+    func vote(questionID: String, optionIndices: [Int]) async throws -> PollSnapshot {
+        guard let poll = try await send(.vote(questionID: questionID, optionIndices))?.poll else {
             throw ServiceResponseError.unexpectedResponse
         }
         return poll
-    }
-
-    func answer(_ result: Result<PostInteractionServerState?, any Error>) async {
-        waiting.removeFirst().resume(with: result)
-        await drainMainActor()
-    }
-}
-
-@MainActor
-private func drainMainActor() async {
-    for _ in 0 ..< 20 {
-        await Task.yield()
     }
 }
 
@@ -66,8 +86,21 @@ struct PostActionCoordinatorTests {
     private let entry: PostInteractionEntry
 
     init() {
-        coordinator = PostActionCoordinator(store: store, service: service)
-        entry = store.entry(for: PostInteractionSeed(
+        let service = service
+        service.liveToken = "A"
+        coordinator = PostActionCoordinator(store: store, service: service) {
+            let token = service.liveToken
+            return AuthRequestCredentialBinding { liveToken in
+                guard liveToken == token else { throw ServiceResponseError.notAuthenticated }
+            }
+        }
+        entry = store.entry(for: Self.seed)
+    }
+
+    private static let seed = seed(ownHeart: true)
+
+    private static func seed(ownHeart: Bool) -> PostInteractionSeed {
+        PostInteractionSeed(
             postID: "post",
             actorID: "actor",
             viewerHasShared: false,
@@ -83,13 +116,14 @@ struct PostActionCoordinatorTests {
                     customEmojiName: nil,
                     customEmojiImageUrl: nil,
                     totalCount: 1,
-                    viewerHasReacted: true
+                    viewerHasReacted: ownHeart
                 )
             ],
             poll: Self.poll(voted: false)
-        ))
+        )
     }
 
+    /// A poll with three options. The vote is for the first and the last.
     private static func poll(voted: Bool) -> PollSnapshot {
         PollSnapshot(
             id: "poll",
@@ -97,18 +131,20 @@ struct PostActionCoordinatorTests {
             closed: false,
             multiple: true,
             viewerHasVoted: voted,
-            options: [.init(index: 0, title: "A", votes: voted ? 1 : 0, viewerHasVoted: voted)],
+            options: ["A", "B", "C"].enumerated().map { index, title in
+                let isChosen = voted && index != 1
+                return .init(index: index, title: title, votes: isChosen ? 1 : 0, viewerHasVoted: isChosen)
+            },
             voters: voted ? 1 : 0
         )
     }
 
-    /// Starts an action and lets it reach the service.
+    /// Starts an action. On return it has run up to its first suspension, so an
+    /// optimistic change is visible.
     private func start<Success: Sendable>(
         _ action: @escaping @MainActor () async -> Result<Success, UserFacingError>
-    ) async -> Task<Result<Success, UserFacingError>, Never> {
-        let task = Task { await action() }
-        await drainMainActor()
-        return task
+    ) -> Task<Result<Success, UserFacingError>, Never> {
+        Task.immediate { await action() }
     }
 
     private func category(_ result: Result<some Any, UserFacingError>) -> UserFacingError.Category? {
@@ -117,84 +153,87 @@ struct PostActionCoordinatorTests {
 
     @Test("Quick taps are sent in order and end in the last state")
     func tapsAreOrdered() async {
-        let first = await start { await coordinator.toggleShare(postID: "post") }
+        let first = start { await coordinator.toggleShare(postID: "post") }
         #expect(entry.viewerHasShared)
-        let second = await start { await coordinator.toggleShare(postID: "post") }
+        await service.waitForRequests(1)
+        let second = start { await coordinator.toggleShare(postID: "post") }
         #expect(!entry.viewerHasShared)
-        #expect(service.requests == [.share(true)], "The second request waits for the first")
 
-        await service.answer(.success(.init(viewerHasShared: true, shares: 9)))
-        #expect(!entry.viewerHasShared)
-        #expect(service.requests == [.share(true), .share(false)])
-        await service.answer(.success(.init(viewerHasShared: false, shares: 8)))
-        #expect(entry.shares == 8)
+        await service.answer(0, .success(.init(viewerHasShared: true, shares: 9)))
         #expect(category(await first.value) == nil)
+        #expect(!entry.viewerHasShared)
+        await service.answer(1, .success(.init(viewerHasShared: false, shares: 8)))
         #expect(category(await second.value) == nil)
+        #expect(service.requests == [.share(true), .share(false)])
+        #expect(entry.shares == 8)
     }
 
     @Test("A failure undoes only its own action")
     func failureIsIsolated() async {
-        let share = await start { await coordinator.toggleShare(postID: "post") }
-        let bookmark = await start { await coordinator.toggleBookmark(postID: "post") }
+        let share = start { await coordinator.toggleShare(postID: "post") }
+        await service.waitForRequests(1)
+        let bookmark = start { await coordinator.toggleBookmark(postID: "post") }
+        await service.waitForRequests(2)
         #expect(service.requests == [.share(true), .bookmark(true)], "Different kinds do not wait")
-        await service.answer(.failure(URLError(.notConnectedToInternet)))
+        await service.answer(0, .failure(URLError(.notConnectedToInternet)))
+        #expect(category(await share.value) == .offline)
         #expect(!entry.viewerHasShared)
         #expect(entry.shares == 5)
         #expect(entry.viewerHasBookmarked)
-        await service.answer(.success(nil))
-        #expect(category(await share.value) == .offline)
+        await service.answer(1, .success(nil))
         #expect(category(await bookmark.value) == nil)
     }
 
     @Test("A row that goes away does not cancel its action")
     func callerCancellation() async {
-        let share = await start { await coordinator.toggleShare(postID: "post") }
+        let share = start { await coordinator.toggleShare(postID: "post") }
         share.cancel()
-        await drainMainActor()
-        await service.answer(.success(nil))
-        #expect(entry.viewerHasShared)
+        await service.answer(0, .success(nil))
         #expect(category(await share.value) == nil)
+        #expect(entry.viewerHasShared)
     }
 
     @Test("A reaction is removed with the emoji it was added with")
     func reactionUsesServerEmoji() async {
-        let removal = await start {
+        let removal = start {
             await coordinator.setReaction(.unicode("❤️"), on: "post", active: false)
         }
-        #expect(service.requests == [.reaction(.unicode("❤"), false)])
         #expect(entry.reactions == 0)
-        await service.answer(.success(nil))
+        await service.answer(0, .success(nil))
         #expect(category(await removal.value) == nil)
+        #expect(service.requests == [.reaction(.unicode("❤"), false)])
         #expect(entry.reactionGroups == [])
     }
 
     @Test("Sign-out stops a waiting action and ignores the running one")
     func signOut() async {
-        let running = await start { await coordinator.toggleShare(postID: "post") }
-        let waiting = await start { await coordinator.toggleShare(postID: "post") }
+        let running = start { await coordinator.toggleShare(postID: "post") }
+        await service.waitForRequests(1)
+        let waiting = start { await coordinator.toggleShare(postID: "post") }
         store.reset()
-        await service.answer(.success(.init(viewerHasShared: true, shares: 6)))
-        #expect(service.requests == [.share(true)])
-        #expect(category(await waiting.value) == .signedOut)
+        await service.answer(0, .success(.init(viewerHasShared: true, shares: 6)))
         _ = await running.value
+        #expect(category(await waiting.value) == .signedOut)
+        #expect(service.requests == [.share(true)])
         #expect(!entry.viewerHasShared)
     }
 
     @Test("A post is marked deleted after the server confirms, once")
     func deletion() async {
-        let first = await start { await coordinator.delete(postID: "post") }
-        let second = await start { await coordinator.delete(postID: "post") }
+        let first = start { await coordinator.delete(postID: "post") }
+        let second = start { await coordinator.delete(postID: "post") }
+        await service.waitForRequests(1)
         #expect(!entry.isDeleted)
-        #expect(service.requests == [.delete])
-        await service.answer(.failure(ServiceResponseError.notAllowed))
-        #expect(!entry.isDeleted)
+        await service.answer(0, .failure(ServiceResponseError.notAllowed))
         #expect(category(await first.value) == .notAllowed)
         #expect(category(await second.value) == .notAllowed)
+        #expect(service.requests == [.delete])
+        #expect(!entry.isDeleted)
 
-        let retry = await start { await coordinator.delete(postID: "post") }
-        await service.answer(.success(nil))
-        #expect(entry.isDeleted)
+        let retry = start { await coordinator.delete(postID: "post") }
+        await service.answer(1, .success(nil))
         #expect(category(await retry.value) == nil)
+        #expect(entry.isDeleted)
     }
 
     @Test("A vote is sent once and shows the server's result")
@@ -202,13 +241,112 @@ struct PostActionCoordinatorTests {
         let empty = await coordinator.vote(questionID: "post", optionIndices: [])
         #expect(category(empty) == .invalidInput(field: nil))
 
-        let vote = await start { await coordinator.vote(questionID: "post", optionIndices: [2, 0, 2]) }
-        let repeated = await start { await coordinator.vote(questionID: "post", optionIndices: [1]) }
-        #expect(service.requests == [.vote([0, 2])])
+        let vote = start { await coordinator.vote(questionID: "post", optionIndices: [2, 0, 2]) }
+        let repeated = start { await coordinator.vote(questionID: "post", optionIndices: [1]) }
+        await service.waitForRequests(1)
         #expect(entry.poll == Self.poll(voted: false))
-        await service.answer(.success(.init(poll: Self.poll(voted: true))))
-        #expect(entry.poll == Self.poll(voted: true))
+        await service.answer(0, .success(.init(poll: Self.poll(voted: true))))
         #expect(await vote.value == .success(Self.poll(voted: true)))
         #expect(await repeated.value == .success(Self.poll(voted: true)))
+        #expect(service.requests == [.vote(questionID: "post", [0, 2])])
+        #expect(entry.poll == Self.poll(voted: true))
+    }
+
+    @Test("A new reaction keeps the picker's spelling next to another one")
+    func addedReactionIsNotRespelled() async {
+        store.seed(Self.seed(ownHeart: false), generation: store.beginFetch())
+        let addition = start { await coordinator.setReaction(.unicode("❤️"), on: "post", active: true) }
+        await service.answer(0, .success(nil))
+        #expect(category(await addition.value) == nil)
+
+        // Taking it back before the list is loaded again removes the same spelling.
+        let removal = start { await coordinator.setReaction(.unicode("❤️"), on: "post", active: false) }
+        await service.answer(1, .success(nil))
+        #expect(category(await removal.value) == nil)
+        #expect(service.requests == [.reaction(.unicode("❤️"), true), .reaction(.unicode("❤️"), false)])
+        #expect(entry.reactions == 1)
+    }
+
+    @Test("Another account does not join the previous one's vote")
+    func voteAcrossAccounts() async {
+        let old = start { await coordinator.vote(questionID: "post", optionIndices: [0, 2]) }
+        await service.waitForRequests(1)
+        store.reset()
+        service.liveToken = "B"
+        let entry = store.entry(for: Self.seed)
+
+        let new = start { await coordinator.vote(questionID: "post", optionIndices: [1]) }
+        await service.waitForRequests(2)
+        await service.answer(0, .success(.init(poll: Self.poll(voted: true))))
+        #expect(category(await old.value) == .signedOut)
+        #expect(entry.poll == Self.poll(voted: false))
+
+        // The old request's cleanup leaves the new one in place, so this joins it.
+        let joined = start { await coordinator.vote(questionID: "post", optionIndices: [1]) }
+        await service.answer(1, .success(.init(poll: Self.poll(voted: true))))
+        #expect(category(await new.value) == nil)
+        #expect(category(await joined.value) == nil)
+        #expect(service.requests.count == 2)
+    }
+
+    @Test("Another account does not join the previous one's deletion")
+    func deletionAcrossAccounts() async {
+        let old = start { await coordinator.delete(postID: "post") }
+        await service.waitForRequests(1)
+        store.reset()
+        service.liveToken = "B"
+        let entry = store.entry(for: Self.seed)
+
+        let new = start { await coordinator.delete(postID: "post") }
+        await service.waitForRequests(2)
+        await service.answer(0, .success(nil))
+        #expect(category(await old.value) == .signedOut)
+        #expect(!entry.isDeleted)
+
+        let joined = start { await coordinator.delete(postID: "post") }
+        await service.answer(1, .failure(ServiceResponseError.notAllowed))
+        #expect(category(await new.value) == .notAllowed)
+        #expect(category(await joined.value) == .notAllowed)
+        #expect(service.requests.count == 2)
+    }
+
+    @Test("Another account does not wait for the previous one's requests")
+    func queueAcrossAccounts() async {
+        let old = start { await coordinator.toggleShare(postID: "post") }
+        await service.waitForRequests(1)
+        store.reset()
+        service.liveToken = "B"
+        let entry = store.entry(for: Self.seed)
+        let new = start { await coordinator.toggleShare(postID: "post") }
+        await service.answer(1, .success(nil))
+        #expect(category(await new.value) == nil)
+        await service.answer(0, .failure(URLError(.timedOut)))
+        #expect(category(await old.value) == .signedOut)
+        #expect(entry.viewerHasShared)
+    }
+
+    @Test("Nothing is sent with a token that replaced the one of the person who acted")
+    func accountSwitchBeforeSending() async {
+        service.answersAtOnce = true
+        let share = start { await coordinator.toggleShare(postID: "post") }
+        let vote = start { await coordinator.vote(questionID: "post", optionIndices: [0]) }
+        let deletion = start { await coordinator.delete(postID: "post") }
+        service.liveToken = "B"
+        #expect(category(await share.value) == .signedOut)
+        #expect(category(await vote.value) == .signedOut)
+        #expect(category(await deletion.value) == .signedOut)
+        #expect(service.requests.isEmpty)
+        #expect(!entry.viewerHasShared)
+    }
+
+    @Test("Nothing is sent after the store was reset")
+    func resetBeforeSending() async {
+        service.answersAtOnce = true
+        let vote = start { await coordinator.vote(questionID: "post", optionIndices: [0]) }
+        let deletion = start { await coordinator.delete(postID: "post") }
+        store.reset()
+        #expect(category(await vote.value) == .signedOut)
+        #expect(category(await deletion.value) == .signedOut)
+        #expect(service.requests.isEmpty)
     }
 }

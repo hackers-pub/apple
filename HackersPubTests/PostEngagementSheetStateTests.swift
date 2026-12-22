@@ -124,7 +124,7 @@ struct QuotePaginationStateTests {
 
         #expect(loader.requestedCursors == [nil, "cursor-1"])
 
-        loader.complete(request: 1, with: .failure(.graphQL("quotes unavailable")))
+        loader.complete(request: 1, with: .failure(.failed("quotes unavailable")))
         await firstMore.value
         await overlappingMore.value
 
@@ -150,7 +150,7 @@ struct QuotePaginationStateTests {
 
         let initial = Task { await state.reload() }
         await loader.waitForRequests(1)
-        loader.complete(request: 0, with: .failure(.graphQL("quotes unavailable")))
+        loader.complete(request: 0, with: .failure(.failed("quotes unavailable")))
         await initial.value
 
         #expect(state.items.isEmpty)
@@ -197,7 +197,7 @@ struct SharePaginationStateTests {
 
         let failedMore = Task { await state.loadMore() }
         await loader.waitForRequests(2)
-        loader.complete(request: 1, with: .failure(.transport("offline")))
+        loader.complete(request: 1, with: .failure(.failed("offline")))
         await failedMore.value
 
         #expect(state.items.map(\.id) == ["share-a"])

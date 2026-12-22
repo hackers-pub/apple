@@ -1,6 +1,13 @@
-@preconcurrency import Apollo
+import Apollo
 import Foundation
 import Observation
+
+struct ShareActorInfo: Identifiable, Hashable {
+    let id: String
+    let name: String?
+    let handle: String
+    let avatarUrl: String
+}
 
 struct EngagementListPage<Item: Sendable>: Sendable {
     let items: [Item]
@@ -9,14 +16,14 @@ struct EngagementListPage<Item: Sendable>: Sendable {
 }
 
 enum EngagementListLoadFailure: Error, Equatable {
-    case graphQL(String)
+    /// The text is ready to show.
+    case failed(String)
     case missingData
-    case transport(String)
     case cancelled
 
     var message: String? {
         switch self {
-        case let .graphQL(message), let .transport(message):
+        case let .failed(message):
             return message
         case .missingData:
             return PostEngagementSheetL10n.invalidResponse
@@ -54,6 +61,11 @@ final class EngagementListSheetState<Item: Sendable> {
 
     var showsInitialFailure: Bool {
         hasAttemptedInitialLoad && items.isEmpty && !isLoadingInitial && initialErrorMessage != nil
+    }
+
+    /// A failure to show below the items, which a failed refresh leaves in place.
+    var footerErrorMessage: String? {
+        paginationErrorMessage ?? (items.isEmpty ? nil : initialErrorMessage)
     }
 
     func loadInitialIfNeeded() async {
@@ -160,7 +172,6 @@ final class EngagementListSheetState<Item: Sendable> {
         guard requestGeneration == generation else { return }
 
         isLoadingInitial = false
-        guard !Task.isCancelled else { return }
 
         switch result {
         case let .success(page):
@@ -182,7 +193,6 @@ final class EngagementListSheetState<Item: Sendable> {
         guard requestGeneration == generation else { return }
 
         isLoadingMore = false
-        guard !Task.isCancelled else { return }
 
         switch result {
         case let .success(page):
@@ -236,17 +246,18 @@ enum PostEngagementSheetLoader {
 
     static func shares(
         postID: String,
-        after cursor: String?
+        after cursor: String?,
+        client: ApolloClient = apolloClient
     ) async -> Result<EngagementListPage<ShareActorInfo>, EngagementListLoadFailure> {
         do {
             let query = HackersPub.PostSharesQuery(
                 id: postID,
                 after: cursor.map { .some($0) } ?? nil
             )
-            let response = try await apolloClient.fetch(query: query)
+            let response = try await client.fetch(query: query, cachePolicy: .networkFirst)
 
-            if let error = response.errors?.first {
-                return .failure(.graphQL(error.message ?? PostEngagementSheetL10n.invalidResponse))
+            if let errors = response.errors, !errors.isEmpty {
+                return .failure(failure(for: ServiceResponseError.graphQL(errors)))
             }
 
             guard let shares = response.data?.node?.asPost?.shares else {
@@ -267,44 +278,58 @@ enum PostEngagementSheetLoader {
                     endCursor: shares.pageInfo.endCursor
                 )
             )
-        } catch is CancellationError {
-            return .failure(.cancelled)
         } catch {
-            return .failure(.transport(error.localizedDescription))
+            return .failure(failure(for: error))
         }
     }
 
     static func quotes(
         postID: String,
-        after cursor: String?
+        after cursor: String?,
+        client: ApolloClient = apolloClient,
+        store: PostInteractionStore = .shared
     ) async -> Result<EngagementListPage<Quote>, EngagementListLoadFailure> {
         do {
             let query = HackersPub.PostQuotesQuery(
                 id: postID,
                 after: cursor.map { .some($0) } ?? nil
             )
-            let response = try await apolloClient.fetch(query: query)
+            let generation = store.beginFetch()
+            let response = try await client.fetch(query: query, cachePolicy: .networkFirst)
 
-            if let error = response.errors?.first {
-                return .failure(.graphQL(error.message ?? PostEngagementSheetL10n.invalidResponse))
+            if let errors = response.errors, !errors.isEmpty {
+                return .failure(failure(for: ServiceResponseError.graphQL(errors)))
             }
 
             guard let quotes = response.data?.node?.asPost?.quotes else {
                 return .failure(.missingData)
             }
 
+            let posts = quotes.edges.map(\.node.fragments.postFields)
+            // The cache answers when the network fails, and may be out of date.
+            if response.source == .server {
+                for post in posts {
+                    store.seed(PostInteractionSeed(post: post), generation: generation)
+                }
+            }
+
             return .success(
                 EngagementListPage(
-                    items: quotes.edges.map(\.node.fragments.postFields),
+                    items: posts,
                     hasMore: quotes.pageInfo.hasNextPage,
                     endCursor: quotes.pageInfo.endCursor
                 )
             )
-        } catch is CancellationError {
-            return .failure(.cancelled)
         } catch {
-            return .failure(.transport(error.localizedDescription))
+            return .failure(failure(for: error))
         }
+    }
+
+    private static func failure(for error: any Error) -> EngagementListLoadFailure {
+        if UserFacingErrorMapper.isCancellation(error) {
+            return .cancelled
+        }
+        return .failed(UserFacingErrorMapper.map(error, context: .engagementList).localizedDescription)
     }
 }
 

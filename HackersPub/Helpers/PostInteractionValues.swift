@@ -124,7 +124,9 @@ struct PostInteractionValues {
 
         if active {
             guard !matches.contains(where: { groups[$0].viewerHasReacted }) else { return }
-            if let index = matches.first {
+            // Another spelling of the emoji keeps its own group, because a removal
+            // must repeat the spelling that was sent.
+            if let index = matches.first(where: { groups[$0].isSpelled(like: identity) }) {
                 groups[index].viewerHasReacted = true
                 groups[index].totalCount += 1
             } else {
@@ -168,6 +170,10 @@ private extension ReactionGroupSnapshot {
                 viewerHasReacted: true
             )
         }
+    }
+
+    func isSpelled(like identity: ReactionIdentity) -> Bool {
+        if case let .unicode(value) = identity { emoji == value } else { true }
     }
 
     func matches(_ identity: ReactionIdentity) -> Bool {

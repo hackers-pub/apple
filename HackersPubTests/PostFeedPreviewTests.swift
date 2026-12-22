@@ -1,10 +1,9 @@
 @testable import HackersPub
 import Testing
 
-@MainActor
 struct PostFeedPreviewTests {
     @Test func unlimitedPostPreviewStillSanitizesContent() {
-        let preview = PostView<StubEngagementPost>.previewContent(
+        let preview = PostPreviewContent.make(
             from: "<style>p { color: red; }</style><p>Visible text</p>",
             maxLength: 0,
             readMoreText: "Read more"
@@ -16,7 +15,7 @@ struct PostFeedPreviewTests {
     }
 
     @Test func negativePostPreviewLimitDoesNotActAsUnlimited() {
-        let preview = PostView<StubEngagementPost>.previewContent(
+        let preview = PostPreviewContent.make(
             from: "<p>Visible text</p>",
             maxLength: -1,
             readMoreText: "Read more"
@@ -27,7 +26,7 @@ struct PostFeedPreviewTests {
     }
 
     @Test func truncatedPostPreviewCarriesReadMoreOutsideTheHTML() {
-        let preview = PostView<StubEngagementPost>.previewContent(
+        let preview = PostPreviewContent.make(
             from: "<template>Hidden text</template><p>Visible text</p>",
             maxLength: 4,
             readMoreText: "Read more"

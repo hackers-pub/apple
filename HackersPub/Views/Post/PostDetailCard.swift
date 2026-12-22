@@ -1,0 +1,41 @@
+import SwiftUI
+
+/// A related post in full: the parent of a reply, or the original of a boost.
+struct PostDetailCard<P: PostProtocol>: View {
+    let post: P
+    let showsQuotedPost: Bool
+
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            AuthorHeader(actor: post.actor, style: .detailCard)
+
+            if let name = post.name {
+                Text(name)
+                    .font(.headline)
+            }
+
+            EmbeddedPostContentPreviewView(
+                html: post.content,
+                media: MediaItem.items(from: post.media)
+            )
+
+            if showsQuotedPost, let quotedPost = post.quotedPost {
+                QuotedPostCard(quotedPost: quotedPost, showFullDateTime: true)
+            }
+
+            Text(DateFormatHelper.fullDateTime(from: post.published))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .background(Color.gray.opacity(0.1))
+        .clipShape(.rect(cornerRadius: 12))
+        .opensPost(cornerRadius: 12, action: openPost)
+    }
+
+    private func openPost() {
+        navigationCoordinator.navigateToPost(id: post.id)
+    }
+}
