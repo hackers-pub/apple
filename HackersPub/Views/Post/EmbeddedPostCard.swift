@@ -3,6 +3,7 @@ import SwiftUI
 /// The original of a boost, inside a feed row.
 struct EmbeddedPostCard<P: PostProtocol>: View {
     let post: P
+    let interactions: PostInteractionEntry
     let contentRenderMode: HTMLContentRenderMode
     let disableNavigation: Bool
     let enableSneakPeek: Bool
@@ -17,6 +18,7 @@ struct EmbeddedPostCard<P: PostProtocol>: View {
 
             PostBodyContent(
                 post: post,
+                interactions: interactions,
                 isEmbedded: true,
                 contentRenderMode: contentRenderMode,
                 disableNavigation: disableNavigation,

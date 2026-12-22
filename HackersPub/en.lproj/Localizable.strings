@@ -928,3 +928,31 @@
 "post.thread.continue" = "Continue Thread";
 /* VoiceOver label of the spinner at the top of a thread */
 "post.thread.loadingEarlier" = "Loading earlier posts";
+/* Above the choices of an open poll */
+"poll.chooseOne" = "Choose one";
+/* Above the choices of an open poll that takes several */
+"poll.chooseMultiple" = "Choose one or more";
+/* Button that sends the vote */
+"poll.vote" = "Vote";
+/* Below the Vote button, and its VoiceOver hint */
+"poll.voteIsFinal" = "You can't change your vote later.";
+/* Below an open poll, for guests */
+"poll.signInToVote" = "Sign in to vote.";
+/* VoiceOver value of the option the viewer voted for */
+"poll.yourVote" = "Your vote";
+/* Marks a poll that the viewer created */
+"poll.yourPoll" = "Your poll";
+/* Button that loads the poll again without voting */
+"poll.refresh" = "Refresh Poll";
+/* The answer to a vote was lost */
+"poll.vote.unconfirmed" = "We couldn't confirm your vote. It may have been counted, so refresh the poll before you vote again.";
+/* The server refused the vote because the poll ended or is gone */
+"poll.vote.closed" = "This poll no longer accepts votes.";
+/* When an open poll ends; date and time */
+"poll.endsFormat" = "Ends %@";
+/* When a closed poll ended; date and time */
+"poll.endedFormat" = "Ended %@";
+/* PLURAL, also in P4.stringsdict; people who voted in a poll */
+"poll.voters.count" = "%d voters";
+/* PLURAL, also in P4.stringsdict; votes for one option, read by VoiceOver */
+"poll.votes.count" = "%d votes";

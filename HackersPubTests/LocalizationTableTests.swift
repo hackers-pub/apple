@@ -11,7 +11,9 @@ struct LocalizationTableTests {
         "compose.photos.error.limitOmittedCount",
         "profile.followers.count",
         "notifications.message.invitationsGranted",
-        "notifications.message.invitationsGranted.byActor"
+        "notifications.message.invitationsGranted.byActor",
+        "poll.voters.count",
+        "poll.votes.count"
     ]
 
     @Test func bothLanguagesShipTheSameKeys() throws {

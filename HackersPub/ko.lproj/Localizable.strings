@@ -928,3 +928,31 @@
 "post.thread.continue" = "이어지는 답글 보기";
 /* VoiceOver label of the spinner at the top of a thread */
 "post.thread.loadingEarlier" = "이전 게시물을 불러오는 중";
+/* Above the choices of an open poll */
+"poll.chooseOne" = "하나를 선택해 주세요";
+/* Above the choices of an open poll that takes several */
+"poll.chooseMultiple" = "하나 이상 선택해 주세요";
+/* Button that sends the vote */
+"poll.vote" = "투표하기";
+/* Below the Vote button, and its VoiceOver hint */
+"poll.voteIsFinal" = "투표한 후에는 변경할 수 없습니다.";
+/* Below an open poll, for guests */
+"poll.signInToVote" = "투표하려면 로그인해 주세요.";
+/* VoiceOver value of the option the viewer voted for */
+"poll.yourVote" = "내가 투표한 항목";
+/* Marks a poll that the viewer created */
+"poll.yourPoll" = "내가 만든 투표";
+/* Button that loads the poll again without voting */
+"poll.refresh" = "투표 새로 고침";
+/* The answer to a vote was lost */
+"poll.vote.unconfirmed" = "투표가 처리되었는지 확인할 수 없습니다. 이미 반영되었을 수 있으니, 다시 투표하기 전에 투표를 새로 고쳐 주세요.";
+/* The server refused the vote because the poll ended or is gone */
+"poll.vote.closed" = "더 이상 참여할 수 없는 투표입니다.";
+/* When an open poll ends; date and time */
+"poll.endsFormat" = "%@ 종료 예정";
+/* When a closed poll ended; date and time */
+"poll.endedFormat" = "%@ 종료됨";
+/* PLURAL, also in P4.stringsdict; people who voted in a poll */
+"poll.voters.count" = "%d명 참여";
+/* PLURAL, also in P4.stringsdict; votes for one option, read by VoiceOver */
+"poll.votes.count" = "%d표";

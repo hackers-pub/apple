@@ -12,6 +12,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
     let contentRenderMode: HTMLContentRenderMode
 
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(\.postInteractionStore) private var store
 
     init(
         post: P,
@@ -59,6 +60,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
                     } else {
                         PostBodyContent(
                             post: post,
+                            interactions: store.entry(showing: post),
                             isEmbedded: false,
                             contentRenderMode: contentRenderMode,
                             disableNavigation: disableNavigation,
@@ -92,6 +94,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
     private func card(for original: some PostProtocol) -> some View {
         EmbeddedPostCard(
             post: original,
+            interactions: store.entry(showing: post),
             contentRenderMode: contentRenderMode,
             disableNavigation: disableNavigation,
             enableSneakPeek: enableSneakPeek

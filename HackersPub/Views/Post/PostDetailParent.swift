@@ -5,6 +5,7 @@ struct PostDetailParent: View {
     let parent: HackersPub.PostFields
     let isUnavailable: Bool
 
+    @Environment(\.postInteractionStore) private var store
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -17,7 +18,7 @@ struct PostDetailParent: View {
             if isUnavailable {
                 UnavailablePostCard()
             } else {
-                PostDetailCard(post: parent, showsQuotedPost: false)
+                PostDetailCard(post: parent, interactions: store.entry(showing: parent), showsQuotedPost: false)
 
                 layout {
                     HStack(spacing: 4) {

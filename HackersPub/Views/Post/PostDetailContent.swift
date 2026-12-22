@@ -14,6 +14,7 @@ struct PostDetailContent: View {
     let anchor: PostThreadAnchor
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.postInteractionStore) private var store
 
     var body: some View {
         let ancestors = model.ancestors
@@ -53,7 +54,7 @@ struct PostDetailContent: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal)
 
-                PostDetailCard(post: original, showsQuotedPost: true)
+                PostDetailCard(post: original, interactions: store.entry(showing: post), showsQuotedPost: true)
                     .padding(.horizontal)
             } else {
                 PostDetailBody(model: model, post: post, scrollProxy: scrollProxy)

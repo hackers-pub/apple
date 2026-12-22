@@ -3,6 +3,7 @@ import SwiftUI
 /// A related post in full: the parent of a reply, or the original of a boost.
 struct PostDetailCard<P: PostProtocol>: View {
     let post: P
+    let interactions: PostInteractionEntry
     let showsQuotedPost: Bool
 
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
@@ -25,6 +26,7 @@ struct PostDetailCard<P: PostProtocol>: View {
                     html: post.content,
                     media: MediaItem.items(from: post.media)
                 )
+                PollView(entry: interactions, authorHandle: post.actor.handle)
             }
 
             if showsQuotedPost, let quotedPost = post.quotedPost {

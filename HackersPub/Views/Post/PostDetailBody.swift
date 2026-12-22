@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// Author, text, quoted post and date of a post that is not a boost.
+/// Author, text, poll, quoted post and date of a post that is not a boost.
 struct PostDetailBody: View {
     let model: PostDetailModel
     let post: HackersPub.PostFields
     let scrollProxy: ScrollViewProxy
+
+    @Environment(\.postInteractionStore) private var store
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -30,6 +32,7 @@ struct PostDetailBody: View {
                             .bold()
                     }
                     PostContentDetailView(html: post.content, media: MediaItem.items(from: post.media))
+                    PollView(entry: store.entry(showing: post), authorHandle: post.actor.handle)
                 }
             }
 

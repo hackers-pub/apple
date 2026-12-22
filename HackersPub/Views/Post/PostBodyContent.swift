@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Title, text, media and quoted post of a feed row. The quoted post has a warning
-/// of its own.
+/// Title, text, media, poll and quoted post of a feed row. The quoted post has a
+/// warning of its own.
 struct PostBodyContent<P: PostProtocol>: View {
     let post: P
+    let interactions: PostInteractionEntry
     /// Whether the post is shown in a card, as the original of a boost is.
     let isEmbedded: Bool
     let contentRenderMode: HTMLContentRenderMode
@@ -26,6 +27,7 @@ struct PostBodyContent<P: PostProtocol>: View {
                     .font(.headline)
             }
             preview
+            PollView(entry: interactions, authorHandle: post.actor.handle)
         }
 
         if let quotedPost = post.quotedPost {
