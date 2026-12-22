@@ -1,4 +1,8 @@
 {
+    "document_language": {
+        "message": "en",
+        "description": "BCP 47 tag of this file's language, used as the popup's lang attribute"
+    },
     "extension_name": {
         "message": "Hackers' Pub",
         "description": "Extension display name"
@@ -104,7 +108,7 @@
         "description": "Manual mode option"
     },
     "popup_mode_banner_hint": {
-        "message": "Shows a dismissible floating pill. Opens Hackers' Pub only when you tap it.",
+        "message": "Shows a dismissible floating banner. Opens Hackers' Pub only when you tap it.",
         "description": "Hint text for banner mode"
     },
     "popup_mode_auto_hint": {

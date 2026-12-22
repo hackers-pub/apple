@@ -1,4 +1,8 @@
 {
+    "document_language": {
+        "message": "ko",
+        "description": "BCP 47 tag of this file's language, used as the popup's lang attribute"
+    },
     "extension_name": {
         "message": "해커스펍",
         "description": "Extension display name"
@@ -32,7 +36,7 @@
         "description": "Status title when an ActivityPub post is detected"
     },
     "popup_status_not_supported": {
-        "message": "ActivityPub 미감지",
+        "message": "ActivityPub을 찾지 못함",
         "description": "Status title when page does not advertise ActivityPub"
     },
     "popup_status_not_supported_detail": {
@@ -74,7 +78,7 @@
         "description": "Explanation when auto-probe is skipped on URLs with query parameters"
     },
     "popup_creator_label": {
-        "message": "Fediverse 작성자 발견",
+        "message": "페디버스 작성자를 찾았습니다",
         "description": "Label for fediverse:creator meta tag match"
     },
     "popup_creator_open_button": {

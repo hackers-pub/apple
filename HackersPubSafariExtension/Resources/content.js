@@ -12,6 +12,8 @@
     const MAX_PROBE_CACHE_ENTRIES = 30;
 
     let settings = detector.DEFAULT_SETTINGS;
+    let settingsLoad = null;
+    let tabGuardLoad = null;
     let currentDetection = null;
     let confirmedActivityPubOrigin = false;
     let evaluationVersion = 0;
@@ -105,6 +107,13 @@
         } catch {
             // Keep local in-memory sets if background is temporarily unavailable.
         }
+    }
+
+    // Settings come from the native handler, so only pages with a supported detection may load them.
+    function ensurePresentationState() {
+        settingsLoad ??= loadSettings();
+        tabGuardLoad ??= loadTabGuardState();
+        return Promise.all([settingsLoad, tabGuardLoad]);
     }
 
     function isEditableElement(node) {
@@ -342,14 +351,16 @@
     }
 
     async function applyPresentationPolicy(detection, expectedVersion) {
-        const pageKey = detector.normalizePageKey(window.location.href);
-        const hostname = window.location.hostname;
-
         if (!detection || detection.status !== "supported") {
             removeBanner();
             return;
         }
 
+        await ensurePresentationState();
+        if (expectedVersion !== evaluationVersion) return;
+
+        const pageKey = detector.normalizePageKey(window.location.href);
+        const hostname = window.location.hostname;
         const alreadyAutoOpened = Boolean(pageKey && autoOpenedPageKeys.has(pageKey));
         if (
             detector.shouldAutoOpen({
@@ -378,7 +389,7 @@
                 } catch {
                     // Fall back to local in-memory guard if background is unavailable.
                 }
-                if (expectedVersion != null && expectedVersion !== evaluationVersion) return;
+                if (expectedVersion !== evaluationVersion) return;
                 if (allowed) {
                     removeBanner();
                     openInHackersPub(deepLink);
@@ -504,7 +515,13 @@
             return currentDetection;
         }
 
-        if (allowSpaProbe && confirmedActivityPubOrigin && (isStale || currentPageKey !== initialPageKey)) {
+        // Query strings may carry one-time tokens, so those URLs are only probed on request.
+        if (
+            allowSpaProbe &&
+            confirmedActivityPubOrigin &&
+            detector.shouldAutoProbeInPopup(pageUrl) &&
+            (isStale || currentPageKey !== initialPageKey)
+        ) {
             try {
                 const probed = await probeUrlDeduplicated(currentPageKey, pageUrl, creatorHandle);
                 if (version !== evaluationVersion) return currentDetection;
@@ -581,7 +598,9 @@
     window.addEventListener("popstate", () => scheduleEvaluation(150));
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState !== "visible") return;
-        loadSettings().then(() => applyPresentationPolicy(currentDetection, evaluationVersion));
+        // The app may have changed the settings; reload them the next time they are needed.
+        settingsLoad = null;
+        applyPresentationPolicy(currentDetection, evaluationVersion);
     });
     window.addEventListener("focusin", (event) => {
         isInputFocused = isEditableElement(event.target);
@@ -635,7 +654,5 @@
         return undefined;
     });
 
-    Promise.all([loadSettings(), loadTabGuardState()]).then(() =>
-        evaluatePage({ allowSpaProbe: false, force: true })
-    );
+    evaluatePage({ allowSpaProbe: false, force: true });
 })();

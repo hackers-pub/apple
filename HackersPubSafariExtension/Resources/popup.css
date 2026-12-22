@@ -256,9 +256,7 @@ body {
 .toggle-label {
     font-size: 13px;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .toggle-input {

@@ -20,6 +20,10 @@ run = "hongdown --write"
 description = "Check Markdown formatting with Hongdown"
 run = "hongdown --check"
 
+[tasks."test:extension"]
+description = "Test the Safari extension JavaScript"
+run = "node --test HackersPubSafariExtension/Tests/*.test.mjs"
+
 [tasks."hooks:install"]
 description = "Install the Git pre-commit hook"
 run = "mise generate git-pre-commit --write --task=pre-commit"

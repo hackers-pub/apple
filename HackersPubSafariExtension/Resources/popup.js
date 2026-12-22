@@ -50,6 +50,8 @@ function t(key, substitutions, fallback = "") {
 }
 
 function applyStaticLabels() {
+    // A message, unlike getUILanguage(), names the locale the labels actually resolved to.
+    document.documentElement.lang = t("document_language", undefined, "en");
     elements.extensionTitle.textContent = t("extension_name", undefined, "Hackers' Pub");
     elements.openButton.textContent = t("popup_open_button", undefined, "Open in Hackers' Pub");
     elements.probeButton.textContent = t("popup_probe_button", undefined, "Check This Page");
