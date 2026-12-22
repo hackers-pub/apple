@@ -1,5 +1,5 @@
-import Combine
 import Foundation
+import Observation
 
 enum ComposeSubmissionAttempt<Result: Sendable>: Sendable {
     case rejected
@@ -30,9 +30,10 @@ struct ComposePreparedPhotoSelection<Item> {
 }
 
 @MainActor
-final class ComposeSubmissionCoordinator: ObservableObject {
-    @Published private(set) var isSubmitting = false
-    @Published private(set) var isLoadingPhotos = false
+@Observable
+final class ComposeSubmissionCoordinator {
+    private(set) var isSubmitting = false
+    private(set) var isLoadingPhotos = false
 
     var isBusy: Bool {
         isSubmitting || isLoadingPhotos
@@ -51,10 +52,10 @@ final class ComposeSubmissionCoordinator: ObservableObject {
         }
     }
 
-    private var nextIdentifier: UInt64 = 0
+    @ObservationIgnored private var nextIdentifier: UInt64 = 0
     private let coordinatorIdentifier = UUID()
-    private var submissionPhase: SubmissionPhase?
-    private var photoLoadingToken: ComposePhotoLoadingToken?
+    @ObservationIgnored private var submissionPhase: SubmissionPhase?
+    @ObservationIgnored private var photoLoadingToken: ComposePhotoLoadingToken?
 
     func prepareSubmission<Prepared>(
         _ prepare: () throws -> Prepared

@@ -38,6 +38,7 @@ struct ComposePreparedPublishSettingsTests {
             language: "en",
             visibility: .case(.public)
         )
+        settings.selectLanguage("en", isBusy: false)
         var currentContent = "prepared content"
         var submittedSettings: ComposePreparedPublishSettings?
 
@@ -88,9 +89,27 @@ struct ComposePreparedPublishSettingsTests {
         ) == "en")
     }
 
+    @Test func detectedLanguageIsUsedButNeverPersisted() throws {
+        let coordinator = ComposeSubmissionCoordinator()
+        var settings = ComposePublishSettings(language: "en", visibility: .case(.public))
+        settings.applyAutomaticLanguage("ko", isBusy: false)
+
+        let prepared = try #require(coordinator.prepareSubmission { revision in
+            settings.prepared(content: "content", revision: revision)
+        })
+
+        #expect(prepared.value.language == "ko")
+        #expect(prepared.value.localeToPersist(
+            after: .success,
+            successfulRevision: prepared.revision,
+            comparedTo: "en"
+        ) == nil)
+    }
+
     @Test func failureOrMismatchedRevisionNeverPersistsPreparedLanguage() throws {
         let coordinator = ComposeSubmissionCoordinator()
-        let settings = ComposePublishSettings(language: "en", visibility: .case(.public))
+        var settings = ComposePublishSettings(language: "ja", visibility: .case(.public))
+        settings.selectLanguage("en", isBusy: false)
         let first = try #require(coordinator.prepareSubmission { revision in
             settings.prepared(content: "content", revision: revision)
         })

@@ -26,6 +26,7 @@ struct ComposeDirtyState: Equatable {
     }
 
     private func prepending(_ mentions: String, to content: String) -> String {
-        content.isEmpty ? mentions : "\(mentions) \(content)"
+        // The space stays even before empty text: without it, the next word joins the last handle.
+        "\(mentions) \(content)"
     }
 }

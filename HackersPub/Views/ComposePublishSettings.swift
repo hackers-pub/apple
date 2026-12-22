@@ -14,24 +14,25 @@ struct ComposeLocaleSelection {
         guard !wasManuallySelected, let locale, !locale.isEmpty else { return }
         selectedLocale = locale
     }
-
-    func localeToPersist(comparedTo persistedLocale: String) -> String? {
-        selectedLocale == persistedLocale ? nil : selectedLocale
-    }
 }
 
 struct ComposePreparedPublishSettings {
     let content: String
     let language: String
+    let isLanguageManuallySelected: Bool
     let visibility: GraphQLEnum<HackersPub.PostVisibility>
     let revision: ComposeSubmissionRevision
 
+    /// The language to remember for the next note. A detected language is a guess about this text
+    /// only, so it never counts.
     func localeToPersist(
         after result: ComposeNoteSubmissionResult,
         successfulRevision: ComposeSubmissionRevision,
-        comparedTo persistedLocale: String
+        comparedTo persistedLocale: String?
     ) -> String? {
-        guard case .success = result, revision == successfulRevision else { return nil }
+        guard case .success = result, revision == successfulRevision, isLanguageManuallySelected else {
+            return nil
+        }
         return language == persistedLocale ? nil : language
     }
 }
@@ -82,6 +83,7 @@ struct ComposePublishSettings {
         ComposePreparedPublishSettings(
             content: content,
             language: language,
+            isLanguageManuallySelected: localeSelection.wasManuallySelected,
             visibility: effectiveVisibility ?? visibility,
             revision: revision
         )

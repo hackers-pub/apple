@@ -127,11 +127,17 @@ struct ComposeTextEditor: UIViewRepresentable {
         textView.keyboardDismissMode = .interactive
         textView.alwaysBounceVertical = true
         textView.adjustsFontForContentSizeCategory = false
+        textView.accessibilityLabel = NSLocalizedString("compose.placeholder", comment: "Compose text placeholder")
         return textView
     }
 
     func updateUIView(_ textView: UITextView, context: Context) {
-        context.coordinator.parent = self
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        // Replacing the text moves the selection to its end. Without this guard that move would
+        // overwrite the requested selection before it is applied below.
+        coordinator.isApplyingUpdate = true
+        defer { coordinator.isApplyingUpdate = false }
 
         if textView.text != text {
             textView.text = text
@@ -151,7 +157,7 @@ struct ComposeTextEditor: UIViewRepresentable {
             textView.selectedRange = boundedRange
         }
 
-        context.coordinator.updateCaretRect(textView)
+        coordinator.updateCaretRect(textView)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -160,6 +166,7 @@ struct ComposeTextEditor: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ComposeTextEditor
+        var isApplyingUpdate = false
 
         init(parent: ComposeTextEditor) {
             self.parent = parent
@@ -171,6 +178,7 @@ struct ComposeTextEditor: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
+            guard !isApplyingUpdate else { return }
             parent.selectedRange = textView.selectedRange
             updateCaretRect(textView)
         }

@@ -16,6 +16,19 @@ struct ComposeDirtyStateTests {
         #expect(!dirtyState.isContentDirty(currentContent: content))
     }
 
+    @Test func replySeedInAnEmptyDraftKeepsTheNextWordOutOfTheHandle() {
+        var dirtyState = ComposeDirtyState(initialContent: "")
+
+        let content = dirtyState.applyReplyMentionSeed(
+            handles: ["@alice@example.com"],
+            currentContent: "",
+            isCurrent: true
+        )
+
+        #expect(content + "Thanks" == "@alice@example.com Thanks")
+        #expect(!dirtyState.isContentDirty(currentContent: content))
+    }
+
     @Test func userTextBeforeReplySeedRemainsDirty() {
         var dirtyState = ComposeDirtyState(initialContent: "Existing draft")
 

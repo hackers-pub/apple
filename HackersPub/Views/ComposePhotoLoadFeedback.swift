@@ -13,12 +13,7 @@ struct ComposePhotoLoadFeedback {
     }
 
     func localizedMessage(
-        localize: (_ key: String, _ count: Int) -> String = { key, count in
-            String(
-                format: NSLocalizedString(key, comment: "Photo selection or load count feedback"),
-                count
-            )
-        }
+        localize: (_ key: String, _ count: Int) -> String = L10nPlural.string
     ) -> String? {
         var messages: [String] = []
         if omittedForLimitCount > 0 {

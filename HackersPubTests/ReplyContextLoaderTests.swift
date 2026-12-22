@@ -233,6 +233,72 @@ struct ReplyContextLoaderTests {
         #expect(mutations.allSatisfy { $0.quotedPostId == .some("quote-id") })
     }
 
+    @Test func failsWhenContinuallyAdvancingCursorsExceedReplyContextPageBudget() async {
+        var requestedCursors: [String?] = []
+
+        let outcome = await loadReplyContext(
+            postID: "post-id",
+            currentViewerHandle: nil,
+            isCurrent: { true },
+            fetchPage: { cursor in
+                requestedCursors.append(cursor)
+                let pageNumber = requestedCursors.count
+                return page(
+                    mentions: [],
+                    hasNextPage: true,
+                    endCursor: "cursor-\(pageNumber)"
+                )
+            }
+        )
+
+        let expectedCursors: [String?] = [nil]
+            + (1 ..< replyContextPaginationLimits.maximumPageCount).map { Optional("cursor-\($0)") }
+
+        #expect(context(from: outcome) == nil)
+        #expect(didFail(outcome))
+        #expect(requestedCursors == expectedCursors)
+    }
+
+    @Test func failsWhenContinuallyAdvancingCursorsExceedReplyContextMentionBudget() async {
+        let mentionLimit = replyContextPaginationLimits.maximumMentionCount
+        let firstPageCount = mentionLimit / 2
+        let firstPageMentions = (1 ... firstPageCount).map { "@mention-\($0)" }
+        let secondPageMentions = (firstPageCount + 1 ... mentionLimit).map { "@mention-\($0)" }
+        var requestedCursors: [String?] = []
+
+        let outcome = await loadReplyContext(
+            postID: "post-id",
+            currentViewerHandle: nil,
+            isCurrent: { true },
+            fetchPage: { cursor in
+                requestedCursors.append(cursor)
+                if cursor == nil {
+                    return page(
+                        mentions: firstPageMentions,
+                        hasNextPage: true,
+                        endCursor: "cursor-1"
+                    )
+                }
+                if cursor == "cursor-1" {
+                    return page(
+                        mentions: secondPageMentions,
+                        hasNextPage: true,
+                        endCursor: "cursor-2"
+                    )
+                }
+                return page(
+                    mentions: ["@mention-\(mentionLimit + 1)"],
+                    hasNextPage: false,
+                    endCursor: "cursor-3"
+                )
+            }
+        )
+
+        #expect(context(from: outcome) == nil)
+        #expect(didFail(outcome))
+        #expect(requestedCursors == [nil, "cursor-1", "cursor-2"])
+    }
+
     private func loadContext(visibility: GraphQLEnum<HackersPub.PostVisibility>) async -> ReplyContext? {
         let outcome = await loadReplyContext(
             postID: "post-id",
