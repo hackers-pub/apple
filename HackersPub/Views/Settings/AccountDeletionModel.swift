@@ -120,6 +120,10 @@ final class AccountDeletionModel {
     private func bound<Result: Sendable>(
         _ operation: @MainActor () async throws -> Result
     ) async rethrows -> Result {
-        try await AuthRequestCredentialBinding.$current.withValue(binding, operation: operation)
+        // A rejection can mean that the account is gone, and then its drafts must go as well. So nobody
+        // else may end the session as merely expired in the meantime.
+        try await AuthRequestCredentialBinding.$handlesRejection.withValue(true) {
+            try await AuthRequestCredentialBinding.$current.withValue(binding, operation: operation)
+        }
     }
 }

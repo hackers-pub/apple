@@ -65,14 +65,20 @@ final class AuthTestServer: Sendable {
         stalled.forEach { $0() }
     }
 
-    func makeClient(sessionToken: @escaping AuthInterceptor.SessionTokenSource) -> ApolloClient {
+    func makeClient(
+        sessionRejected: @escaping AuthInterceptor.SessionRejectionHandler = { _ in },
+        sessionToken: @escaping AuthInterceptor.SessionTokenSource
+    ) -> ApolloClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [AuthTestURLProtocol.self]
         let store = ApolloStore(cache: InMemoryNormalizedCache())
         return ApolloClient(
             networkTransport: RequestChainNetworkTransport(
                 urlSession: URLSession(configuration: configuration),
-                interceptorProvider: CustomInterceptorProvider(sessionToken: sessionToken),
+                interceptorProvider: CustomInterceptorProvider(
+                    sessionToken: sessionToken,
+                    sessionRejected: sessionRejected
+                ),
                 store: store,
                 endpointURL: URL(string: "https://\(host)/graphql")!
             ),
@@ -177,6 +183,8 @@ final class AuthTestDevice {
     let defaults: UserDefaults
     let identities: AccountIdentityStore
     private(set) var purgedAccounts: [CachedAccountIdentity?] = []
+    /// The client of the manager launched last.
+    private(set) var client: ApolloClient?
     private let drafts = RecoveryDraftStore(
         rootURL: .temporaryDirectory.appending(path: "AuthTestDevice-\(UUID().uuidString)")
     )
@@ -193,8 +201,13 @@ final class AuthTestDevice {
         pendingCredentialReset: InstallationRecord? = nil
     ) -> AuthManager {
         let box = ManagerBox()
+        let client = server.makeClient(
+            sessionRejected: { await box.manager?.sessionWasRejected(token: $0) },
+            sessionToken: { await box.manager?.sessionToken }
+        )
+        self.client = client
         let manager = AuthManager(
-            client: server.makeClient { await box.manager?.sessionToken },
+            client: client,
             sessionCredentialStore: credentials,
             sessionInvalidationStore: invalidations,
             pushLifecycle: pushLifecycle,

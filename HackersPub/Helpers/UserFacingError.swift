@@ -233,7 +233,7 @@ enum UserFacingErrorMapper {
 
     private static func category(forGraphQLCode code: String) -> UserFacingError.Category? {
         switch code.uppercased() {
-        case "UNAUTHENTICATED", "UNAUTHORIZED": .signedOut
+        case "AUTHENTICATION_REQUIRED", "UNAUTHENTICATED", "UNAUTHORIZED": .signedOut
         case "FORBIDDEN": .notAllowed
         case "NOT_FOUND": .notFound
         case "BAD_USER_INPUT": .invalidInput(field: nil)

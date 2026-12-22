@@ -224,6 +224,8 @@ struct AccountDeletionTests {
 
         #expect(flow.model.phase == .deleted)
         #expect(await !flow.isSignedIn)
+        // Launch and the two checks. Another question could end the session as merely expired first.
+        #expect(flow.device.server.requests(viewerQuery).count == 3)
     }
 
     @Test func anotherAccountsSessionIsNeverUsed() async throws {

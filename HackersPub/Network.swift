@@ -1,5 +1,5 @@
-import Apollo
-import ApolloAPI
+@_spi(Unsafe) import Apollo
+@_spi(Unsafe) import ApolloAPI
 import ApolloSQLite
 import Foundation
 
@@ -14,6 +14,9 @@ struct AuthRequestCredentialBinding: Sendable {
 
     /// The credential for closing a session on the server after it has ended on this device.
     @TaskLocal static var endedSessionToken: String?
+
+    /// Set by a caller that finds out itself what a rejected session means, such as account deletion.
+    @TaskLocal static var handlesRejection = false
 }
 
 /// Authorization interceptor that adds auth token to GraphQL requests
@@ -23,10 +26,22 @@ struct AuthInterceptor: GraphQLInterceptor {
     /// Hops to the main actor to read the live token.
     static let liveSessionToken: SessionTokenSource = { await AuthManager.shared.sessionToken }
 
-    private let sessionToken: SessionTokenSource
+    /// Gets the token that the server did not recognize. Must return quickly: the response waits for it.
+    typealias SessionRejectionHandler = @Sendable (_ token: String) async -> Void
 
-    init(sessionToken: @escaping SessionTokenSource = Self.liveSessionToken) {
+    static let confirmLiveSession: SessionRejectionHandler = { token in
+        await AuthManager.shared.sessionWasRejected(token: token)
+    }
+
+    private let sessionToken: SessionTokenSource
+    private let sessionRejected: SessionRejectionHandler
+
+    init(
+        sessionToken: @escaping SessionTokenSource = Self.liveSessionToken,
+        sessionRejected: @escaping SessionRejectionHandler = Self.confirmLiveSession
+    ) {
         self.sessionToken = sessionToken
+        self.sessionRejected = sessionRejected
     }
 
     func intercept<Request: GraphQLRequest>(
@@ -50,20 +65,59 @@ struct AuthInterceptor: GraphQLInterceptor {
         }
 
         // Proceed to next interceptor with modified request
-        return await next(modifiedRequest)
+        let results = await next(modifiedRequest)
+        guard let token, AuthRequestCredentialBinding.endedSessionToken == nil,
+              !AuthRequestCredentialBinding.handlesRejection
+        else {
+            return results
+        }
+
+        // Every request can be the first to find out that the session was ended elsewhere.
+        let sessionRejected = sessionRejected
+        return await results
+            .map { parsed in
+                if Self.saysSignedOut(parsed.result) { await sessionRejected(token) }
+                return parsed
+            }
+            .mapErrors { error in
+                if (error as? ResponseCodeInterceptor.ResponseCodeError)?.response.statusCode == 401 {
+                    await sessionRejected(token)
+                }
+                throw error
+            }
+    }
+
+    /// The server answers an unknown session like a guest: `viewer` is null, mutations return
+    /// `NotAuthenticatedError`, and fields only for members fail with an error that says so. Any other
+    /// error is no sign, because it can also null a field.
+    private static func saysSignedOut(_ response: GraphQLResponse<some GraphQLOperation>) -> Bool {
+        guard response.source == .server else { return false }
+        if let errors = response.errors, !errors.isEmpty {
+            return errors.contains { UserFacingErrorMapper.category(forGraphQLErrors: [$0]) == .signedOut }
+        }
+        guard let fields = response.data?.__data._data else { return false }
+        if let viewer = fields["viewer"], !(viewer is DataDict) { return true }
+        return fields.values.contains { value in
+            (value as? DataDict)?._data["__typename"] as? String == "NotAuthenticatedError"
+        }
     }
 }
 
 /// Custom interceptor provider for Apollo iOS 2.0
 struct CustomInterceptorProvider: InterceptorProvider {
     private let sessionToken: AuthInterceptor.SessionTokenSource
+    private let sessionRejected: AuthInterceptor.SessionRejectionHandler
 
-    init(sessionToken: @escaping AuthInterceptor.SessionTokenSource = AuthInterceptor.liveSessionToken) {
+    init(
+        sessionToken: @escaping AuthInterceptor.SessionTokenSource = AuthInterceptor.liveSessionToken,
+        sessionRejected: @escaping AuthInterceptor.SessionRejectionHandler = AuthInterceptor.confirmLiveSession
+    ) {
         self.sessionToken = sessionToken
+        self.sessionRejected = sessionRejected
     }
 
     func graphQLInterceptors<Operation: GraphQLOperation>(for operation: Operation) -> [any GraphQLInterceptor] {
-        return [AuthInterceptor(sessionToken: sessionToken)]
+        return [AuthInterceptor(sessionToken: sessionToken, sessionRejected: sessionRejected)]
             + DefaultInterceptorProvider.shared.graphQLInterceptors(for: operation)
     }
 }

@@ -422,6 +422,18 @@ class AuthManager {
         await fetchViewer()
     }
 
+    /// A response looked as if the session had been ended elsewhere. Asks for the viewer, and only that
+    /// answer ends the session here.
+    func sessionWasRejected(token: String) {
+        let identity = sessionIdentity
+        guard token == identity.token, viewerRequestSession != identity, endingSession?.identity != identity else {
+            return
+        }
+        // Claimed here, so that several rejected requests lead to one question.
+        viewerRequestSession = identity
+        Task { await fetchViewer(expectedIdentity: identity) }
+    }
+
     /// Returns when the statuses end.
     func observeConnectivity(_ isConnected: some AsyncSequence<Bool, Never>) async {
         var wasConnected = true
