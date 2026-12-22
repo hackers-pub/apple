@@ -18,8 +18,13 @@ struct LegacySessionInvalidationMigrationTests {
 
         let credentials = TestSessionCredentialStore(values: ["sessionToken": "legacy-token"])
         await credentials.allowDeletes()
+        // The store is an actor, so it owns its own handle on the shared suite.
+        guard let storeDefaults = UserDefaults(suiteName: suiteName) else {
+            Issue.record("Expected a second handle on the test suite")
+            return
+        }
         let invalidations = UserDefaultsSessionInvalidationStore(
-            defaults: defaults,
+            defaults: storeDefaults,
             markerIDKey: markerIDKey,
             markerFingerprintKey: markerFingerprintKey,
             legacyPendingKey: legacyPendingKey

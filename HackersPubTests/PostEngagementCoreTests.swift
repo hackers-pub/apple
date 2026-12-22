@@ -423,7 +423,7 @@ struct PostEngagementCoreTests {
         #expect(state.reactionsCount == 8)
     }
 
-    @Test func detailBookmarkResolutionPropagatesOnlyAuthoritativeSuccess() {
+    @Test @MainActor func detailBookmarkResolutionPropagatesOnlyAuthoritativeSuccess() {
         var changes: [(String, Bool)] = []
         let notify: (String, Bool) -> Void = { changes.append(($0, $1)) }
 
@@ -503,6 +503,19 @@ struct PostEngagementCoreTests {
                 windowWidth: nil
             ) == 1
         )
+    }
+
+    @Test(arguments: [
+        (CGFloat(260), CGFloat(280)),
+        (CGFloat(320), CGFloat(296)),
+        (CGFloat(1_024), CGFloat(380))
+    ])
+    func sneakPeekPreviewWidthFollowsItsWindowWithinReadableBounds(windowWidth: CGFloat, expected: CGFloat) {
+        #expect(SneakPeekPreviewLayout.width(inContainerOfWidth: windowWidth) == expected)
+    }
+
+    @Test func sneakPeekPreviewWidthFallsBackToTheReadableMaximumWithoutAWindow() {
+        #expect(SneakPeekPreviewLayout.width(inContainerOfWidth: nil) == 380)
     }
 
     @Test func guestAndAuthenticatedEngagementRoutesUseDisplayedOriginalIDs() {

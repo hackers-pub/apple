@@ -78,15 +78,7 @@ protocol MediaProtocol {
     var height: Int? { get }
 }
 
-private enum SneakPeekPreviewLayout {
-    static let height: CGFloat = 560
-
-    static var width: CGFloat {
-        let screenWidth = UIScreen.main.bounds.width
-        return min(380, max(280, screenWidth - 24))
-    }
-}
-
+@MainActor
 private func withPreviewEnvironment<V: View>(
     _ view: V,
     authManager: AuthManager,
@@ -114,8 +106,8 @@ private struct ProfileSneakPeekModifier: ViewModifier {
         if let handle {
             content
                 .uiContextMenu(
-                    makeConfiguration: {
-                        makeProfileContextMenuConfiguration(handle: handle)
+                    makeConfiguration: { windowSize in
+                        makeProfileContextMenuConfiguration(handle: handle, windowSize: windowSize)
                     },
                     onCommit: {
                         navigationCoordinator.navigateToProfile(handle: handle)
@@ -213,13 +205,16 @@ private struct ProfileSneakPeekModifier: ViewModifier {
         }
     }
 
-    private func makeProfileContextMenuConfiguration(handle: String) -> UIContextMenuConfiguration {
+    private func makeProfileContextMenuConfiguration(handle: String, windowSize: CGSize?) -> UIContextMenuConfiguration {
         UIContextMenuConfiguration(
             identifier: nil,
             previewProvider: {
                 let preview = withPreviewEnvironment(
                     ActorProfileViewWrapper(handle: handle)
-                        .frame(width: SneakPeekPreviewLayout.width, height: SneakPeekPreviewLayout.height)
+                        .frame(
+                            width: SneakPeekPreviewLayout.width(inContainerOfWidth: windowSize?.width),
+                            height: SneakPeekPreviewLayout.height
+                        )
                         .ignoresSafeArea(),
                     authManager: authManager,
                     navigationCoordinator: navigationCoordinator,
@@ -519,6 +514,7 @@ private struct ActorHeaderIdentity<Actor: ActorProtocol>: View {
     let prefersPlainTextName: Bool
 
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(\.displayScale) private var displayScale
 
     init(
         actor: Actor,
@@ -546,8 +542,8 @@ private struct ActorHeaderIdentity<Actor: ActorProtocol>: View {
                 }
                 .downsampling(
                     size: CGSize(
-                        width: avatarSize * UIScreen.main.scale,
-                        height: avatarSize * UIScreen.main.scale
+                        width: avatarSize * displayScale,
+                        height: avatarSize * displayScale
                     )
                 )
                 .cancelOnDisappear(true)

@@ -167,7 +167,7 @@ struct SharesListSheetView: View {
     }
 }
 
-struct QuotesListSheetView<P: PostProtocol & ReactionCapablePostProtocol>: View
+struct QuotesListSheetView<P: PostProtocol & ReactionCapablePostProtocol & Sendable>: View
 where P.SharedPostType: ReactionCapablePostProtocol {
     private let presentation: EngagementListSheetPresentation<P>
     let emptyTitle: String

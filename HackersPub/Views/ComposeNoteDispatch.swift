@@ -43,7 +43,7 @@ typealias CreateNoteMutationPerformer = @MainActor (
     HackersPub.CreateNoteMutation
 ) async throws -> CreateNoteDispatchOutcome
 
-final class ComposeNoteDispatcher {
+final class ComposeNoteDispatcher: Sendable {
     static let live = ComposeNoteDispatcher { mutation in
         let response = try await apolloClient.perform(mutation: mutation)
 

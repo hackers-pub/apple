@@ -68,6 +68,7 @@ private final class MountedBookmarkFeed {
     private enum MountError: Error {
         case noWindowScene
         case scrollViewNotMounted
+        case noDefaultsSuite
     }
 
     let model: BookmarkFeedModel
@@ -80,6 +81,7 @@ private final class MountedBookmarkFeed {
 
         let model = BookmarkFeedModel(edges: edges)
         let defaultsSuite = "BookmarkFeedContentScrollTests"
+        guard let defaults = UserDefaults(suiteName: defaultsSuite) else { throw MountError.noDefaultsSuite }
         let auth = AuthManager(
             client: ApolloClient(
                 networkTransport: OfflineNetworkTransport(),
@@ -87,7 +89,7 @@ private final class MountedBookmarkFeed {
             ),
             sessionCredentialStore: TestSessionCredentialStore(values: [:]),
             sessionInvalidationStore: UserDefaultsSessionInvalidationStore(
-                defaults: UserDefaults(suiteName: defaultsSuite) ?? .standard,
+                defaults: defaults,
                 markerIDKey: "\(defaultsSuite).id",
                 markerFingerprintKey: "\(defaultsSuite).fingerprint",
                 legacyPendingKey: "\(defaultsSuite).pending"

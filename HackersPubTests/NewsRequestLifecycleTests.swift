@@ -77,44 +77,44 @@ struct NewsAdminLoadStateTests {
 }
 
 struct NewsModerationPresentationStateTests {
-    @Test func authorizationFailureRemovesModeratorAffordances() throws {
+    @Test func authorizationFailureRemovesModeratorAffordances() {
         var state = NewsModerationPresentationState(isModerator: true)
 
         state.record(.notAuthorized)
 
         #expect(state.error == .notAuthorized)
         #expect(!state.isModerator)
-        #expect(try !#require(state.error?.canRetry))
+        #expect(state.error?.canRetry == false)
     }
 
-    @Test func authenticationFailureAlsoRemovesModeratorAffordances() throws {
+    @Test func authenticationFailureAlsoRemovesModeratorAffordances() {
         var state = NewsModerationPresentationState(isModerator: true)
 
         state.record(.notAuthenticated)
 
         #expect(state.error == .notAuthenticated)
         #expect(!state.isModerator)
-        #expect(try !#require(state.error?.canRetry))
+        #expect(state.error?.canRetry == false)
     }
 
-    @Test func transientResponseFailureKeepsModeratorAffordancesAndCanRetry() throws {
+    @Test func transientResponseFailureKeepsModeratorAffordancesAndCanRetry() {
         var state = NewsModerationPresentationState(isModerator: true)
 
         state.record(.graphQLError("server unavailable"))
 
         #expect(state.error == .graphQLError("server unavailable"))
         #expect(state.isModerator)
-        #expect(try #require(state.error?.canRetry))
+        #expect(state.error?.canRetry == true)
     }
 
-    @Test func missingMutationResultStaysRetryableWithoutChangingModeratorStatus() throws {
+    @Test func missingMutationResultStaysRetryableWithoutChangingModeratorStatus() {
         var state = NewsModerationPresentationState(isModerator: true)
 
         state.record(.missingResult)
 
         #expect(state.error == .missingResult)
         #expect(state.isModerator)
-        #expect(try #require(state.error?.canRetry))
+        #expect(state.error?.canRetry == true)
     }
 }
 

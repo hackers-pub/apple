@@ -790,7 +790,7 @@ private final class UIKitShareSheetPresentationEventObserver: ShareSheetPresenta
         }
     }
 
-    deinit {
+    isolated deinit {
         observationTokens.forEach(NotificationCenter.default.removeObserver)
     }
 }

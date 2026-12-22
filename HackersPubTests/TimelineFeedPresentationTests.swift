@@ -56,7 +56,7 @@ struct TimelineFeedPresentationTests {
         #expect(!loadingNewer.isLoadingMore)
         _ = state.finish(newer, outcome: .success)
 
-        guard let older = state.beginMore() else { return }
+        guard state.beginMore() != nil else { return }
         let loadingOlder = TimelineFeedPresentationState(timelineState: state)
         #expect(!loadingOlder.isLoadingNewer)
         #expect(loadingOlder.isLoadingMore)

@@ -80,8 +80,13 @@ struct SessionInvalidationPersistenceTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let legacyKey = "legacy.pending"
         defaults.set(true, forKey: legacyKey)
+        // The store is an actor, so it owns its own handle on the shared suite.
+        guard let storeDefaults = UserDefaults(suiteName: suiteName) else {
+            Issue.record("Expected a second handle on the test suite")
+            return
+        }
         let store = UserDefaultsSessionInvalidationStore(
-            defaults: defaults,
+            defaults: storeDefaults,
             markerIDKey: "marker.id",
             markerFingerprintKey: "marker.fingerprint",
             legacyPendingKey: legacyKey

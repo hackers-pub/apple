@@ -1,7 +1,7 @@
 import Foundation
 
 @MainActor
-struct EngagementListSheetPresentation<Item> {
+struct EngagementListSheetPresentation<Item: Sendable> {
     private let state: EngagementListSheetState<Item>?
     private let legacyItems: [Item]
     private let legacyIsLoading: Bool

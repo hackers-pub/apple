@@ -77,7 +77,7 @@ struct HackersPubApp: App {
         SentrySDK.start { options in
             options.dsn = dsn
             if let gitCommit, !gitCommit.isEmpty {
-                options.initialScope = { scope in
+                options.initialScope = { @Sendable scope in
                     scope.setTag(value: gitCommit, key: "git_commit")
                     return scope
                 }

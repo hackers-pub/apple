@@ -2,7 +2,7 @@
 import Foundation
 import Observation
 
-struct EngagementListPage<Item> {
+struct EngagementListPage<Item: Sendable>: Sendable {
     let items: [Item]
     let hasMore: Bool
     let endCursor: String?
@@ -28,8 +28,8 @@ enum EngagementListLoadFailure: Error, Equatable {
 
 @MainActor
 @Observable
-final class EngagementListSheetState<Item> {
-    typealias Loader = (String?) async -> Result<EngagementListPage<Item>, EngagementListLoadFailure>
+final class EngagementListSheetState<Item: Sendable> {
+    typealias Loader = @Sendable (String?) async -> Result<EngagementListPage<Item>, EngagementListLoadFailure>
 
     private let itemID: (Item) -> String
     private var loader: Loader

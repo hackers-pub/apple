@@ -260,7 +260,7 @@ private enum DraftPageError: LocalizedError {
 }
 
 @MainActor
-private final class ControlledArticleDraftPageLoader<Item> {
+private final class ControlledArticleDraftPageLoader<Item: Sendable> {
     private var continuations: [CheckedContinuation<ArticleDraftPage<Item>, any Error>] = []
     private(set) var requestedCursors: [String?] = []
 

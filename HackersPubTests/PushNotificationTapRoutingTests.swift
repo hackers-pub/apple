@@ -103,17 +103,16 @@ struct PushNotificationTapRoutingTests {
     @Test func matchingForegroundPushUsesNotificationsVisibilityAndRefreshes() {
         let coordinator = makeCoordinator()
         let payload = PushNotificationPayload(userInfo: ["v": 1, "accountNodeId": sessionA.accountID])
-        var foregroundCount = 0
-        var visible = false
+        let probe = ForegroundPushProbe()
         coordinator.currentAccountNodeID = { sessionA.accountID }
-        coordinator.onForegroundNotification = { foregroundCount += 1 }
-        coordinator.isNotificationsVisible = { visible }
+        coordinator.onForegroundNotification = { probe.foregroundCount += 1 }
+        coordinator.isNotificationsVisible = { probe.isNotificationsVisible }
 
         #expect(coordinator.foregroundPresentationOptions(for: payload) == [.banner, .list, .sound])
-        #expect(foregroundCount == 1)
-        visible = true
+        #expect(probe.foregroundCount == 1)
+        probe.isNotificationsVisible = true
         #expect(coordinator.foregroundPresentationOptions(for: payload) == [.list])
-        #expect(foregroundCount == 2)
+        #expect(probe.foregroundCount == 2)
     }
 
     @Test func foregroundPushForThePreviousAccountIsSuppressed() {
@@ -147,14 +146,14 @@ struct PushNotificationTapRoutingTests {
     @Test(arguments: [nil as Int?, 2])
     func matchingForegroundPushWithMissingOrNewerVersionPresentsAndRefreshes(_ version: Int?) {
         let coordinator = makeCoordinator()
-        var foregroundCount = 0
+        let probe = ForegroundPushProbe()
         coordinator.currentAccountNodeID = { sessionA.accountID }
-        coordinator.onForegroundNotification = { foregroundCount += 1 }
+        coordinator.onForegroundNotification = { probe.foregroundCount += 1 }
         var userInfo: [AnyHashable: Any] = ["accountNodeId": sessionA.accountID]
         userInfo["v"] = version
         let payload = PushNotificationPayload(userInfo: userInfo)
         #expect(coordinator.foregroundPresentationOptions(for: payload) == [.banner, .list, .sound])
-        #expect(foregroundCount == 1)
+        #expect(probe.foregroundCount == 1)
     }
 
     private func expectForegroundSuppression(
@@ -162,10 +161,10 @@ struct PushNotificationTapRoutingTests {
         by coordinator: PushNotificationCoordinator,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
-        var foregroundCount = 0
-        coordinator.onForegroundNotification = { foregroundCount += 1 }
+        let probe = ForegroundPushProbe()
+        coordinator.onForegroundNotification = { probe.foregroundCount += 1 }
         #expect(coordinator.foregroundPresentationOptions(for: payload).isEmpty, sourceLocation: sourceLocation)
-        #expect(foregroundCount == 0, sourceLocation: sourceLocation)
+        #expect(probe.foregroundCount == 0, sourceLocation: sourceLocation)
     }
 
     @Test func notificationResponseCompletionRunsOnMainThreadFromMainAndBackgroundCallers() async {
@@ -238,9 +237,9 @@ struct PushNotificationTapRoutingTests {
 
     @Test func foregroundNotificationCompletionRunsOnMainThreadFromBackgroundCaller() async {
         let coordinator = makeCoordinator()
-        var foregroundCount = 0
+        let probe = ForegroundPushProbe()
         coordinator.currentAccountNodeID = { sessionA.accountID }
-        coordinator.onForegroundNotification = { foregroundCount += 1 }
+        coordinator.onForegroundNotification = { probe.foregroundCount += 1 }
         coordinator.isNotificationsVisible = { false }
 
         let result = await withCheckedContinuation { continuation in
@@ -254,6 +253,12 @@ struct PushNotificationTapRoutingTests {
         }
         #expect(result.0)
         #expect(result.1 == [.banner, .list, .sound])
-        #expect(foregroundCount == 1)
+        #expect(probe.foregroundCount == 1)
     }
+}
+
+@MainActor
+private final class ForegroundPushProbe {
+    var foregroundCount = 0
+    var isNotificationsVisible = false
 }

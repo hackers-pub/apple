@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-enum ComposeSubmissionAttempt<Result> {
+enum ComposeSubmissionAttempt<Result: Sendable>: Sendable {
     case rejected
     case completed(Result)
 }

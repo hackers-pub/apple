@@ -1,6 +1,7 @@
 // swiftlint:disable file_length
 import Apollo
 import Foundation
+import Synchronization
 @testable import HackersPub
 import Testing
 
@@ -534,21 +535,16 @@ private final class FinishHTTPStubController: @unchecked Sendable {
     }
 }
 
-private class FinishHTTPStubURLProtocol: URLProtocol, @unchecked Sendable {
-    private static let lock = NSLock()
-    private static var controllers: [String: FinishHTTPStubController] = [:]
+private class FinishHTTPStubURLProtocol: URLProtocol {
+    private static let controllers = Mutex<[String: FinishHTTPStubController]>([:])
 
     static func register(_ controller: FinishHTTPStubController, for host: String) {
-        lock.lock()
-        controllers[host] = controller
-        lock.unlock()
+        controllers.withLock { $0[host] = controller }
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
         guard let host = request.url?.host else { return false }
-        lock.lock()
-        defer { lock.unlock() }
-        return controllers[host] != nil
+        return controllers.withLock { $0[host] } != nil
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -586,9 +582,7 @@ private class FinishHTTPStubURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 
     private static func controller(for host: String) -> FinishHTTPStubController? {
-        lock.lock()
-        defer { lock.unlock() }
-        return controllers[host]
+        return controllers.withLock { $0[host] }
     }
 
     private static func requestBodyData(from request: URLRequest) -> Data {

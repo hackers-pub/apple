@@ -15,9 +15,21 @@ enum ContextMenuWidthResolver {
     }
 }
 
+/// Size of the full-screen previews that context menus show for posts and profiles.
+enum SneakPeekPreviewLayout {
+    static let height: CGFloat = 560
+    private static let widthRange: ClosedRange<CGFloat> = 280 ... 380
+    private static let horizontalMargin: CGFloat = 24
+
+    static func width(inContainerOfWidth containerWidth: CGFloat?) -> CGFloat {
+        guard let containerWidth else { return widthRange.upperBound }
+        return min(widthRange.upperBound, max(widthRange.lowerBound, containerWidth - horizontalMargin))
+    }
+}
+
 struct ContextMenuContainer<Content: View>: UIViewControllerRepresentable {
     let content: Content
-    let makeConfiguration: () -> UIContextMenuConfiguration?
+    let makeConfiguration: (_ windowSize: CGSize?) -> UIContextMenuConfiguration?
     let onCommit: (() -> Void)?
 
     func makeUIViewController(context _: Context) -> HostingController<Content> {
@@ -47,12 +59,12 @@ struct ContextMenuContainer<Content: View>: UIViewControllerRepresentable {
 
 final class HostingController<Content: View>: UIViewController, UIContextMenuInteractionDelegate {
     private let hostingController: UIHostingController<Content>
-    private var makeConfiguration: () -> UIContextMenuConfiguration?
+    private var makeConfiguration: (_ windowSize: CGSize?) -> UIContextMenuConfiguration?
     private var onCommit: (() -> Void)?
 
     init(
         rootView: Content,
-        makeConfiguration: @escaping () -> UIContextMenuConfiguration?,
+        makeConfiguration: @escaping (_ windowSize: CGSize?) -> UIContextMenuConfiguration?,
         onCommit: (() -> Void)?
     ) {
         hostingController = UIHostingController(rootView: rootView)
@@ -92,7 +104,7 @@ final class HostingController<Content: View>: UIViewController, UIContextMenuInt
 
     func update(
         rootView: Content,
-        makeConfiguration: @escaping () -> UIContextMenuConfiguration?,
+        makeConfiguration: @escaping (_ windowSize: CGSize?) -> UIContextMenuConfiguration?,
         onCommit: (() -> Void)?
     ) {
         hostingController.rootView = rootView
@@ -118,7 +130,7 @@ final class HostingController<Content: View>: UIViewController, UIContextMenuInt
         _: UIContextMenuInteraction,
         configurationForMenuAtLocation _: CGPoint
     ) -> UIContextMenuConfiguration? {
-        makeConfiguration()
+        makeConfiguration(view.window?.bounds.size)
     }
 
     func contextMenuInteraction(
@@ -137,7 +149,7 @@ final class HostingController<Content: View>: UIViewController, UIContextMenuInt
 
 extension View {
     func uiContextMenu(
-        makeConfiguration: @escaping () -> UIContextMenuConfiguration?,
+        makeConfiguration: @escaping (_ windowSize: CGSize?) -> UIContextMenuConfiguration?,
         onCommit: (() -> Void)? = nil
     ) -> some View {
         ContextMenuContainer(

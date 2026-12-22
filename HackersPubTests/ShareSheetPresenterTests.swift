@@ -111,7 +111,7 @@ struct ShareSheetPresenterTests {
     @Test func iPadPopoverUsesTheSuppliedViewAndItsLocalCenterRect() async throws {
         let root = UIViewController()
         root.loadViewIfNeeded()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 700))
+        let window = try makeTestWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 700))
         window.rootViewController = root
         window.makeKeyAndVisible()
         let sourceView = UIView(frame: CGRect(x: 20, y: 30, width: 120, height: 80))
@@ -248,11 +248,10 @@ struct ShareSheetPresenterTests {
         await allowPresenterToAdvance()
 
         let cancelledResult = await boundedResult(of: task, "cancelled queued caller")
-        guard case let .failure(error as CancellationError) = cancelledResult else {
+        guard case .failure(is CancellationError) = cancelledResult else {
             Issue.record("Expected a queued request to resume with CancellationError")
             return
         }
-        #expect(error is CancellationError)
 
         scene.activationState = .foregroundActive
         events.fire()
@@ -281,11 +280,10 @@ struct ShareSheetPresenterTests {
 
         #expect(activeActivity.dismissed)
         let activeResult = await boundedResult(of: activeTask, "cancelled active caller")
-        guard case let .failure(error as CancellationError) = activeResult else {
+        guard case .failure(is CancellationError) = activeResult else {
             Issue.record("Expected an active request to resume with CancellationError")
             return
         }
-        #expect(error is CancellationError)
         #expect(driver.presentedCount == 1)
 
         activeActivity.dismissPresentation()
@@ -331,11 +329,10 @@ struct ShareSheetPresenterTests {
         await allowPresenterToAdvance()
         for task in pendingTasks {
             let result = await boundedResult(of: task, "cancelled pending request")
-            guard case let .failure(error as CancellationError) = result else {
+            guard case .failure(is CancellationError) = result else {
                 Issue.record("Expected every cancelled pending request to finish")
                 continue
             }
-            #expect(error is CancellationError)
         }
     }
 
@@ -348,9 +345,9 @@ struct ShareSheetPresenterTests {
         }
     }
 
-    @Test func presentationDriverRejectsPresenterAlreadyPresenting() async {
+    @Test func presentationDriverRejectsPresenterAlreadyPresenting() async throws {
         let root = UIViewController()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        let window = try makeTestWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
         window.rootViewController = root
         window.makeKeyAndVisible()
 
@@ -365,9 +362,9 @@ struct ShareSheetPresenterTests {
         }
     }
 
-    @Test func presentationDriverRejectsMidTransitionPresenter() {
+    @Test func presentationDriverRejectsMidTransitionPresenter() throws {
         let root = StubTransitionViewController()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        let window = try makeTestWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
         window.rootViewController = root
         window.makeKeyAndVisible()
 
@@ -385,9 +382,9 @@ struct ShareSheetPresenterTests {
         }
     }
 
-    @Test func presentationDriverRejectsSilentUIKitRefusalPostFlight() {
+    @Test func presentationDriverRejectsSilentUIKitRefusalPostFlight() throws {
         let root = SilentRefusalViewController()
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        let window = try makeTestWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
         window.rootViewController = root
         window.makeKeyAndVisible()
 
@@ -1104,4 +1101,14 @@ private final class FakeTransitionCoordinator: NSObject, UIViewControllerTransit
     func notifyWhenInteractionChanges(
         _: @escaping (any UIViewControllerTransitionCoordinatorContext) -> Void
     ) {}
+}
+
+@MainActor
+private func makeTestWindow(frame: CGRect) throws -> UIWindow {
+    let windowScene = try #require(
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    )
+    let window = UIWindow(windowScene: windowScene)
+    window.frame = frame
+    return window
 }

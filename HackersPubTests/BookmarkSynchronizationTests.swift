@@ -2,6 +2,7 @@ import Foundation
 @testable import HackersPub
 import Testing
 
+@MainActor
 struct BookmarkSynchronizationTests {
     @Test func bookmarkPropagationNeverBroadcastsRollback() {
         var changes: [(String, Bool)] = []

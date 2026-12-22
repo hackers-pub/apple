@@ -153,7 +153,7 @@ struct ArticleEditorMutationCoordinatorTests {
 }
 
 @MainActor
-private final class ControlledArticleOperation<Value> {
+private final class ControlledArticleOperation<Value: Sendable> {
     private var resultContinuation: CheckedContinuation<Value, Never>?
     private var startContinuations: [CheckedContinuation<Void, Never>] = []
     private var started = false
@@ -372,6 +372,7 @@ struct ArticlePhotoAttachmentCacheTests {
     }
 }
 
+@MainActor
 struct ArticlePhotoCapacityPolicyTests {
     @Test func cumulativePhotoCapLimitsRemainingCapacityAndPickerSelection() {
         #expect(ArticleEditorView.maximumPhotoAttachmentCount == 10)

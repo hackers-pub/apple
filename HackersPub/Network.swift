@@ -17,9 +17,12 @@ struct AuthRequestCredentialBinding: Sendable {
 struct AuthInterceptor: GraphQLInterceptor {
     typealias SessionTokenSource = @Sendable () async -> String?
 
+    /// Hops to the main actor to read the live token.
+    static let liveSessionToken: SessionTokenSource = { await AuthManager.shared.sessionToken }
+
     private let sessionToken: SessionTokenSource
 
-    init(sessionToken: @escaping SessionTokenSource = { await AuthManager.shared.sessionToken }) {
+    init(sessionToken: @escaping SessionTokenSource = Self.liveSessionToken) {
         self.sessionToken = sessionToken
     }
 
@@ -48,7 +51,7 @@ struct AuthInterceptor: GraphQLInterceptor {
 struct CustomInterceptorProvider: InterceptorProvider {
     private let sessionToken: AuthInterceptor.SessionTokenSource
 
-    init(sessionToken: @escaping AuthInterceptor.SessionTokenSource = { await AuthManager.shared.sessionToken }) {
+    init(sessionToken: @escaping AuthInterceptor.SessionTokenSource = AuthInterceptor.liveSessionToken) {
         self.sessionToken = sessionToken
     }
 

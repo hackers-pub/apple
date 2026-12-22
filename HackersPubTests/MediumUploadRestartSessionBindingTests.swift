@@ -27,14 +27,14 @@ private final class SwitchableMediumUploadScopeProvider: MediumUploadScopeProvid
     }
 
     func currentScope() async throws -> MediumUploadCheckpointScope {
-        lock.lock()
-        requestCount += 1
-        if let pending = switchAfterRequests, requestCount > pending.count {
-            identifier = pending.identifier
-            switchAfterRequests = nil
+        let current = lock.withLock {
+            requestCount += 1
+            if let pending = switchAfterRequests, requestCount > pending.count {
+                identifier = pending.identifier
+                switchAfterRequests = nil
+            }
+            return identifier
         }
-        let current = identifier
-        lock.unlock()
         guard let current else {
             throw MediumUploadError.notAuthenticated
         }

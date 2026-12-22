@@ -212,7 +212,7 @@ struct ProfilePhotoLoadCoordinatorTests {
 }
 
 @MainActor
-private final class ControlledProfileOperation<Value> {
+private final class ControlledProfileOperation<Value: Sendable> {
     private var resultContinuation: CheckedContinuation<Value, Never>?
     private var startContinuations: [CheckedContinuation<Void, Never>] = []
     private var started = false

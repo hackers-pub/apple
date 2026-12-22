@@ -1,6 +1,7 @@
 import Apollo
 import ApolloAPI
 import Foundation
+import Synchronization
 @testable import HackersPub
 
 actor CheckpointUploadRequestController {
@@ -65,24 +66,19 @@ actor CheckpointUploadRequestController {
     }
 }
 
-class CheckpointUploadURLProtocol: URLProtocol, @unchecked Sendable {
-    private static let registryLock = NSLock()
-    private static var controllers: [String: CheckpointUploadRequestController] = [:]
+class CheckpointUploadURLProtocol: URLProtocol {
+    private static let controllers = Mutex<[String: CheckpointUploadRequestController]>([:])
 
     private let stateLock = NSLock()
     private var stopped = false
 
     static func register(_ controller: CheckpointUploadRequestController, for host: String) {
-        registryLock.lock()
-        controllers[host] = controller
-        registryLock.unlock()
+        controllers.withLock { $0[host] = controller }
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
         guard let host = request.url?.host else { return false }
-        registryLock.lock()
-        defer { registryLock.unlock() }
-        return controllers[host] != nil
+        return controllers.withLock { $0[host] } != nil
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -98,22 +94,23 @@ class CheckpointUploadURLProtocol: URLProtocol, @unchecked Sendable {
             return
         }
 
-        Task { [weak self] in
-            guard let self else { return }
+        let reference = URLProtocolReference(self)
+        Task { @Sendable in
+            guard let stub = reference.value else { return }
             let behavior = await controller.recordRequest()
             switch behavior {
             case .succeed:
-                finish(with: response(for: url, statusCode: 200))
+                stub.finish(with: stub.response(for: url, statusCode: 200))
             case let .respond(statusCode):
-                finish(with: response(for: url, statusCode: statusCode))
+                stub.finish(with: stub.response(for: url, statusCode: statusCode))
             case .suspendBeforeResponse:
                 await controller.suspendUntilReleased()
-                finish(with: response(for: url, statusCode: 200))
+                stub.finish(with: stub.response(for: url, statusCode: 200))
             case .suspendAfterResponseHeaders:
-                let response = response(for: url, statusCode: 200)
-                deliver(response)
+                let response = stub.response(for: url, statusCode: 200)
+                stub.deliver(response)
                 await controller.suspendUntilReleased()
-                finishAfterDeliveredResponse()
+                stub.finishAfterDeliveredResponse()
             }
         }
     }
@@ -125,9 +122,7 @@ class CheckpointUploadURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     private static func controller(for host: String) -> CheckpointUploadRequestController? {
-        registryLock.lock()
-        defer { registryLock.unlock() }
-        return controllers[host]
+        controllers.withLock { $0[host] }
     }
 
     private var isStopped: Bool {
@@ -215,7 +210,7 @@ final class CheckpointUploadNetworkTransport: NetworkTransport, @unchecked Senda
             startRequestCount += 1
             let uploadID = "upload-\(startRequestCount)"
             lock.unlock()
-            return responseStream(data: startUploadResponse(uploadID: uploadID))
+            return responseStream(data: self.startUploadResponse(uploadID: uploadID))
         }
 
         if let mutation = mutation as? HackersPub.FinishMediumUploadMutation {
@@ -230,9 +225,9 @@ final class CheckpointUploadNetworkTransport: NetworkTransport, @unchecked Senda
             case .cancellation:
                 return failingStream(CancellationError())
             case .success:
-                return responseStream(data: finishUploadResponse(uploadID: mutation.uploadId))
+                return responseStream(data: self.finishUploadResponse(uploadID: mutation.uploadId))
             case .invalidInput:
-                return responseStream(data: invalidFinishResponse())
+                return responseStream(data: self.invalidFinishResponse())
             }
         }
 
@@ -246,12 +241,12 @@ final class CheckpointUploadNetworkTransport: NetworkTransport, @unchecked Senda
     }
 
     private func responseStream<Operation: GraphQLOperation>(
-        data: [String: Any]
+        data: @autoclosure @escaping @Sendable () -> [String: Any]
     ) -> AsyncThrowingStream<GraphQLResponse<Operation>, any Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
-                    let responseData = try await Operation.Data(data: data)
+                    let responseData = try await Operation.Data(data: data())
                     continuation.yield(
                         GraphQLResponse(
                             data: responseData,

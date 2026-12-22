@@ -1,6 +1,7 @@
 @testable import HackersPub
 import Testing
 
+@MainActor
 struct PostFeedPreviewTests {
     @Test func unlimitedPostPreviewStillSanitizesContent() {
         let preview = PostView<StubEngagementPost>.previewContent(

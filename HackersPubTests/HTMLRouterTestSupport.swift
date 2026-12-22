@@ -18,6 +18,7 @@ final class HTMLTestRecordingSystemURLOpener {
 
 /// Captures the persisted in-app browser preference so a test that changes it
 /// can restore the original value (including "unset") afterwards.
+@MainActor
 struct HTMLTestInAppBrowserPreference {
     private let originalValue: Any?
 

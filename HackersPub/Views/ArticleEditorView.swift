@@ -29,7 +29,7 @@ typealias ArticleSourceMediumMutationPerformer = @MainActor (
     HackersPub.AttachArticleSourceMediumMutation
 ) async throws -> String
 
-final class ArticleSourceMediumDispatcher {
+final class ArticleSourceMediumDispatcher: Sendable {
     static let live = ArticleSourceMediumDispatcher { mutation in
         let response = try await apolloClient.perform(mutation: mutation)
         if let error = response.errors?.first {
@@ -113,17 +113,17 @@ struct ArticleEditorSnapshot: Equatable {
     let publishedMediumIDs: [String]
 }
 
-struct ArticleSavedDraft: Equatable {
+struct ArticleSavedDraft: Equatable, Sendable {
     let id: String
     let uuid: String
 }
 
-enum ArticleMutationResponse<Value> {
+enum ArticleMutationResponse<Value: Sendable>: Sendable {
     case success(Value)
     case failure(String)
 }
 
-enum ArticlePublishWorkflowResponse {
+enum ArticlePublishWorkflowResponse: Sendable {
     case published(ArticleSavedDraft)
     case failed(String)
     case staleAfterSave(ArticleSavedDraft)
@@ -206,7 +206,7 @@ struct ArticlePhotoUploadQueue {
     }
 }
 
-enum ArticlePhotoUploadRunResult<Value> {
+enum ArticlePhotoUploadRunResult<Value: Sendable>: Sendable {
     case blocked
     case completed(Value)
 }

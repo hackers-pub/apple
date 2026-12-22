@@ -105,7 +105,7 @@ struct HTMLContentView: View {
     @Environment(ExternalURLRouter.self) private var externalURLRouter
     @Environment(\.displayScale) private var displayScale
 
-    private func previewSize(for item: MediaItem) -> CGSize {
+    private func previewSize(for item: MediaItem, windowSize: CGSize?) -> CGSize {
         guard let width = item.width,
               let height = item.height,
               width > 0,
@@ -114,8 +114,8 @@ struct HTMLContentView: View {
             return CGSize(width: 320, height: 420)
         }
 
-        let maxWidth = min(UIScreen.main.bounds.width - 48, 380)
-        let maxHeight = min(UIScreen.main.bounds.height - 220, 560)
+        let maxWidth = windowSize.map { min($0.width - 48, 380) } ?? 380
+        let maxHeight = windowSize.map { min($0.height - 220, 560) } ?? 560
         let scale = min(maxWidth / CGFloat(width), maxHeight / CGFloat(height))
 
         return CGSize(
@@ -270,8 +270,8 @@ struct HTMLContentView: View {
                                 )
                             }
                             .uiContextMenu(
-                                makeConfiguration: {
-                                    makeMediaContextMenuConfiguration(for: mediaPlan.item)
+                                makeConfiguration: { windowSize in
+                                    makeMediaContextMenuConfiguration(for: mediaPlan.item, windowSize: windowSize)
                                 },
                                 onCommit: {
                                     selectedMedia = SelectedMediaPresentation(
@@ -438,11 +438,11 @@ struct HTMLContentView: View {
         }
     }
 
-    private func makeMediaContextMenuConfiguration(for item: MediaItem) -> UIContextMenuConfiguration {
+    private func makeMediaContextMenuConfiguration(for item: MediaItem, windowSize: CGSize?) -> UIContextMenuConfiguration {
         UIContextMenuConfiguration(
             identifier: nil,
             previewProvider: {
-                let previewSize = previewSize(for: item)
+                let previewSize = previewSize(for: item, windowSize: windowSize)
                 let preview = ImageSneakPeekPreview(item: item)
                     .frame(width: previewSize.width, height: previewSize.height)
                 let controller = UIHostingController(rootView: preview)

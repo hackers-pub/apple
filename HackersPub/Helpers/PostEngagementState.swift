@@ -57,6 +57,7 @@ enum DeferredMenuMainActor {
     }
 }
 
+@MainActor
 enum PostBookmarkChangePropagation {
     static func resolve(
         postID: String,
@@ -201,6 +202,7 @@ extension Notification.Name {
 }
 
 enum PostContentEventCenter {
+    @MainActor
     static func publish(
         _ event: PostContentEvent,
         center: NotificationCenter = .default

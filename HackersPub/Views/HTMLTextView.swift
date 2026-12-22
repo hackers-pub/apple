@@ -25,6 +25,7 @@ enum HTMLTextRenderer {
         .link
     }
 
+    @MainActor
     static func renderConfigurationKey(
         html: String,
         readMoreText: String? = nil,

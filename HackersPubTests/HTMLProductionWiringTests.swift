@@ -165,7 +165,7 @@ struct HTMLProductionWiringTests {
         let unsafeLinkTarget = try await webView.evaluateJavaScript(
             "document.querySelector('a').getAttribute('href')"
         )
-        #expect(!hasScript)
+        #expect(hasScript == false)
         #expect(!hasInlineHandler)
         #expect(unsafeLinkTarget == nil || unsafeLinkTarget is NSNull)
 
@@ -381,8 +381,8 @@ struct HTMLProductionWiringTests {
             )
         )
         let coordinator = htmlWebView.makeCoordinator()
-        let initialDocument = try HTMLWebNavigationRequest(
-            url: #require(URL(string: "about:blank")),
+        let initialDocument = HTMLWebNavigationRequest(
+            url: URL(string: "about:blank"),
             kind: .other,
             isMainFrame: true
         )
@@ -488,15 +488,15 @@ struct HTMLProductionWiringTests {
             return text == "safe markdown"
         }
 
-        let hasScript = try #require(
-            try await webView.evaluateJavaScript("document.querySelector('script') !== null") as? Bool
-        )
-        let hasOnclick = try #require(
-            try await webView.evaluateJavaScript("document.querySelector('[onclick]') !== null") as? Bool
-        )
+        let hasScript = try await webView.evaluateJavaScript(
+            "document.querySelector('script') !== null"
+        ) as? Bool
+        let hasOnclick = try await webView.evaluateJavaScript(
+            "document.querySelector('[onclick]') !== null"
+        ) as? Bool
         let badHref = try await webView.evaluateJavaScript("document.querySelector('a')?.getAttribute('href')")
-        #expect(!hasScript)
-        #expect(!hasOnclick)
+        #expect(hasScript == false)
+        #expect(hasOnclick == false)
         #expect(badHref == nil || badHref is NSNull)
 
         let coordinator = try #require(webView.navigationDelegate as? MarkdownPreviewView.Coordinator)

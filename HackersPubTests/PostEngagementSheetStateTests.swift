@@ -247,7 +247,7 @@ struct SharePaginationStateTests {
 }
 
 @MainActor
-final class ControlledEngagementPageLoader<Item> {
+final class ControlledEngagementPageLoader<Item: Sendable> {
     private struct Request {
         let cursor: String?
         var continuation: CheckedContinuation<Result<EngagementListPage<Item>, EngagementListLoadFailure>, Never>?
@@ -273,8 +273,8 @@ final class ControlledEngagementPageLoader<Item> {
                     waiter.resume()
                 }
             }
-        } onCancel: { [weak self] in
-            Task { @MainActor in
+        } onCancel: {
+            Task { @MainActor [weak self] in
                 self?.recordCancellation(cursor)
             }
         }

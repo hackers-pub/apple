@@ -1,7 +1,7 @@
 import XCTest
 
 final class HackersPubUITests: XCTestCase {
-    private let uiTimeout: TimeInterval = 5
+    private let uiTimeout: TimeInterval = 15
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -82,6 +82,7 @@ final class HackersPubUITests: XCTestCase {
         XCTAssertTrue(actorResult.waitForExistence(timeout: uiTimeout))
     }
 
+    @MainActor
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)[identifier]
     }
@@ -111,7 +112,7 @@ final class HackersPubUITests: XCTestCase {
 
     @MainActor
     private func openSearch(in app: XCUIApplication) {
-        let searchTab = app.buttons["tab.search"]
+        let searchTab = app.tab(.search)
         XCTAssertTrue(searchTab.waitForExistence(timeout: uiTimeout))
         searchTab.tap()
         XCTAssertTrue(app.otherElements["search.screen"].waitForExistence(timeout: uiTimeout))

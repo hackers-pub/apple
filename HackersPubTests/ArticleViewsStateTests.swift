@@ -126,7 +126,7 @@ struct ArticleDraftListLoaderTests {
 }
 
 @MainActor
-private final class ControlledDraftRequest<Value> {
+private final class ControlledDraftRequest<Value: Sendable> {
     private var resultContinuation: CheckedContinuation<Value, Never>?
     private var startContinuations: [CheckedContinuation<Void, Never>] = []
     private var started = false

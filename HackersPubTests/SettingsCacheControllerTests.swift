@@ -2,6 +2,7 @@
 import Apollo
 import ApolloSQLite
 import Foundation
+import Synchronization
 @testable import HackersPub
 import Testing
 
@@ -414,7 +415,11 @@ private final class CacheBackingSpy: SettingsCacheBacking {
     private let size: Int64
     private let shouldFailApolloClear: Bool
     private let shouldFailMeasurement: Bool
-    private(set) var events: [Event] = []
+    private let recordedEvents = Mutex<[Event]>([])
+
+    var events: [Event] {
+        recordedEvents.withLock { $0 }
+    }
 
     init(
         size: Int64,
@@ -426,27 +431,31 @@ private final class CacheBackingSpy: SettingsCacheBacking {
         self.shouldFailMeasurement = shouldFailMeasurement
     }
 
+    private func record(_ event: Event) {
+        recordedEvents.withLock { $0.append(event) }
+    }
+
     func clearApolloCache() async throws {
-        events.append(.apollo)
+        record(.apollo)
         if shouldFailApolloClear {
             throw CacheBackingSpyError.apolloClear
         }
     }
 
     func clearKingfisherMemoryCache() {
-        events.append(.kingfisherMemory)
+        record(.kingfisherMemory)
     }
 
     func clearKingfisherDiskCache() async {
-        events.append(.kingfisherDisk)
+        record(.kingfisherDisk)
     }
 
     func clearSharedURLCache() {
-        events.append(.urlCache)
+        record(.urlCache)
     }
 
     func cacheSize() async throws -> Int64 {
-        events.append(.measure)
+        record(.measure)
         if shouldFailMeasurement {
             throw CacheBackingSpyError.measurement
         }

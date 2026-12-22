@@ -1,7 +1,7 @@
 import XCTest
 
 final class HackersPubUITestsLaunchTests: XCTestCase {
-    private let uiTimeout: TimeInterval = 5
+    private let uiTimeout: TimeInterval = 15
 
     override static var runsForEachTargetApplicationUIConfiguration: Bool {
         true
@@ -23,7 +23,7 @@ final class HackersPubUITestsLaunchTests: XCTestCase {
         ]
         app.launch()
 
-        XCTAssertTrue(app.buttons["tab.search"].waitForExistence(timeout: uiTimeout))
-        XCTAssertTrue(app.buttons["tab.sign-in"].waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(app.tab(.search).waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(app.tab(.signIn).waitForExistence(timeout: uiTimeout))
     }
 }

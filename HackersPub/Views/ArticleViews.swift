@@ -191,7 +191,7 @@ enum ArticleDraftDeleteOutcome: Equatable {
     }
 }
 
-struct ArticleDraftListItem: Identifiable, Equatable {
+struct ArticleDraftListItem: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let tags: [String]
@@ -317,15 +317,15 @@ enum ArticleDraftListActionFailure: Identifiable, Equatable {
     }
 }
 
-struct ArticleDraftPage<Item> {
+struct ArticleDraftPage<Item: Sendable>: Sendable {
     let items: [Item]
     let hasNextPage: Bool
     let endCursor: String?
 }
 
-typealias ArticleDraftPageLoader<Item> = @MainActor (String?) async throws -> ArticleDraftPage<Item>
+typealias ArticleDraftPageLoader<Item: Sendable> = @MainActor (String?) async throws -> ArticleDraftPage<Item>
 
-struct ArticleDraftPaginationState<Item> {
+struct ArticleDraftPaginationState<Item: Sendable> {
     private let nodeID: (Item) -> String
     private(set) var items: [Item] = []
     private(set) var hasNextPage = false
@@ -404,7 +404,7 @@ private enum ArticleDraftListRequestError: LocalizedError {
 
 @Observable
 @MainActor
-final class ArticleDraftListLoader<Item> {
+final class ArticleDraftListLoader<Item: Sendable> {
     private let nodeID: (Item) -> String
     private let pageLoader: ArticleDraftPageLoader<Item>?
     private var pagination: ArticleDraftPaginationState<Item>

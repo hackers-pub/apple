@@ -104,6 +104,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
         return CGSize(width: width, height: uiView.measuredHeight(for: width))
     }
 
+    @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: SelectableHTMLTextView
         weak var textView: SelfSizingSelectableHTMLTextView?
@@ -137,9 +138,7 @@ struct SelectableHTMLTextView: UIViewRepresentable {
                 guard let self else { return }
                 do {
                     let attributed: NSAttributedString
-                    if let cached = await MainActor.run(body: {
-                        HTMLAttributedStringCache.shared.value(for: cacheKey)
-                    }) {
+                    if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
                         attributed = cached
                     } else if let readMoreText, !readMoreText.isEmpty {
                         let imported = try await importer(
@@ -148,15 +147,12 @@ struct SelectableHTMLTextView: UIViewRepresentable {
                             uiFont: uiFont,
                             uiColor: uiColor
                         )
-                        attributed = await MainActor.run {
-                            let combined = HTMLTextRenderer.appendingReadMore(
-                                readMoreText,
-                                to: imported,
-                                uiFont: uiFont
-                            )
-                            HTMLAttributedStringCache.shared.set(combined, for: cacheKey)
-                            return combined
-                        }
+                        attributed = HTMLTextRenderer.appendingReadMore(
+                            readMoreText,
+                            to: imported,
+                            uiFont: uiFont
+                        )
+                        HTMLAttributedStringCache.shared.set(attributed, for: cacheKey)
                     } else {
                         attributed = try await importer(
                             cacheKey: cacheKey,
@@ -166,24 +162,19 @@ struct SelectableHTMLTextView: UIViewRepresentable {
                         )
                     }
                     guard !Task.isCancelled else { return }
-                    await MainActor.run {
-                        self.apply(attributedText: attributed)
-                    }
+                    self.apply(attributedText: attributed)
                 } catch {
                     guard !Task.isCancelled else { return }
-                    await MainActor.run {
-                        self.apply(attributedText: HTMLTextRenderer.visibleTextFallback(
-                            html: html,
-                            uiFont: uiFont,
-                            uiColor: uiColor,
-                            readMoreText: readMoreText
-                        ))
-                    }
+                    self.apply(attributedText: HTMLTextRenderer.visibleTextFallback(
+                        html: html,
+                        uiFont: uiFont,
+                        uiColor: uiColor,
+                        readMoreText: readMoreText
+                    ))
                 }
             }
         }
 
-        @MainActor
         private func apply(attributedText: NSAttributedString) {
             textView?.attributedText = attributedText
             textView?.invalidateIntrinsicContentSize()
@@ -211,23 +202,38 @@ struct SelectableHTMLTextView: UIViewRepresentable {
 
         func textView(
             _: UITextView,
-            shouldInteractWith url: URL,
-            in _: NSRange,
-            interaction: UITextItemInteraction
-        ) -> Bool {
-            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
-                return false
-            }
+            primaryActionFor textItem: UITextItem,
+            defaultAction: UIAction
+        ) -> UIAction? {
+            primaryAction(for: textItem.content, defaultAction: defaultAction)
+        }
 
-            switch interaction {
-            case .invokeDefaultAction:
-                route(url: url)
-                return false
-            case .presentActions, .preview:
-                return true
-            @unknown default:
-                return true
+        func textView(
+            _: UITextView,
+            menuConfigurationFor textItem: UITextItem,
+            defaultMenu: UIMenu
+        ) -> UITextItem.MenuConfiguration? {
+            menuConfiguration(for: textItem.content, defaultMenu: defaultMenu)
+        }
+
+        /// UIKit asks for a menu when the primary action is nil, so a blocked
+        /// link must be refused here and in `menuConfiguration(for:defaultMenu:)`.
+        func primaryAction(for content: UITextItem.Content, defaultAction: UIAction) -> UIAction? {
+            guard case let .link(url) = content else { return defaultAction }
+            guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else { return nil }
+            return UIAction { [weak self] _ in
+                self?.route(url: url)
             }
+        }
+
+        func menuConfiguration(
+            for content: UITextItem.Content,
+            defaultMenu: UIMenu
+        ) -> UITextItem.MenuConfiguration? {
+            if case let .link(url) = content, !HTMLWebNavigationPolicy.isAllowedUserURL(url) {
+                return nil
+            }
+            return UITextItem.MenuConfiguration(menu: defaultMenu)
         }
 
         func route(url: URL) {
@@ -291,7 +297,9 @@ final class SelfSizingSelectableHTMLTextView: UITextView {
     }
 
     override var intrinsicContentSize: CGSize {
-        let width = bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width
+        guard let width = [bounds.width, window?.bounds.width ?? 0].first(where: { $0 > 0 }) else {
+            return CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        }
         return CGSize(width: UIView.noIntrinsicMetric, height: measuredHeight(for: width))
     }
 

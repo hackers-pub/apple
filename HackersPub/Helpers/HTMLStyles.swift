@@ -184,7 +184,7 @@ enum HTMLStyles {
     /// Generate CSS with dynamic font sizes based on user's text size preference.
     static func generateCSS(
         fontSize: CGFloat,
-        fontFamily: String = FontSettingsManager.shared.cssFontFamily
+        fontFamily: String
     ) -> String {
         render(
             cssTemplate: articleCSSTemplate,
@@ -195,7 +195,7 @@ enum HTMLStyles {
 
     static func generateComposePreviewCSS(
         fontSize: CGFloat,
-        fontFamily: String = FontSettingsManager.shared.cssFontFamily
+        fontFamily: String
     ) -> String {
         render(
             cssTemplate: composePreviewCSSTemplate,
@@ -211,6 +211,7 @@ enum HTMLStyles {
     }
 
     /// Default CSS using system body font size
+    @MainActor
     static var defaultCSS: String {
         let fontSettings = FontSettingsManager.shared
         let fontSize = fontSettings.scaledSize(for: .body)
@@ -218,13 +219,14 @@ enum HTMLStyles {
     }
 
     /// Compose preview CSS using custom font settings
+    @MainActor
     static var composePreviewCSS: String {
         let fontSettings = FontSettingsManager.shared
         let fontSize = fontSettings.scaledSize(for: .body)
         return generateComposePreviewCSS(fontSize: fontSize, fontFamily: fontSettings.cssFontFamily)
     }
 
-    static func wrapHTML(_ content: String, css: String = defaultCSS) -> String {
+    static func wrapHTML(_ content: String, css: String) -> String {
         """
         <!DOCTYPE html>
         <html>

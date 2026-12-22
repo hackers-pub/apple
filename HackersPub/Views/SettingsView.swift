@@ -2,7 +2,7 @@
 import Kingfisher
 import SwiftUI
 
-protocol SettingsCacheBacking {
+protocol SettingsCacheBacking: Sendable {
     func clearApolloCache() async throws
     func clearKingfisherMemoryCache()
     func clearKingfisherDiskCache() async
@@ -19,7 +19,7 @@ private enum SettingsCacheMeasurementError: Error {
     case documentsDirectoryUnavailable
 }
 
-struct SettingsCacheController {
+struct SettingsCacheController: Sendable {
     private let backing: any SettingsCacheBacking
 
     init(backing: any SettingsCacheBacking) {
@@ -428,11 +428,12 @@ struct SettingsView: View {
                 }
             }()
 
-            UIApplication.shared.setAlternateIconName(actualIconName) { error in
-                if let error = error {
-                    print("Failed request to update the app's icon: \(error)")
-                } else {
+            Task {
+                do {
+                    try await UIApplication.shared.setAlternateIconName(actualIconName)
                     currentAppIcon = iconName
+                } catch {
+                    print("Failed request to update the app's icon: \(error)")
                 }
             }
         #endif

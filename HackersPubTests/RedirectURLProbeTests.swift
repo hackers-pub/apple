@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 @testable import HackersPub
 import Testing
 
@@ -151,8 +152,8 @@ private final class RedirectProbeProtocolState: @unchecked Sendable {
     }
 }
 
-private final class RedirectProbeURLProtocol: URLProtocol, @unchecked Sendable {
-    static var state: RedirectProbeProtocolState?
+private final class RedirectProbeURLProtocol: URLProtocol {
+    static let state = Mutex<RedirectProbeProtocolState?>(nil)
     private var requestState: RedirectProbeProtocolState?
 
     override static func canInit(with _: URLRequest) -> Bool {
@@ -164,7 +165,7 @@ private final class RedirectProbeURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func startLoading() {
-        guard let state = Self.state else {
+        guard let state = Self.state.withLock({ $0 }) else {
             client?.urlProtocol(self, didFailWithError: URLError(.unknown))
             return
         }
@@ -176,9 +177,11 @@ private final class RedirectProbeURLProtocol: URLProtocol, @unchecked Sendable {
         case .wait:
             return
         case let .header(statusCode, deferredBody):
-            DispatchQueue.global().async { [self] in
-                guard let requestURL = request.url else {
-                    client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            let reference = URLProtocolReference(self)
+            DispatchQueue.global().async {
+                guard let stub = reference.value else { return }
+                guard let requestURL = stub.request.url else {
+                    stub.client?.urlProtocol(stub, didFailWithError: URLError(.badURL))
                     return
                 }
                 guard let response = HTTPURLResponse(
@@ -187,25 +190,25 @@ private final class RedirectProbeURLProtocol: URLProtocol, @unchecked Sendable {
                     httpVersion: "HTTP/1.1",
                     headerFields: ["Content-Length": "4"]
                 ) else {
-                    client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    stub.client?.urlProtocol(stub, didFailWithError: URLError(.badServerResponse))
                     return
                 }
-                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                stub.client?.urlProtocol(stub, didReceive: response, cacheStoragePolicy: .notAllowed)
 
                 if deferredBody {
-                    state.registerDeferredBody { [weak self, state] in
-                        guard let self else {
+                    state.registerDeferredBody { [state] in
+                        guard let stub = reference.value else {
                             state.recordBodyAttempt(delivered: false)
                             return
                         }
                         let delivered = !state.isStopped(protocolID: protocolID)
                         if delivered {
-                            client?.urlProtocol(self, didLoad: Data("body".utf8))
+                            stub.client?.urlProtocol(stub, didLoad: Data("body".utf8))
                         }
                         state.recordBodyAttempt(delivered: delivered)
                     }
                 }
-                client?.urlProtocolDidFinishLoading(self)
+                stub.client?.urlProtocolDidFinishLoading(stub)
             }
         }
     }
@@ -326,7 +329,7 @@ struct RedirectURLProbeTests {
         state: RedirectProbeProtocolState,
         timeoutInterval: TimeInterval = 0.5
     ) -> RedirectURLProbe {
-        RedirectProbeURLProtocol.state = state
+        RedirectProbeURLProtocol.state.withLock { $0 = state }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RedirectProbeURLProtocol.self]
         return RedirectURLProbe(

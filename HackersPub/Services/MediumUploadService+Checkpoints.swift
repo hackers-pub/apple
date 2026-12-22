@@ -126,6 +126,7 @@ extension MediumUploadService {
         if checkpoint.state == .started || checkpoint.state == .uploading {
             checkpoint.state = .uploading
             try await saveCheckpoint(checkpoint)
+            let uploadingCheckpoint = checkpoint
             do {
                 try await putUploadBody(
                     prepared.data,
@@ -134,7 +135,7 @@ extension MediumUploadService {
                     headers: checkpoint.headers.map { ($0.name, $0.value) },
                     contentType: prepared.contentType,
                     beforeAttempt: { [self] in
-                        try await validateActiveCheckpointBeforePUT(checkpoint)
+                        try await validateActiveCheckpointBeforePUT(uploadingCheckpoint)
                     }
                 )
             } catch {

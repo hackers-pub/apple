@@ -6,6 +6,7 @@ struct FontSettingsSnapshot: Equatable {
     let sizeMultiplier: Double
     let useSystemDynamicType: Bool
 
+    @MainActor
     init(from manager: FontSettingsManager) {
         fontName = manager.selectedFontName
         sizeMultiplier = manager.fontSizeMultiplier
@@ -78,7 +79,7 @@ struct FontSettingsSnapshot: Equatable {
             }
 
             // swiftlint:disable:next line_length
-            func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
                 if navigationAction.navigationType == .linkActivated {
                     if let url = navigationAction.request.url {
                         guard HTMLWebNavigationPolicy.isAllowedUserURL(url) else {
@@ -203,7 +204,7 @@ struct FontSettingsSnapshot: Equatable {
             }
 
             // swiftlint:disable:next line_length
-            func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
                 let kind: HTMLWebNavigationKind
                 switch navigationAction.navigationType {
                 case .linkActivated:

@@ -1,6 +1,6 @@
 import Foundation
 
-enum RevisionedOperationResult<Value> {
+enum RevisionedOperationResult<Value: Sendable>: Sendable {
     case blocked
     case current(Value)
     case stale(Value)

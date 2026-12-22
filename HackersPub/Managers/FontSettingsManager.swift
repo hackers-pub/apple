@@ -2,7 +2,8 @@ import Combine
 import SwiftUI
 import UIKit
 
-class FontSettingsManager: ObservableObject {
+@MainActor
+final class FontSettingsManager: ObservableObject {
     static let shared = FontSettingsManager()
 
     /// User preferences stored in UserDefaults with manual publishing
@@ -111,7 +112,7 @@ class FontSettingsManager: ObservableObject {
         return Self.resolvedUIFont(named: selectedFontName, size: size, weight: weight)
     }
 
-    static func resolvedUIFont(named fontName: String, size: CGFloat, weight: UIFont.Weight) -> UIFont {
+    nonisolated static func resolvedUIFont(named fontName: String, size: CGFloat, weight: UIFont.Weight) -> UIFont {
         guard fontName != "System" else {
             return UIFont.systemFont(ofSize: size, weight: weight)
         }
@@ -136,7 +137,7 @@ class FontSettingsManager: ObservableObject {
         return baseFont
     }
 
-    private static func fontWeight(for font: UIFont) -> CGFloat {
+    private nonisolated static func fontWeight(for font: UIFont) -> CGFloat {
         let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
         if let number = traits?[.weight] as? NSNumber {
             return CGFloat(number.doubleValue)

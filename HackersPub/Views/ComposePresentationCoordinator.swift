@@ -1,6 +1,6 @@
 import Foundation
 
-enum ComposeNoteSubmissionResult: Equatable {
+enum ComposeNoteSubmissionResult: Sendable, Equatable {
     case success
     case invalidInput(inputPath: String)
     case notAuthenticated

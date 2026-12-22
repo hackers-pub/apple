@@ -104,7 +104,7 @@ final class HTMLHeightCache: @unchecked Sendable {
 
         func updateNSView(_ webView: WKWebView, context _: Context) {
             let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html)
-            let styledHTML = HTMLStyles.wrapHTML(sanitizedHTML)
+            let styledHTML = HTMLStyles.wrapHTML(sanitizedHTML, css: HTMLStyles.defaultCSS)
             webView.loadHTMLString(styledHTML, baseURL: nil)
         }
 
@@ -134,7 +134,7 @@ final class HTMLHeightCache: @unchecked Sendable {
             func webView(
                 _: WKWebView,
                 decidePolicyFor navigationAction: WKNavigationAction,
-                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+                decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
             ) {
                 guard navigationAction.navigationType == .linkActivated,
                       let url = navigationAction.request.url
@@ -178,15 +178,6 @@ final class HTMLHeightCache: @unchecked Sendable {
             static let ignoreTapAfterMenuOpen: TimeInterval = 0.75
             static let ignoreTapAfterMenuEnd: TimeInterval = 0.25
             static let linkPressFallbackWindow: TimeInterval = 4.0
-        }
-
-        private enum SneakPeekPreviewLayout {
-            static let height: CGFloat = 560
-
-            static var width: CGFloat {
-                let screenWidth = UIScreen.main.bounds.width
-                return min(380, max(280, screenWidth - 24))
-            }
         }
 
         let html: String
@@ -648,7 +639,7 @@ final class HTMLHeightCache: @unchecked Sendable {
             func webView(
                 _: WKWebView,
                 decidePolicyFor navigationAction: WKNavigationAction,
-                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+                decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
             ) {
                 let kind: HTMLWebNavigationKind
                 switch navigationAction.navigationType {
@@ -723,7 +714,7 @@ final class HTMLHeightCache: @unchecked Sendable {
             func webView(
                 _: WKWebView,
                 contextMenuConfigurationForElement _: WKContextMenuElementInfo,
-                completionHandler: @escaping (UIContextMenuConfiguration?) -> Void
+                completionHandler: @escaping @MainActor @Sendable (UIContextMenuConfiguration?) -> Void
             ) {
                 // All context menus are now handled by our custom UIContextMenuInteraction
                 // which supports both links AND non-link post sneak peek.
@@ -843,7 +834,10 @@ final class HTMLHeightCache: @unchecked Sendable {
             private func makePostPreviewController(postId: String) -> UIViewController {
                 let basePreview = AnyView(
                     PostDetailView(postId: postId)
-                        .frame(width: SneakPeekPreviewLayout.width, height: SneakPeekPreviewLayout.height)
+                        .frame(
+                            width: SneakPeekPreviewLayout.width(inContainerOfWidth: webView?.window?.bounds.width),
+                            height: SneakPeekPreviewLayout.height
+                        )
                         .ignoresSafeArea()
                         .environmentObject(FontSettingsManager.shared)
                 )

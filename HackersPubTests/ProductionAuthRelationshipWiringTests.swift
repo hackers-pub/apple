@@ -105,9 +105,9 @@ private final class ProductionAuthNetworkTransport: NetworkTransport, @unchecked
         record(operationName: Query.operationName)
         switch Query.operationName {
         case HackersPub.ViewerQuery.operationName:
-            return responseStream(data: viewerResponse())
+            return responseStream(data: self.viewerResponse())
         case HackersPub.ViewerPasskeysQuery.operationName:
-            return responseStream(data: viewerPasskeysResponse())
+            return responseStream(data: self.viewerPasskeysResponse())
         default:
             return failingStream(URLError(.unsupportedURL))
         }
@@ -123,24 +123,24 @@ private final class ProductionAuthNetworkTransport: NetworkTransport, @unchecked
             lock.lock()
             authenticationOptionsSessionID = mutation.sessionId
             lock.unlock()
-            return responseStream(data: authenticationOptionsResponse())
+            return responseStream(data: self.authenticationOptionsResponse())
         }
         if let mutation = mutation as? HackersPub.LoginByPasskeyMutation {
             lock.lock()
             loginSessionID = mutation.sessionId
             loginAuthenticationResponse = mutation.authenticationResponse
             lock.unlock()
-            return responseStream(data: loginResponse())
+            return responseStream(data: self.loginResponse())
         }
         if mutation is HackersPub.GetPasskeyRegistrationOptionsMutation {
-            return responseStream(data: registrationOptionsResponse())
+            return responseStream(data: self.registrationOptionsResponse())
         }
         if let mutation = mutation as? HackersPub.VerifyPasskeyRegistrationMutation {
             lock.lock()
             registrationName = mutation.name
             registrationResponse = mutation.registrationResponse
             lock.unlock()
-            return responseStream(data: registrationVerificationResponse())
+            return responseStream(data: self.registrationVerificationResponse())
         }
         return failingStream(URLError(.unsupportedURL))
     }
@@ -165,12 +165,12 @@ private final class ProductionAuthNetworkTransport: NetworkTransport, @unchecked
     }
 
     private func responseStream<Operation: GraphQLOperation>(
-        data: [String: Any]
+        data: @autoclosure @escaping @Sendable () -> [String: Any]
     ) -> AsyncThrowingStream<GraphQLResponse<Operation>, any Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
-                    let responseData = try await Operation.Data(data: data)
+                    let responseData = try await Operation.Data(data: data())
                     continuation.yield(
                         GraphQLResponse(
                             data: responseData,

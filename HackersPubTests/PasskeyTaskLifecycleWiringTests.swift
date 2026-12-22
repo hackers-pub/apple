@@ -81,7 +81,7 @@ private final class PasskeyLifecycleNetworkTransport: NetworkTransport, @uncheck
             switch requestNumber {
             case 1:
                 return responseStream(
-                    data: passkeyResponse(
+                    data: self.passkeyResponse(
                         id: "passkey-1",
                         hasNextPage: true,
                         endCursor: "page-1"
@@ -89,7 +89,7 @@ private final class PasskeyLifecycleNetworkTransport: NetworkTransport, @uncheck
                 )
             case 2:
                 return responseStream(
-                    data: passkeyResponse(
+                    data: self.passkeyResponse(
                         id: "passkey-2",
                         hasNextPage: false,
                         endCursor: nil
@@ -111,12 +111,12 @@ private final class PasskeyLifecycleNetworkTransport: NetworkTransport, @uncheck
     }
 
     private func responseStream<Query: GraphQLQuery>(
-        data: [String: Any]
+        data: @autoclosure @escaping @Sendable () -> [String: Any]
     ) -> AsyncThrowingStream<GraphQLResponse<Query>, any Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
-                    let responseData = try await Query.Data(data: data)
+                    let responseData = try await Query.Data(data: data())
                     continuation.yield(
                         GraphQLResponse(
                             data: responseData,
@@ -1099,12 +1099,12 @@ private final class PasskeySignInCommitNetworkTransport: NetworkTransport, @unch
     }
 
     private func immediateResponseStream<Operation: GraphQLOperation>(
-        data: [String: Any]
+        data: @autoclosure @escaping @Sendable () -> [String: Any]
     ) -> AsyncThrowingStream<GraphQLResponse<Operation>, any Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
-                    let responseData = try await Operation.Data(data: data)
+                    let responseData = try await Operation.Data(data: data())
                     continuation.yield(
                         GraphQLResponse(
                             data: responseData,

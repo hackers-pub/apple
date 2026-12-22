@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 @testable import HackersPub
 import Testing
@@ -417,16 +418,14 @@ extension ExploreTimelineScopeStoreTests {
         )
 
         let center = NotificationCenter()
-        let observer = center.addObserver(forName: .postContentDidChange, object: nil, queue: nil) { notification in
-            MainActor.assumeIsolated {
-                ExploreTimelinePostContentSync.handleNotification(
-                    notification,
-                    localStore: local,
-                    globalStore: global
-                )
-            }
+        let subscription = center.publisher(for: .postContentDidChange).sink { notification in
+            _ = ExploreTimelinePostContentSync.handleNotification(
+                notification,
+                localStore: local,
+                globalStore: global
+            )
         }
-        defer { center.removeObserver(observer) }
+        defer { subscription.cancel() }
 
         PostContentEventCenter.publish(.postDeleted(postID: "post-1"), center: center)
 
@@ -465,16 +464,14 @@ extension ExploreTimelineScopeStoreTests {
         )
 
         let center = NotificationCenter()
-        let observer = center.addObserver(forName: .postContentDidChange, object: nil, queue: nil) { notification in
-            MainActor.assumeIsolated {
-                ExploreTimelinePostContentSync.handleNotification(
-                    notification,
-                    localStore: local,
-                    globalStore: global
-                )
-            }
+        let subscription = center.publisher(for: .postContentDidChange).sink { notification in
+            _ = ExploreTimelinePostContentSync.handleNotification(
+                notification,
+                localStore: local,
+                globalStore: global
+            )
         }
-        defer { center.removeObserver(observer) }
+        defer { subscription.cancel() }
 
         PostContentEventCenter.publish(.postDeleted(postID: "post-2"), center: center)
 

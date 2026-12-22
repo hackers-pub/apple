@@ -47,17 +47,17 @@ struct HTMLTextInteractionPolicyTests {
             externalURLRouter: router
         )
         let coordinator = parent.makeCoordinator()
-        let textView = UITextView()
         let url = try #require(URL(string: "https://example.com/post"))
-        let range = NSRange(location: 0, length: 4)
 
-        #expect(coordinator.textView(textView, shouldInteractWith: url, in: range, interaction: .presentActions))
+        #expect(coordinator.menuConfiguration(for: .link(url), defaultMenu: UIMenu()) != nil)
         #expect(router.destination == nil)
 
-        #expect(coordinator.textView(textView, shouldInteractWith: url, in: range, interaction: .preview))
+        var defaultActionCount = 0
+        let defaultAction = UIAction { _ in defaultActionCount += 1 }
+        let action = try #require(coordinator.primaryAction(for: .link(url), defaultAction: defaultAction))
         #expect(router.destination == nil)
-
-        #expect(!coordinator.textView(textView, shouldInteractWith: url, in: range, interaction: .invokeDefaultAction))
+        action.performWithSender(nil, target: nil)
+        #expect(defaultActionCount == 0)
         #expect(router.destination?.url == url)
         #expect(systemOpener.openedURLs.isEmpty)
     }
@@ -84,13 +84,10 @@ struct HTMLTextInteractionPolicyTests {
             externalURLRouter: router
         )
         let coordinator = parent.makeCoordinator()
-        let textView = UITextView()
         let url = try #require(URL(string: rawURL))
-        let range = NSRange(location: 0, length: 4)
 
-        #expect(!coordinator.textView(textView, shouldInteractWith: url, in: range, interaction: .presentActions))
-        #expect(!coordinator.textView(textView, shouldInteractWith: url, in: range, interaction: .preview))
-        #expect(!coordinator.textView(textView, shouldInteractWith: url, in: range, interaction: .invokeDefaultAction))
+        #expect(coordinator.primaryAction(for: .link(url), defaultAction: UIAction { _ in }) == nil)
+        #expect(coordinator.menuConfiguration(for: .link(url), defaultMenu: UIMenu()) == nil)
         #expect(router.destination == nil)
         #expect(systemOpener.openedURLs.isEmpty)
 

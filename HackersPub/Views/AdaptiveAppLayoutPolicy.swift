@@ -38,9 +38,9 @@ private struct FeedMaximumWidthKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
 
-struct CompanionToolbarConfiguration {
+struct CompanionToolbarConfiguration: Sendable {
     let isAvailable: Bool
-    let show: () -> Void
+    let show: @MainActor () -> Void
 
     static let unavailable = CompanionToolbarConfiguration(
         isAvailable: false,

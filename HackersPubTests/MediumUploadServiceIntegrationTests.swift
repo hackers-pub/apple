@@ -1,12 +1,12 @@
 import Apollo
 import ApolloAPI
 import Foundation
+import Synchronization
 @testable import HackersPub
 import Testing
 
-private class CountingUploadURLProtocol: URLProtocol, @unchecked Sendable {
-    private static let lock = NSLock()
-    private static var requestCounts: [String: Int] = [:]
+private class CountingUploadURLProtocol: URLProtocol {
+    private static let requestCounts = Mutex<[String: Int]>([:])
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.url?.host?.hasPrefix("upload-") == true
@@ -30,9 +30,7 @@ private class CountingUploadURLProtocol: URLProtocol, @unchecked Sendable {
             return
         }
 
-        Self.lock.lock()
-        Self.requestCounts[host, default: 0] += 1
-        Self.lock.unlock()
+        Self.requestCounts.withLock { $0[host, default: 0] += 1 }
 
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocolDidFinishLoading(self)
@@ -41,15 +39,11 @@ private class CountingUploadURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 
     static func reset(host: String) {
-        lock.lock()
-        requestCounts[host] = 0
-        lock.unlock()
+        requestCounts.withLock { $0[host] = 0 }
     }
 
     static func requestCount(for host: String) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return requestCounts[host, default: 0]
+        requestCounts.withLock { $0[host, default: 0] }
     }
 }
 
@@ -90,7 +84,7 @@ private final class MediumUploadNetworkTransport: NetworkTransport, @unchecked S
             lock.lock()
             generatedAltTextRequestCount += 1
             lock.unlock()
-            return responseStream(data: generatedAltTextResponse())
+            return responseStream(data: self.generatedAltTextResponse())
         }
         return failingStream(URLError(.unsupportedURL))
     }
@@ -103,7 +97,7 @@ private final class MediumUploadNetworkTransport: NetworkTransport, @unchecked S
             lock.lock()
             startRequestCount += 1
             lock.unlock()
-            return responseStream(data: startUploadResponse())
+            return responseStream(data: self.startUploadResponse())
         }
 
         if let mutation = mutation as? HackersPub.FinishMediumUploadMutation {
@@ -117,9 +111,9 @@ private final class MediumUploadNetworkTransport: NetworkTransport, @unchecked S
             case .transientFailure:
                 return failingStream(URLError(.timedOut))
             case .success:
-                return responseStream(data: finishUploadResponse())
+                return responseStream(data: self.finishUploadResponse())
             case .invalidInput:
-                return responseStream(data: invalidFinishResponse())
+                return responseStream(data: self.invalidFinishResponse())
             }
         }
 
@@ -133,12 +127,12 @@ private final class MediumUploadNetworkTransport: NetworkTransport, @unchecked S
     }
 
     private func responseStream<Operation: GraphQLOperation>(
-        data: [String: Any]
+        data: @autoclosure @escaping @Sendable () -> [String: Any]
     ) -> AsyncThrowingStream<GraphQLResponse<Operation>, any Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
-                    let responseData = try await Operation.Data(data: data)
+                    let responseData = try await Operation.Data(data: data())
                     continuation.yield(
                         GraphQLResponse(
                             data: responseData,

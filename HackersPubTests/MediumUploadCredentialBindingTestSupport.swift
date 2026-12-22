@@ -1,6 +1,7 @@
 import Apollo
 import ApolloAPI
 import Foundation
+import Synchronization
 @testable import HackersPub
 import Testing
 
@@ -132,14 +133,11 @@ final class CredentialRecordingGraphQLController: @unchecked Sendable {
     }
 }
 
-class CredentialRecordingURLProtocol: URLProtocol, @unchecked Sendable {
-    private static let lock = NSLock()
-    private static var controllers: [String: CredentialRecordingGraphQLController] = [:]
+class CredentialRecordingURLProtocol: URLProtocol {
+    private static let controllers = Mutex<[String: CredentialRecordingGraphQLController]>([:])
 
     static func register(_ controller: CredentialRecordingGraphQLController, for host: String) {
-        lock.lock()
-        controllers[host] = controller
-        lock.unlock()
+        controllers.withLock { $0[host] = controller }
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
@@ -177,9 +175,7 @@ class CredentialRecordingURLProtocol: URLProtocol, @unchecked Sendable {
 
     private static func controller(for host: String?) -> CredentialRecordingGraphQLController? {
         guard let host else { return nil }
-        lock.lock()
-        defer { lock.unlock() }
-        return controllers[host]
+        return controllers.withLock { $0[host] }
     }
 
     private static func bodyData(from request: URLRequest) -> Data {

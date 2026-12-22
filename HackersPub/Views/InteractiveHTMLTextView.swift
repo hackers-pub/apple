@@ -142,6 +142,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
         return CGSize(width: targetWidth, height: measuredHeight)
     }
 
+    @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
         var parent: InteractiveHTMLTextView
         weak var label: SelfSizingHTMLLabel?
@@ -189,9 +190,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                 guard let self else { return }
                 do {
                     let attributed: NSAttributedString
-                    if let cached = await MainActor.run(body: {
-                        HTMLAttributedStringCache.shared.value(for: cacheKey)
-                    }) {
+                    if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
                         attributed = cached
                     } else if let readMoreText, !readMoreText.isEmpty {
                         let imported = try await importer(
@@ -200,15 +199,12 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                             uiFont: uiFont,
                             uiColor: uiColor
                         )
-                        attributed = await MainActor.run {
-                            let combined = HTMLTextRenderer.appendingReadMore(
-                                readMoreText,
-                                to: imported,
-                                uiFont: uiFont
-                            )
-                            HTMLAttributedStringCache.shared.set(combined, for: cacheKey)
-                            return combined
-                        }
+                        attributed = HTMLTextRenderer.appendingReadMore(
+                            readMoreText,
+                            to: imported,
+                            uiFont: uiFont
+                        )
+                        HTMLAttributedStringCache.shared.set(attributed, for: cacheKey)
                     } else {
                         attributed = try await importer(
                             cacheKey: cacheKey,
@@ -218,29 +214,25 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                         )
                     }
                     guard !Task.isCancelled else { return }
-                    await MainActor.run {
-                        self.label?.attributedText = attributed
-                        self.label?.invalidateIntrinsicContentSize()
-                        self.label?.setNeedsLayout()
-                        self.label?.layoutIfNeeded()
-                        self.label?.reportHeightIfNeeded()
-                    }
+                    self.apply(attributedText: attributed)
                 } catch {
                     guard !Task.isCancelled else { return }
-                    await MainActor.run {
-                        self.label?.attributedText = HTMLTextRenderer.visibleTextFallback(
-                            html: html,
-                            uiFont: uiFont,
-                            uiColor: uiColor,
-                            readMoreText: readMoreText
-                        )
-                        self.label?.invalidateIntrinsicContentSize()
-                        self.label?.setNeedsLayout()
-                        self.label?.layoutIfNeeded()
-                        self.label?.reportHeightIfNeeded()
-                    }
+                    self.apply(attributedText: HTMLTextRenderer.visibleTextFallback(
+                        html: html,
+                        uiFont: uiFont,
+                        uiColor: uiColor,
+                        readMoreText: readMoreText
+                    ))
                 }
             }
+        }
+
+        private func apply(attributedText: NSAttributedString) {
+            label?.attributedText = attributedText
+            label?.invalidateIntrinsicContentSize()
+            label?.setNeedsLayout()
+            label?.layoutIfNeeded()
+            label?.reportHeightIfNeeded()
         }
 
         func updateMeasuredHeight(_ measuredHeight: CGFloat) {
@@ -418,10 +410,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                         }
                         Task {
                             _ = await self.loadRelationshipIfNeeded()
-                            let elements = await MainActor.run {
-                                self.relationshipActionElements()
-                            }
-                            completion(elements)
+                            completion(self.relationshipActionElements())
                         }
                     }
                 )
@@ -588,7 +577,10 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
 
         private func makePostPreviewController(postId: String) -> UIViewController {
             let preview = PostDetailView(postId: postId)
-                .frame(width: previewWidth, height: previewHeight)
+                .frame(
+                    width: SneakPeekPreviewLayout.width(inContainerOfWidth: label?.window?.bounds.width),
+                    height: SneakPeekPreviewLayout.height
+                )
                 .ignoresSafeArea()
                 .environmentObject(FontSettingsManager.shared)
 
@@ -608,15 +600,6 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             controller.view.insetsLayoutMarginsFromSafeArea = false
             controller.view.directionalLayoutMargins = .zero
             return controller
-        }
-
-        private var previewWidth: CGFloat {
-            let screenWidth = UIScreen.main.bounds.width
-            return min(380, max(280, screenWidth - 24))
-        }
-
-        private var previewHeight: CGFloat {
-            560
         }
 
         private func commit(target: CommitTarget) {
@@ -755,7 +738,9 @@ final class SelfSizingHTMLLabel: UILabel {
     }
 
     override var intrinsicContentSize: CGSize {
-        let targetWidth = bounds.width > 0 ? bounds.width : UIScreen.main.bounds.width
+        guard let targetWidth = [bounds.width, window?.bounds.width ?? 0].first(where: { $0 > 0 }) else {
+            return CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        }
         return CGSize(width: UIView.noIntrinsicMetric, height: measuredHeight(for: targetWidth))
     }
 

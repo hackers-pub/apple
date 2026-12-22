@@ -106,7 +106,7 @@ typealias ReportContentPerformer = @MainActor (
 
 typealias ReportTargetDetailsLoader = @MainActor (String) async -> ReportTargetDetails?
 
-final class ContentReportDispatcher {
+final class ContentReportDispatcher: Sendable {
     static let live = ContentReportDispatcher(
         perform: { mutation in
             let response = try await apolloClient.perform(mutation: mutation)

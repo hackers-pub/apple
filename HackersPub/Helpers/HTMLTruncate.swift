@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Options
 
 /// Configuration for HTML string truncation.
-public struct HTMLTruncateOptions {
+public struct HTMLTruncateOptions: Sendable {
     public let keepImageTag: Bool
     public let ellipsis: String
     /// Optional text displayed after the ellipsis when truncation occurs
