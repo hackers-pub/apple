@@ -56,6 +56,21 @@ struct SceneLinkOpenerTests {
         #expect(router.destination == nil)
     }
 
+    @Test func aNarrowWindowKeepsTheBookmarksOpen() {
+        navigation.setCurrentTab(.bookmarks)
+        navigation.push(.post(id: "post"))
+
+        navigation.leaveBookmarksTab()
+
+        #expect(navigation.currentTab == .timeline)
+        #expect(navigation.path == [.bookmarks, .post(id: "post")])
+        #expect(!navigation.hasPath(for: .bookmarks))
+
+        navigation.setCurrentTab(.news)
+        navigation.leaveBookmarksTab()
+        #expect(navigation.currentTab == .news)
+    }
+
     @Test func aPostThatCannotBeResolvedOpensInTheBrowser() async {
         #expect(await makeOpener(resolvePostID: { _ in nil }).open(postURL) == .openedInBrowser)
         #expect(router.destination?.url == postURL)

@@ -237,6 +237,17 @@ struct ActorProfileView: View {
             model.visibility.handlePostContentNotification(notification)
         }
         .toolbar {
+            if actor.isViewer {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: NavigationDestination.bookmarks) {
+                        Label(
+                            NSLocalizedString("tab.bookmarks", comment: "Bookmarks"),
+                            systemImage: "bookmark"
+                        )
+                    }
+                    .accessibilityIdentifier("profile.bookmarks")
+                }
+            }
             if canShowRelationshipControls {
                 ToolbarItem(placement: .topBarTrailing) {
                     ActorProfileActionMenu(

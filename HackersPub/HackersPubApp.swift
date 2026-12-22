@@ -50,6 +50,8 @@ enum NavigationDestination: Hashable {
     case profile(handle: String)
     case post(id: String)
     case newsStory(id: String)
+    /// The viewer's bookmarks, where they have no tab of their own.
+    case bookmarks
 }
 
 struct SearchRequest: Identifiable, Equatable {
@@ -356,6 +358,13 @@ class NavigationCoordinator {
         paths[destination] = destinationPath
         paths[source] = []
         setCurrentTab(destination)
+    }
+
+    /// Continues on the timeline when a window gets too narrow for the Bookmarks tab.
+    func leaveBookmarksTab() {
+        guard currentTab == .bookmarks else { return }
+        paths[.bookmarks, default: []].insert(.bookmarks, at: 0)
+        movePath(from: .bookmarks, to: .timeline)
     }
 
     func beginPostRoute() -> UInt64 {

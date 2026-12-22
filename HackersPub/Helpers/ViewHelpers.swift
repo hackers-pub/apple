@@ -18,6 +18,8 @@ extension View {
                 PostDetailView(postId: id)
             case let .newsStory(id):
                 NewsStoryDetailView(storyId: id)
+            case .bookmarks:
+                PushedBookmarksView()
             }
         }
     }

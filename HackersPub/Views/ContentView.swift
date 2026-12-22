@@ -310,24 +310,27 @@ struct ContentView: View {
                 .customizationID("section.authenticated.discover")
                 .tabPlacement(.sidebarOnly)
 
-                TabSection(NSLocalizedString("tab.section.library", comment: "Library tabs section")) {
-                    Tab(
-                        NSLocalizedString("tab.bookmarks", comment: "Bookmarks tab"),
-                        systemImage: "bookmark",
-                        value: AppTab.bookmarks,
-                        role: nil
-                    ) {
-                        NavigationStack(path: navigationCoordinator.pathBinding(for: .bookmarks)) {
-                            BookmarksView(showingComposeView: $showingComposeView)
+                if showsBookmarksTab {
+                    TabSection(NSLocalizedString("tab.section.library", comment: "Library tabs section")) {
+                        Tab(
+                            NSLocalizedString("tab.bookmarks", comment: "Bookmarks tab"),
+                            systemImage: "bookmark",
+                            value: AppTab.bookmarks,
+                            role: nil
+                        ) {
+                            NavigationStack(path: navigationCoordinator.pathBinding(for: .bookmarks)) {
+                                BookmarksView(showingComposeView: $showingComposeView)
+                                    .appNavigationDestinations()
+                            }
+                            .activityPubResolutionBanner()
                         }
-                        .activityPubResolutionBanner()
+                        .customizationID("bookmarks")
+                        .defaultVisibility(.visible, for: .tabBar)
+                        .tabPlacement(.pinned)
                     }
-                    .customizationID("bookmarks")
-                    .defaultVisibility(.visible, for: .tabBar)
-                    .tabPlacement(.pinned)
+                    .customizationID("section.authenticated.library")
+                    .tabPlacement(.sidebarOnly)
                 }
-                .customizationID("section.authenticated.library")
-                .tabPlacement(.sidebarOnly)
 
                 Tab(
                     NSLocalizedString("tab.search", comment: "Search tab"),
@@ -520,12 +523,23 @@ struct ContentView: View {
         .onChange(of: navigationCoordinator.requestedSearch) { _, _ in
             forwardRequestedSearch()
         }
+        .onChange(of: showsBookmarksTab) { _, isShown in
+            if !isShown {
+                navigationCoordinator.leaveBookmarksTab()
+            }
+        }
         .onChange(
             of: adaptiveLayoutPolicy.shouldPresentNotificationsCompanion,
             initial: true
         ) { _, shouldPresent in
             isNotificationsCompanionPresented = shouldPresent
         }
+    }
+
+    /// A tab bar has room for five tabs. The system would move the others behind More, where the
+    /// navigation of a tab does not work. Without the tab, the viewer's profile opens the bookmarks.
+    private var showsBookmarksTab: Bool {
+        UIDevice.current.userInterfaceIdiom != .phone && horizontalSizeClass != .compact
     }
 
     private var selectedAppTab: AppTab {

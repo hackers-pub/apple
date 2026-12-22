@@ -6,9 +6,12 @@ struct BookmarkNavigationToolbar: ToolbarContent {
     @Binding var showingSettings: Bool
     @Binding var showingArticleEditor: Bool
     @Binding var showingArticleDrafts: Bool
+    let showsAccount: Bool
 
     var body: some ToolbarContent {
-        AccountToolbar(showingSettings: $showingSettings)
+        if showsAccount {
+            AccountToolbar(showingSettings: $showingSettings)
+        }
 
         ToolbarItem(placement: .principal) {
             Picker(
