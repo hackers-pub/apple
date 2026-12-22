@@ -57,6 +57,19 @@ struct ActorProfileActionTests {
         #expect(!model.isConfirmingBlock)
         await expectEventually { service.actions == [.follow] }
     }
+
+    @Test("Follower counts follow what the viewer does")
+    func followCounts() async throws {
+        let model = try await makeModel()
+        #expect(model.followCounts.followers == 7)
+        #expect(model.followCounts.following == 3)
+        model.start(.follow)
+        await expectEventually { model.followCounts.followers == 8 }
+        // A block ends both directions.
+        model.start(.block)
+        await expectEventually { model.followCounts.following == 2 }
+        #expect(model.followCounts.followers == 7)
+    }
 }
 
 @MainActor

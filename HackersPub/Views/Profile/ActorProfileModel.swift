@@ -49,6 +49,15 @@ final class ActorProfileModel {
         visibility.relationships.entry(for: ActorRelationshipSnapshot(actor.fragments.relationshipFields))
     }
 
+    var followCounts: ActorFollowCounts {
+        ActorFollowCounts(
+            followers: actor.followers.totalCount,
+            following: actor.followees.totalCount,
+            loaded: ActorRelationshipSnapshot(actor.fragments.relationshipFields),
+            current: relationship.snapshot
+        )
+    }
+
     func rows(for tab: ActorProfileTab) -> PagedRows<HackersPub.PostFields> {
         switch tab {
         case .posts: posts

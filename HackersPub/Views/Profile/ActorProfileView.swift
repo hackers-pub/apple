@@ -195,6 +195,7 @@ struct ActorProfileView: View {
     @State private var selectedTab: ActorProfileTab = .posts
     @State private var editableProfileAccount: EditableProfileAccount?
     @State private var reportTarget: ReportContentTarget?
+    @State private var followList: ActorFollowListKind?
     @Environment(AuthManager.self) private var authManager
 
     /// Give the view the actor's ID as its identity: the model belongs to one actor.
@@ -285,6 +286,9 @@ struct ActorProfileView: View {
         } message: {
             Text(NSLocalizedString("profile.block.confirm.message", comment: "What blocking does"))
         }
+        .sheet(item: $followList) { kind in
+            ActorFollowListSheet(kind: kind, actorID: actor.id, isViewer: actor.isViewer)
+        }
         .sheet(item: $editableProfileAccount) { item in
             NavigationStack {
                 EditProfileView(account: item.account) {
@@ -330,6 +334,8 @@ struct ActorProfileView: View {
                 }
             }
 
+            ActorProfileCounts(counts: model.followCounts) { followList = $0 }
+
             if actor.isViewer {
                 Button {
                     presentProfileEditor()
@@ -349,6 +355,9 @@ struct ActorProfileView: View {
                 ProfileBioContentView(html: bio)
                     .padding(.horizontal)
             }
+
+            ActorProfileLinks(actor: actor)
+                .padding(.horizontal)
         }
     }
 

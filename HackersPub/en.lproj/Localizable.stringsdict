@@ -66,6 +66,22 @@
 			<string>%ld photos were not added because a note supports up to 10 photos.</string>
 		</dict>
 	</dict>
+	<key>profile.followers.count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d follower</string>
+			<key>other</key>
+			<string>%d followers</string>
+		</dict>
+	</dict>
 	<key>notifications.message.invitationsGranted</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

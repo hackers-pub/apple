@@ -749,6 +749,20 @@
 "timeline.newPosts" = "New Posts";
 /* Tag on a profile: the viewer asked to follow and awaits approval */
 "profile.tag.requested" = "Requested";
+/* Title of the list of followers */
+"profile.followers.title" = "Followers";
+/* Title of the list of people someone follows */
+"profile.following.title" = "Following";
+/* Empty list of followers */
+"profile.followers.empty" = "No Followers Yet";
+/* Empty list of people someone follows */
+"profile.following.empty" = "Not Following Anyone Yet";
+/* PLURAL, also in L4.stringsdict; button on a profile that opens the list */
+"profile.followers.count" = "%d followers";
+/* Same form for every count; button on a profile that opens the list */
+"profile.following.count" = "%d following";
+/* Read by VoiceOver for the check mark next to a profile link */
+"profile.link.verified" = "Verified link";
 /* Name of the menu with block, report and remove follower */
 "profile.actions" = "Profile Actions";
 /* Question before blocking; the handle */

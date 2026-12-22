@@ -749,6 +749,20 @@
 "timeline.newPosts" = "새 게시물";
 /* Tag on a profile: the viewer asked to follow and awaits approval */
 "profile.tag.requested" = "승인 대기 중";
+/* Title of the list of followers */
+"profile.followers.title" = "팔로워";
+/* Title of the list of people someone follows */
+"profile.following.title" = "팔로잉";
+/* Empty list of followers */
+"profile.followers.empty" = "아직 팔로워가 없습니다";
+/* Empty list of people someone follows */
+"profile.following.empty" = "아직 팔로우하는 사람이 없습니다";
+/* PLURAL, also in L4.stringsdict; button on a profile that opens the list */
+"profile.followers.count" = "팔로워 %d명";
+/* Same form for every count; button on a profile that opens the list */
+"profile.following.count" = "팔로잉 %d명";
+/* Read by VoiceOver for the check mark next to a profile link */
+"profile.link.verified" = "확인된 링크";
 /* Name of the menu with block, report and remove follower */
 "profile.actions" = "프로필 작업";
 /* Question before blocking; the handle */

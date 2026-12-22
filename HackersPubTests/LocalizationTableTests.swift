@@ -9,6 +9,7 @@ struct LocalizationTableTests {
         "fontPicker.fontsCount",
         "compose.photos.error.loadFailedCount",
         "compose.photos.error.limitOmittedCount",
+        "profile.followers.count",
         "notifications.message.invitationsGranted",
         "notifications.message.invitationsGranted.byActor"
     ]
@@ -68,6 +69,7 @@ struct LocalizationTableTests {
                 "compose.photos.error.loadFailedCount", 1,
                 "Failed to load 1 photo.", "1장의 사진을 불러오지 못했습니다."
             ),
+            ("profile.followers.count", 1, "1 follower", "팔로워 1명"),
             ("notifications.message.invitationsGranted", 1, "You received 1 invitation", "초대장 1장을 받았습니다")
         ]
 
