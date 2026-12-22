@@ -13,8 +13,6 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
 
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
 
-    /// `onBookmarkChanged` is never called: every row reads bookmarks from
-    /// `PostInteractionStore`. It stays until its callers stop passing it.
     init(
         post: P,
         timelineSharer: (any ActorProtocol)? = nil,
@@ -22,8 +20,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
         showAuthor: Bool = true,
         disableNavigation: Bool = false,
         enableSneakPeek: Bool = false,
-        contentRenderMode: HTMLContentRenderMode = .richWebView,
-        onBookmarkChanged _: ((String, Bool) -> Void)? = nil
+        contentRenderMode: HTMLContentRenderMode = .richWebView
     ) {
         self.post = post
         self.timelineSharer = timelineSharer
@@ -40,8 +37,7 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
                 if showAuthor, let booster {
                     RepostIndicator(
                         actor: booster,
-                        enableSneakPeek: enableSneakPeek,
-                        prefersPlainTextName: contentRenderMode == .lightweightText
+                        enableSneakPeek: enableSneakPeek
                     )
                 }
 
@@ -54,7 +50,6 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
                         AuthorHeader(
                             actor: post.actor,
                             style: .feed,
-                            prefersPlainTextName: contentRenderMode == .lightweightText,
                             enableSneakPeek: enableSneakPeek
                         )
                     }
@@ -72,9 +67,11 @@ struct PostView<P: PostProtocol & ReactionCapablePostProtocol>: View
                     }
                 }
 
-                Text(DateFormatHelper.relativeTime(from: timelineAdded ?? post.published))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                PostTimestamp(
+                    text: DateFormatHelper.relativeTime(from: timelineAdded ?? post.published),
+                    // The card of a boosted post shows that post's own visibility.
+                    visibility: booster == nil ? post.visibility : .public
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

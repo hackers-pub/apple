@@ -12,8 +12,6 @@ struct ReactionSheet: View {
     @Environment(AuthManager.self) private var authManager
     @State private var model = ReactionSheetModel()
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 7)
-
     var body: some View {
         let groups = ReactionGroupIndex.standardGroupsByEmoji(entry.reactionGroups ?? [])
 
@@ -33,18 +31,7 @@ struct ReactionSheet: View {
                             .font(.subheadline)
                             .fontWeight(.semibold)
 
-                        LazyVGrid(columns: columns, spacing: 8) {
-                            ForEach(supportedReactionEmojis, id: \.self) { emoji in
-                                ReactionEmojiButton(
-                                    emoji: emoji,
-                                    count: groups[emoji]?.totalCount ?? 0,
-                                    isSelected: groups[emoji]?.viewerHasReacted == true,
-                                    isDisabled: isSubmitting
-                                ) {
-                                    toggle(emoji)
-                                }
-                            }
-                        }
+                        ReactionPickerGrid(groups: groups, isDisabled: isSubmitting, toggle: toggle)
                     }
 
                     ReactorsListView(model: model, retry: reload, onReactorSelected: onReactorSelected)

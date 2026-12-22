@@ -756,5 +756,55 @@
 "notifications.message.translationSourceChanged.review" = "게시글의 원문이 변경되었습니다. 번역을 검토해 주세요.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
 "notifications.message.invitationsGranted.byActor" = "%1$@님이 초대장 %2$d장을 보냈습니다";
+/* Button that opens the reply composer */
+"post.reply.action" = "답글 쓰기";
+/* Button that reposts a post to followers; not the system share sheet */
+"post.repost.action" = "공유";
+/* Button that takes back a repost */
+"post.repost.undoAction" = "공유 취소";
+/* Confirms reposting a note */
+"post.repost.confirm.note" = "이 단문을 공유할까요?";
+/* Confirms reposting an article */
+"post.repost.confirm.article" = "이 게시글을 공유할까요?";
+/* Confirms reposting a post that is neither note nor article */
+"post.repost.confirm.post" = "이 게시물을 공유할까요?";
+/* Confirms undoing a note's repost */
+"post.repost.undoConfirm.note" = "이 단문의 공유를 취소할까요?";
+/* Confirms undoing an article's repost */
+"post.repost.undoConfirm.article" = "이 게시글의 공유를 취소할까요?";
+/* Confirms undoing any other repost */
+"post.repost.undoConfirm.post" = "이 게시물의 공유를 취소할까요?";
+/* Alert title when reposting or undoing a repost failed */
+"post.repost.error.title" = "공유 상태를 변경할 수 없음";
+/* Menu item that deletes an article */
+"post.action.delete.article" = "게시글 삭제";
+/* Menu item that deletes a post that is neither note nor article */
+"post.action.delete.post" = "게시물 삭제";
+/* Confirms deleting an article */
+"delete.confirm.title.article" = "이 게시글을 삭제할까요?";
+/* Confirms deleting any other post */
+"delete.confirm.title.post" = "이 게시물을 삭제할까요?";
+/* Alert title; the detail screen also shows articles */
+"post.refresh.failed.title" = "게시물을 새로 고칠 수 없음";
+/* VoiceOver label of the visibility icon; %@ is a name such as Followers */
+"post.visibility.accessibilityFormat" = "공개 범위: %@";
+/* Visibility name; nobody but the author sees the post */
+"post.visibility.authorOnly" = "작성자만";
+/* Visibility name the app does not know */
+"post.visibility.unknown" = "알 수 없음";
+/* Bar button that opens the reaction picker */
+"reaction.action.react" = "반응하기";
+/* VoiceOver label in the reaction picker; %@ is an emoji */
+"reaction.action.addFormat" = "%@ 반응 추가";
+/* VoiceOver label in the reaction picker when the viewer already used it; %@ is an emoji */
+"reaction.action.removeFormat" = "%@ 반응 삭제";
+/* Why the reply button only shows replies; VoiceOver hint and menu subtitle */
+"post.reply.unavailable" = "이 게시물에는 답글을 쓸 수 없습니다.";
+/* Why the repost button only shows who shared; VoiceOver hint and menu subtitle */
+"post.repost.unavailable" = "이 게시물은 공유할 수 없습니다";
+/* Why the quote button only shows quotes; VoiceOver hint and menu subtitle */
+"post.quote.unavailable" = "이 게시물은 인용할 수 없습니다";
+/* Stands in for a quoted post or parent that was deleted or whose author is blocked */
+"post.unavailable" = "볼 수 없는 게시물";
 /* Cancel a pending follow request; button on a profile */
 "profile.action.cancelRequest" = "요청 취소";

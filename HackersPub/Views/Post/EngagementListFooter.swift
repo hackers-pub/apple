@@ -19,8 +19,12 @@ struct EngagementListFooter<Item: Sendable>: View {
                     .multilineTextAlignment(.center)
                 Button(PostEngagementSheetL10n.retry, action: retry)
                     .buttonStyle(.bordered)
+                    .controlSize(.large)
             } else if state.hasMore {
-                Button(loadMoreTitle, action: loadMore)
+                Button(action: loadMore) {
+                    Text(loadMoreTitle)
+                        .minimumHitTarget()
+                }
             }
         }
         .frame(maxWidth: .infinity)

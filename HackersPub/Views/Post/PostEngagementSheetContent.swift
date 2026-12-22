@@ -1,10 +1,17 @@
 import SwiftUI
 
-enum PostEngagementSheet: Identifiable {
+enum PostEngagementSheet: Identifiable, Equatable {
     case reply, quote, shares, quotes
+    case report(ReportContentTarget)
 
-    var id: Self {
-        self
+    var id: String {
+        switch self {
+        case .reply: "reply"
+        case .quote: "quote"
+        case .shares: "shares"
+        case .quotes: "quotes"
+        case let .report(target): "report:" + target.id
+        }
     }
 }
 
@@ -23,6 +30,8 @@ struct PostEngagementSheetContent: View {
             SharesListSheet(postID: postID)
         case .quotes:
             QuotesListSheet(postID: postID, onPostSelected: onPostSelected)
+        case let .report(target):
+            ReportContentSheet(target: target)
         }
     }
 }

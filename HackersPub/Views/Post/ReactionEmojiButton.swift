@@ -28,6 +28,10 @@ struct ReactionEmojiButton: View {
         .buttonStyle(.plain)
         .disabled(isDisabled)
         .opacity(isDisabled ? 0.55 : 1)
-        .accessibilityLabel(String(format: ReactionL10n.reactedWithFormat, emoji))
+        .accessibilityLabel(
+            String(format: isSelected ? ReactionL10n.removeFormat : ReactionL10n.addFormat, emoji)
+        )
+        .accessibilityValue(count.formatted())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

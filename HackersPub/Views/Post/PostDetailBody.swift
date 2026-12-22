@@ -29,7 +29,6 @@ struct PostDetailBody: View {
                             .font(.title2)
                             .bold()
                     }
-
                     PostContentDetailView(html: post.content, media: MediaItem.items(from: post.media))
                 }
             }
@@ -38,14 +37,11 @@ struct PostDetailBody: View {
                 QuotedPostCard(quotedPost: quotedPost, showFullDateTime: true)
             }
 
-            HStack {
-                Text(DateFormatHelper.fullDateTime(from: post.published))
-                    .font(.caption)
-                Text("•")
-                Image(systemName: post.visibility.systemImage)
-                    .font(.caption)
-            }
-            .foregroundStyle(.secondary)
+            PostTimestamp(
+                text: DateFormatHelper.fullDateTime(from: post.published),
+                visibility: post.visibility,
+                showsEveryVisibility: true
+            )
         }
         .padding(.horizontal)
     }
@@ -53,18 +49,6 @@ struct PostDetailBody: View {
     private func reload() {
         Task {
             await model.load()
-        }
-    }
-}
-
-private extension PostVisibilityKind {
-    var systemImage: String {
-        switch self {
-        case .public: "globe"
-        case .unlisted: "lock.open"
-        case .followers: "person.2"
-        case .direct: "envelope"
-        case .none, .unknown: "questionmark"
         }
     }
 }

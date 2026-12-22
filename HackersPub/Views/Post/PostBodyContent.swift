@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Title, text, media and quoted post of a feed row. It adds no container, so its
-/// parts take the spacing of the stack around them.
+/// Title, text, media and quoted post of a feed row. The quoted post has a warning
+/// of its own.
 struct PostBodyContent<P: PostProtocol>: View {
     let post: P
     /// Whether the post is shown in a card, as the original of a boost is.
@@ -15,8 +15,6 @@ struct PostBodyContent<P: PostProtocol>: View {
     private var markdownMaxLength = MarkdownMaxLengthPreference.defaultValue
 
     var body: some View {
-        let content = PostPreviewContent.make(from: post.content, maxLength: markdownMaxLength)
-
         SensitiveContentGate(
             isSensitive: post.sensitive,
             summary: post.summary,
@@ -27,30 +25,7 @@ struct PostBodyContent<P: PostProtocol>: View {
                 Text(name)
                     .font(.headline)
             }
-
-            if isEmbedded {
-                EmbeddedPostContentPreviewView(
-                    html: content.html,
-                    media: MediaItem.items(from: post.media),
-                    onTap: disableNavigation ? nil : { openPost() },
-                    suppressLongPressInteractions: enableSneakPeek,
-                    sneakPeekPostId: enableSneakPeek ? post.id : nil,
-                    sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
-                    sneakPeekShareURL: post.resolvedShareURL,
-                    readMoreText: content.readMoreText
-                )
-            } else {
-                PostContentPreviewView(
-                    html: content.html,
-                    media: MediaItem.items(from: post.media),
-                    onTap: disableNavigation ? nil : { openPost() },
-                    suppressLongPressInteractions: enableSneakPeek,
-                    sneakPeekPostId: enableSneakPeek ? post.id : nil,
-                    sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
-                    sneakPeekShareURL: post.resolvedShareURL,
-                    readMoreText: content.readMoreText
-                )
-            }
+            preview
         }
 
         if let quotedPost = post.quotedPost {
@@ -59,6 +34,36 @@ struct PostBodyContent<P: PostProtocol>: View {
                 contentRenderMode: contentRenderMode,
                 disableNavigation: disableNavigation,
                 enableSneakPeek: enableSneakPeek
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        let content = PostPreviewContent.make(from: post.content, maxLength: markdownMaxLength)
+        let open: (() -> Void)? = disableNavigation ? nil : { openPost() }
+
+        if isEmbedded {
+            EmbeddedPostContentPreviewView(
+                html: content.html,
+                media: MediaItem.items(from: post.media),
+                onTap: open,
+                suppressLongPressInteractions: enableSneakPeek,
+                sneakPeekPostId: enableSneakPeek ? post.id : nil,
+                sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
+                sneakPeekShareURL: post.resolvedShareURL,
+                readMoreText: content.readMoreText
+            )
+        } else {
+            PostContentPreviewView(
+                html: content.html,
+                media: MediaItem.items(from: post.media),
+                onTap: open,
+                suppressLongPressInteractions: enableSneakPeek,
+                sneakPeekPostId: enableSneakPeek ? post.id : nil,
+                sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
+                sneakPeekShareURL: post.resolvedShareURL,
+                readMoreText: content.readMoreText
             )
         }
     }

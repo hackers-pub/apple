@@ -756,5 +756,55 @@
 "notifications.message.translationSourceChanged.review" = "The original of an article changed. Please review its translations.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
 "notifications.message.invitationsGranted.byActor" = "%1$@ gave you %2$d invitations";
+/* Button that opens the reply composer */
+"post.reply.action" = "Reply";
+/* Button that reposts a post to followers; not the system share sheet */
+"post.repost.action" = "Repost";
+/* Button that takes back a repost */
+"post.repost.undoAction" = "Undo Repost";
+/* Confirms reposting a note */
+"post.repost.confirm.note" = "Repost this note?";
+/* Confirms reposting an article */
+"post.repost.confirm.article" = "Repost this article?";
+/* Confirms reposting a post that is neither note nor article */
+"post.repost.confirm.post" = "Repost this post?";
+/* Confirms undoing a note's repost */
+"post.repost.undoConfirm.note" = "Undo repost of this note?";
+/* Confirms undoing an article's repost */
+"post.repost.undoConfirm.article" = "Undo repost of this article?";
+/* Confirms undoing any other repost */
+"post.repost.undoConfirm.post" = "Undo repost of this post?";
+/* Alert title when reposting or undoing a repost failed */
+"post.repost.error.title" = "Couldn't Update Repost";
+/* Menu item that deletes an article */
+"post.action.delete.article" = "Delete Article";
+/* Menu item that deletes a post that is neither note nor article */
+"post.action.delete.post" = "Delete Post";
+/* Confirms deleting an article */
+"delete.confirm.title.article" = "Delete this article?";
+/* Confirms deleting any other post */
+"delete.confirm.title.post" = "Delete this post?";
+/* Alert title; the detail screen also shows articles */
+"post.refresh.failed.title" = "Couldn't Refresh Post";
+/* VoiceOver label of the visibility icon; %@ is a name such as Followers */
+"post.visibility.accessibilityFormat" = "Visibility: %@";
+/* Visibility name; nobody but the author sees the post */
+"post.visibility.authorOnly" = "Only the author";
+/* Visibility name the app does not know */
+"post.visibility.unknown" = "Unknown";
+/* Bar button that opens the reaction picker */
+"reaction.action.react" = "React";
+/* VoiceOver label in the reaction picker; %@ is an emoji */
+"reaction.action.addFormat" = "React with %@";
+/* VoiceOver label in the reaction picker when the viewer already used it; %@ is an emoji */
+"reaction.action.removeFormat" = "Remove %@ Reaction";
+/* Why the reply button only shows replies; VoiceOver hint and menu subtitle */
+"post.reply.unavailable" = "You can't reply to this post.";
+/* Why the repost button only shows who shared; VoiceOver hint and menu subtitle */
+"post.repost.unavailable" = "This post can't be reposted";
+/* Why the quote button only shows quotes; VoiceOver hint and menu subtitle */
+"post.quote.unavailable" = "This post can't be quoted";
+/* Stands in for a quoted post or parent that was deleted or whose author is blocked */
+"post.unavailable" = "Post unavailable";
 /* Cancel a pending follow request; button on a profile */
 "profile.action.cancelRequest" = "Cancel Request";

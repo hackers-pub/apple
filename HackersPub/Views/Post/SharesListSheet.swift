@@ -20,7 +20,7 @@ struct SharesListSheet: View {
                 if state.items.isEmpty {
                     VStack {
                         if let message = state.initialErrorMessage {
-                            EngagementListFailure(message: message, retry: reload)
+                            PostLoadFailure(message: message, retry: reload)
                         } else if state.isLoadingInitial || !state.hasAttemptedInitialLoad {
                             ProgressView()
                                 .frame(maxWidth: .infinity)

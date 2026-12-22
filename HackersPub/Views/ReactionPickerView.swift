@@ -9,6 +9,12 @@ enum ReactionL10n {
         comment: "Sign in required to react message"
     )
     static let close = NSLocalizedString("reaction.action.close", comment: "Close reaction picker")
+    static let react = NSLocalizedString("reaction.action.react", comment: "Opens the reaction picker")
+    static let addFormat = NSLocalizedString("reaction.action.addFormat", comment: "Adds a reaction; %@ is an emoji")
+    static let removeFormat = NSLocalizedString(
+        "reaction.action.removeFormat",
+        comment: "Removes the viewer's reaction; %@ is an emoji"
+    )
     static let reactedWithFormat = NSLocalizedString(
         "reaction.reactors.titleFormat",
         comment: "Navigation title format for reacted users list"

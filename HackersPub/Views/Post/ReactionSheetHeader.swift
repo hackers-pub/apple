@@ -12,15 +12,15 @@ struct ReactionSheetHeader: View {
 
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: 30, height: 30)
-                    .background(.ultraThinMaterial)
-                    .clipShape(.circle)
+                    .padding(8)
+                    .background(.ultraThinMaterial, in: .circle)
                     .overlay {
                         Circle()
                             .stroke(Color.white.opacity(0.28), lineWidth: 0.7)
                     }
+                    .minimumHitTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(ReactionL10n.close)

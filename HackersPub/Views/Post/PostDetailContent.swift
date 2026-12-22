@@ -10,10 +10,12 @@ struct PostDetailContent: View {
     let post: HackersPub.PostFields
     let scrollProxy: ScrollViewProxy
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let parent = model.parent {
-                PostDetailParent(parent: parent)
+                PostDetailParent(parent: parent, isUnavailable: model.isParentUnavailable)
             }
 
             if let original = post.sharedPost {
@@ -67,7 +69,7 @@ struct PostDetailContent: View {
     }
 
     private func scrollToReplies() {
-        withAnimation(.easeInOut) {
+        withAnimation(reduceMotion ? nil : .easeInOut) {
             scrollProxy.scrollTo(ScrollAnchor.replies, anchor: .top)
         }
     }

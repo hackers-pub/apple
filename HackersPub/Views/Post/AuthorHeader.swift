@@ -15,7 +15,6 @@ struct AuthorHeader: View {
 
     let actor: any ActorProtocol
     let style: Style
-    var prefersPlainTextName = false
     var enableSneakPeek = false
 
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
@@ -26,8 +25,9 @@ struct AuthorHeader: View {
                 ActorAvatar(url: actor.avatarUrl, size: style.avatarSize)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    if let name = actor.name {
-                        ActorNameText(name: name, font: style.nameFont, prefersPlainText: prefersPlainTextName)
+                    if actor.plainName != actor.handle {
+                        Text(verbatim: actor.plainName)
+                            .font(style.nameFont)
                             .fontWeight(style.nameWeight)
                     }
                     Text(actor.handle)
@@ -39,10 +39,16 @@ struct AuthorHeader: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 8)
             }
-            .contentShape(.rect)
+            .minimumHitTarget()
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
         .profileSneakPeek(handle: enableSneakPeek ? actor.handle : nil)
+    }
+
+    private var accessibilityLabel: String {
+        let name = actor.plainName
+        return name == actor.handle ? name : [name, actor.handle].formatted(.list(type: .and, width: .narrow))
     }
 
     private func openProfile() {

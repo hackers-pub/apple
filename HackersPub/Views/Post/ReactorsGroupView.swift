@@ -6,6 +6,9 @@ struct ReactorsGroupView: View {
     let reaction: ReactionGroupInfo
     let onReactorSelected: (String) -> Void
 
+    @Environment(\.displayScale) private var displayScale
+    @ScaledMetric(relativeTo: .title3) private var iconSize = 28.0
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -19,6 +22,10 @@ struct ReactorsGroupView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 12)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityLabel(String(format: ReactionL10n.reactedWithFormat, reaction.emoji))
+            .accessibilityValue(reaction.totalCount.formatted())
 
             if reaction.reactors.isEmpty {
                 Text(NSLocalizedString("reaction.reactors.notLoaded", comment: "Reactors unavailable message"))
@@ -67,10 +74,10 @@ struct ReactorsGroupView: View {
                     Text(reaction.emoji)
                         .font(.title3)
                 }
+                .downsampled(toPoints: CGSize(width: iconSize, height: iconSize), scale: displayScale)
                 .resizable()
                 .scaledToFit()
-                .frame(width: 28, height: 28)
-                .accessibilityLabel(reaction.emoji)
+                .frame(width: iconSize, height: iconSize)
         } else {
             Text(reaction.emoji)
                 .font(.title3)

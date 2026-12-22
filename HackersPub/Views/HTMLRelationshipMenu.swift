@@ -15,11 +15,17 @@ final class HTMLRelationshipMenu {
 
     private let coordinator: ActorRelationshipCoordinator
     private let fetch: Fetch
-    private var loaded: (handle: String, actor: Actor)?
+    private let currentSession: @MainActor () -> AuthSessionIdentity
+    private var loaded: (handle: String, session: AuthSessionIdentity, actor: Actor)?
 
-    init(coordinator: ActorRelationshipCoordinator = .shared, fetch: @escaping Fetch = HTMLRelationshipMenu.liveFetch) {
+    init(
+        coordinator: ActorRelationshipCoordinator = .shared,
+        fetch: @escaping Fetch = HTMLRelationshipMenu.liveFetch,
+        currentSession: @escaping @MainActor () -> AuthSessionIdentity = { AuthManager.shared.sessionIdentity }
+    ) {
         self.coordinator = coordinator
         self.fetch = fetch
+        self.currentSession = currentSession
     }
 
     /// Empty for the viewer's own account and while the relationship is unknown.
@@ -41,13 +47,19 @@ final class HTMLRelationshipMenu {
     }
 
     private func actor(handle: String) async -> Actor? {
-        if let loaded, loaded.handle == handle, coordinator.snapshot(for: loaded.actor.relationship.actorID) != nil {
+        let session = currentSession()
+        if let loaded, loaded.handle == handle, loaded.session == session,
+           coordinator.snapshot(for: loaded.actor.relationship.actorID) != nil {
             return loaded.actor
         }
         let generation = coordinator.beginFetch()
         guard let actor = try? await fetch(handle) else { return nil }
+        // Another account may have signed in meanwhile. The response is not about that account.
+        guard currentSession() == session else { return nil }
         coordinator.seed(actor.relationship, generation: generation)
-        loaded = (handle, actor)
+        // The coordinator refuses a response from before its last reset.
+        guard coordinator.snapshot(for: actor.relationship.actorID) != nil else { return nil }
+        loaded = (handle, session, actor)
         return actor
     }
 
@@ -58,7 +70,8 @@ final class HTMLRelationshipMenu {
         }
         let actorID = entry.snapshot.actorID
         return UIAction(title: action.menuTitle, image: action.menuImage, attributes: attributes) { [self] _ in
-            Task { await perform(action, actorID: actorID) }
+            // Ties the action to the account that is signed in now.
+            Task.immediate { await perform(action, actorID: actorID) }
         }
     }
 

@@ -23,18 +23,33 @@ final class PostDetailModel {
 
     @ObservationIgnored private let loader: any PostDetailLoading
     @ObservationIgnored private let store: PostInteractionStore
+    @ObservationIgnored private let visibility: PostRowVisibility
     @ObservationIgnored private var hasLoaded = false
     @ObservationIgnored private var repliesCursor: String?
     @ObservationIgnored private var lastPostRequest = 0
     @ObservationIgnored private var lastRepliesRequest = 0
+    /// The request that is replacing the list of replies now.
+    @ObservationIgnored private var runningRepliesRefresh: Int?
+    /// Set when the reader asks for more replies during such a request.
+    @ObservationIgnored private var wantsMoreReplies = false
 
-    init(loader: any PostDetailLoading = LivePostDetailLoader(), store: PostInteractionStore = .shared) {
+    init(
+        loader: any PostDetailLoading = LivePostDetailLoader(),
+        store: PostInteractionStore = .shared,
+        relationships: ActorRelationshipCoordinator = .shared
+    ) {
         self.loader = loader
         self.store = store
+        visibility = PostRowVisibility(interactions: store, relationships: relationships)
     }
 
     var visibleReplies: [HackersPub.PostFields] {
-        replies.filter { !isDeleted($0.id) }
+        replies.filter { !visibility.isHidden(PostRowSubject(post: $0)) }
+    }
+
+    /// Whether the parent was deleted or its author is blocked.
+    func isUnavailable(_ parent: HackersPub.PostFields) -> Bool {
+        visibility.isHidden(PostRowSubject(post: parent))
     }
 
     /// Grows when any screen deletes one of the loaded replies.
@@ -69,6 +84,7 @@ final class PostDetailModel {
         lastPostRequest += 1
         let request = lastPostRequest
         let repliesRequest = beginRepliesRequest()
+        defer { finishRepliesRequest(repliesRequest) }
         loadError = nil
         refreshError = nil
 
@@ -108,6 +124,7 @@ final class PostDetailModel {
     func refreshReplies() async {
         guard let post else { return }
         let request = beginRepliesRequest()
+        defer { finishRepliesRequest(request) }
         refreshError = nil
         do {
             let page = try await fetchPage(of: post.interactionID)
@@ -130,11 +147,17 @@ final class PostDetailModel {
         await refreshReplies()
     }
 
+    /// While the list is being replaced, its cursor is about to become useless.
+    /// The page is then loaded as soon as that is done.
     func loadMoreReplies() async {
         guard let post, let cursor = repliesCursor, !isLoadingMoreReplies else { return }
-        let list = lastRepliesRequest
         isLoadingMoreReplies = true
         moreRepliesError = nil
+        guard runningRepliesRefresh == nil else {
+            wantsMoreReplies = true
+            return
+        }
+        let list = lastRepliesRequest
         do {
             let page = try await fetchPage(of: post.interactionID, repliesAfter: cursor)
             // A refresh may have replaced the list this page belongs to.
@@ -177,8 +200,23 @@ final class PostDetailModel {
     /// Replaces the list that running requests for replies belong to.
     private func beginRepliesRequest() -> Int {
         lastRepliesRequest += 1
-        isLoadingMoreReplies = false
+        runningRepliesRefresh = lastRepliesRequest
+        isLoadingMoreReplies = wantsMoreReplies
         return lastRepliesRequest
+    }
+
+    /// Call this however the request ended: after a failure the old list stays,
+    /// and so does its cursor.
+    private func finishRepliesRequest(_ request: Int) {
+        guard request == runningRepliesRefresh else { return }
+        runningRepliesRefresh = nil
+        guard wantsMoreReplies else { return }
+        wantsMoreReplies = false
+        isLoadingMoreReplies = false
+        // Not part of the refresh, whose task may be cancelled.
+        Task.immediate {
+            await loadMoreReplies()
+        }
     }
 
     private func setReplies(_ replies: [HackersPub.PostFields], next cursor: String?) {
@@ -193,7 +231,9 @@ final class PostDetailModel {
         destinationID = postID
         hasLoaded = false
         lastPostRequest += 1
-        _ = beginRepliesRequest()
+        lastRepliesRequest += 1
+        runningRepliesRefresh = nil
+        wantsMoreReplies = false
         post = nil
         parent = nil
         article = nil

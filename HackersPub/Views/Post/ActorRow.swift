@@ -2,6 +2,7 @@ import SwiftUI
 
 /// An account in a list of people who shared or reacted.
 struct ActorRow: View {
+    /// HTML, as the server sends it.
     let name: String?
     let handle: String
     let avatarUrl: String
@@ -14,8 +15,9 @@ struct ActorRow: View {
             ActorAvatar(url: avatarUrl, size: avatarSize)
 
             VStack(alignment: .leading, spacing: 2) {
-                if let name {
-                    HTMLTextView(html: name, font: .subheadline)
+                if plainName != handle {
+                    Text(verbatim: plainName)
+                        .font(.subheadline)
                         .fontWeight(nameWeight)
                 }
                 Text(handle)
@@ -27,5 +29,9 @@ struct ActorRow: View {
             Spacer(minLength: 0)
         }
         .contentShape(.rect)
+    }
+
+    private var plainName: String {
+        ActorNameFormatter.plain(name: name, rawName: nil, handle: handle)
     }
 }

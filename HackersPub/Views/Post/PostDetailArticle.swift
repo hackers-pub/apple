@@ -9,6 +9,7 @@ struct PostDetailArticle: View {
 
     @Environment(AuthManager.self) private var authManager
     @Environment(ExternalURLRouter.self) private var externalURLRouter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var translation = ArticleTranslationModel()
     @State private var isEditing = false
 
@@ -22,6 +23,7 @@ struct PostDetailArticle: View {
                     .bold()
             }
 
+            // The title stays: it is also what a feed shows of an article.
             SensitiveContentGate(
                 isSensitive: post.sensitive,
                 summary: post.summary,
@@ -30,46 +32,27 @@ struct PostDetailArticle: View {
             ) {
                 ArticleContentPane(
                     html: translated?.content ?? post.content,
-                    toc: translated == nil ? originalTOC : [],
+                    toc: translated?.toc ?? originalTOC,
                     media: MediaItem.items(from: post.media),
                     onAnchorSelected: scrollToSection
                 )
             }
 
-            HStack(spacing: 12) {
-                if translation.isLoading {
-                    ProgressView()
-                } else if translated != nil {
-                    Button(
-                        NSLocalizedString("article.showOriginal", comment: "Show original article"),
-                        systemImage: "doc.text",
-                        action: translation.showOriginal
-                    )
-                } else {
-                    Menu(
-                        NSLocalizedString("article.translate", comment: "Translate article"),
-                        systemImage: "translate"
-                    ) {
-                        ForEach(ArticleTranslationLanguages.suggested(), id: \.self) { language in
-                            Button(Locale.current.localizedString(forIdentifier: language) ?? language) {
-                                translate(to: language)
-                            }
-                        }
-                    }
-                }
-
-                if let url = post.resolvedShareURL {
-                    Button(NSLocalizedString("article.readOnWeb", comment: "Read on web"), systemImage: "safari") {
-                        externalURLRouter.open(url)
-                    }
-                }
-
-                if editSeed != nil {
-                    Button(NSLocalizedString("article.edit", comment: "Edit article"), systemImage: "pencil") {
-                        isEditing = true
-                    }
-                }
+            // The server translates only articles written here.
+            if article?.sourceId != nil {
+                ArticleTranslationControl(
+                    model: translation,
+                    articleID: post.id,
+                    originalLanguage: originalContent?.language
+                )
+                .font(.caption)
             }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { controls }
+                VStack(alignment: .leading) { controls }
+            }
+            .labelStyle(.minimumHitTarget)
             .font(.caption)
         }
         .onChange(of: article) {
@@ -80,15 +63,20 @@ struct PostDetailArticle: View {
                 ArticleEditorView(seed: editSeed, onComplete: finishEditing)
             }
         }
-        .alert(
-            NSLocalizedString("post.translation.error.title", comment: "Article translation error title"),
-            isPresented: $translation.isShowingError,
-            presenting: translation.error
-        ) { _ in
-            Button(PostL10n.retry, action: retryTranslation)
-            Button(PostL10n.cancel, role: .cancel) {}
-        } message: { error in
-            Text(error.localizedDescription)
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        if let url = post.resolvedShareURL {
+            Button(NSLocalizedString("article.readOnWeb", comment: "Read on web"), systemImage: "safari") {
+                externalURLRouter.open(url)
+            }
+        }
+
+        if editSeed != nil {
+            Button(NSLocalizedString("article.edit", comment: "Edit article"), systemImage: "pencil") {
+                isEditing = true
+            }
         }
     }
 
@@ -120,20 +108,8 @@ struct PostDetailArticle: View {
     }
 
     private func scrollToSection(_ anchorID: String) {
-        withAnimation(.easeInOut) {
+        withAnimation(reduceMotion ? nil : .easeInOut) {
             scrollProxy.scrollTo(anchorID, anchor: .top)
-        }
-    }
-
-    private func translate(to language: String) {
-        Task {
-            await translation.translate(articleID: post.id, to: language)
-        }
-    }
-
-    private func retryTranslation() {
-        if let language = translation.requestedLanguage {
-            translate(to: language)
         }
     }
 

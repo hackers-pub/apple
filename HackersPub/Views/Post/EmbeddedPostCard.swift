@@ -12,7 +12,6 @@ struct EmbeddedPostCard<P: PostProtocol>: View {
             AuthorHeader(
                 actor: post.actor,
                 style: .feed,
-                prefersPlainTextName: contentRenderMode == .lightweightText,
                 enableSneakPeek: enableSneakPeek
             )
 
@@ -24,9 +23,10 @@ struct EmbeddedPostCard<P: PostProtocol>: View {
                 enableSneakPeek: enableSneakPeek
             )
 
-            Text(DateFormatHelper.relativeTime(from: post.published))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            PostTimestamp(
+                text: DateFormatHelper.relativeTime(from: post.published),
+                visibility: post.visibility
+            )
         }
         .padding()
         .background(Color.gray.opacity(0.1))

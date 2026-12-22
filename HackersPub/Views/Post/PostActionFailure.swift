@@ -12,7 +12,7 @@ struct PostActionFailure: Equatable {
     var title: String {
         switch action {
         case .share:
-            NSLocalizedString("share.error.title", comment: "Share error title")
+            NSLocalizedString("post.repost.error.title", comment: "Repost error title")
         case .bookmark:
             NSLocalizedString("actorRelation.error.title", comment: "Generic action error title")
         case .delete:

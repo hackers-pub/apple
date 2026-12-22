@@ -17,15 +17,16 @@ enum PostQuoteAction: Equatable {
     case viewQuotes
 }
 
-/// Decides what the bar's share and quote buttons do.
+/// Decides what the bar's share and quote buttons do. Whoever may not share or
+/// quote, such as a guest, sees the list instead.
 enum PostEngagementAccessPolicy {
     static func share(
         _ trigger: PostEngagementTrigger,
-        isAuthenticated: Bool,
+        isAllowed: Bool,
         actionsSwapped: Bool,
         confirmsFirst: Bool
     ) -> PostShareAction {
-        guard isAuthenticated else { return .viewShares }
+        guard isAllowed else { return .viewShares }
         switch trigger {
         case .confirmed:
             return .toggle
@@ -38,10 +39,10 @@ enum PostEngagementAccessPolicy {
 
     static func quote(
         _ trigger: PostEngagementTrigger,
-        isAuthenticated: Bool,
+        isAllowed: Bool,
         actionsSwapped: Bool
     ) -> PostQuoteAction {
-        guard isAuthenticated else { return .viewQuotes }
+        guard isAllowed else { return .viewQuotes }
         return (trigger == .longPress) == actionsSwapped ? .compose : .viewQuotes
     }
 }

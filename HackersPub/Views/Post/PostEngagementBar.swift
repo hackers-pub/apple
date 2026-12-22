@@ -39,85 +39,22 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
     var body: some View {
         let entry = entry
         let targets = targets
+        let state = state(of: entry)
+        let kind = PostKind(post)
 
-        HStack(spacing: 16) {
-            EngagementToolbarButton(
-                icon: "arrowshape.turn.up.left",
-                count: entry.replies,
-                showsZeroCount: showsZeroCounts,
-                accessibilityLabel: isAuthenticated ? PostL10n.repliesTitle : PostL10n.viewRepliesAction,
-                onTap: reply
-            )
-
-            EngagementToolbarButton(
-                icon: "arrow.2.squarepath",
-                count: entry.shares,
-                showsZeroCount: showsZeroCounts,
-                accessibilityLabel: isAuthenticated ? PostL10n.sharesTitle : PostL10n.viewSharesAction,
-                accessibilityLongPressLabel: shareLongPressLabel(hasShared: entry.viewerHasShared),
-                tint: entry.viewerHasShared ? .green : .secondary,
-                isLoading: isSharing,
-                onTap: { share(.tap) },
-                onLongPress: { share(.longPress) }
-            )
-
-            EngagementToolbarButton(
-                icon: entry.viewerHasReacted ? "heart.fill" : "heart",
-                count: entry.reactions,
-                showsZeroCount: showsZeroCounts,
-                accessibilityLabel: ReactionL10n.title,
-                tint: entry.viewerHasReacted ? .red : .secondary,
-                isLoading: isReacting,
-                onTap: { isShowingReactions = true }
-            )
-
-            EngagementToolbarButton(
-                icon: "quote.bubble",
-                count: entry.quotes,
-                showsZeroCount: showsZeroCounts,
-                accessibilityLabel: PostL10n.quotesTitle,
-                accessibilityLongPressLabel: quotePressActionsSwapped
-                    ? PostL10n.quoteAction
-                    : PostL10n.viewQuotesAction,
-                onTap: { quote(.tap) },
-                onLongPress: { quote(.longPress) }
-            )
-
-            Spacer()
-
-            if isAuthenticated {
-                EngagementIconButton(
-                    title: entry.viewerHasBookmarked ? PostL10n.removeBookmark : PostL10n.addBookmark,
-                    systemImage: entry.viewerHasBookmarked ? "bookmark.fill" : "bookmark",
-                    tint: entry.viewerHasBookmarked ? .yellow : .secondary,
-                    isLoading: isBookmarking,
-                    action: toggleBookmark
-                )
-            }
-
-            if let shareURL = post.resolvedShareURL {
-                ShareLink(item: shareURL) {
-                    Label(PostL10n.shareAction, systemImage: "square.and.arrow.up")
-                        .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.borderless)
-            }
-
-            if allowsDeletion, targets.deletablePostID != nil {
-                EngagementIconButton(
-                    title: PostL10n.deleteAction,
-                    systemImage: "trash",
-                    tint: .red,
-                    isLoading: isDeleting,
-                    action: requestDeletion
-                )
-            }
-
-            if let report = targets.report {
-                PostMoreMenu(report: report)
-            }
-        }
-        .foregroundStyle(.secondary)
+        EngagementBarLayout(
+            actions: EngagementAction.all(in: state),
+            menu: PostMenuContent(
+                shareURL: post.resolvedShareURL,
+                report: targets.report,
+                deleteTitle: allowsDeletion && targets.deletablePostID != nil ? kind.deleteAction : nil
+            ),
+            showsZeroCounts: showsZeroCounts,
+            loading: loadingActions,
+            isDeleting: isDeleting,
+            perform: perform,
+            run: run
+        )
         .sheet(item: $activeSheet, onDismiss: sheetDidDismiss, content: sheetContent)
         .popover(isPresented: $isShowingReactions, arrowEdge: .bottom) {
             // In compact width the system shows this popover as a sheet.
@@ -142,6 +79,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
         }
         .modifier(
             PostActionConfirmations(
+                kind: kind,
                 hasShared: entry.viewerHasShared,
                 isConfirmingShare: $isConfirmingShare,
                 isConfirmingDeletion: $isConfirmingDeletion,
@@ -156,7 +94,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
     }
 
     private var entry: PostInteractionEntry {
-        store.entry(forID: post.interactionID) ?? store.entry(for: PostInteractionSeed(post: post))
+        store.entry(showing: post)
     }
 
     private var targets: PostActionTargets {
@@ -171,9 +109,30 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
         authManager.isAuthenticated
     }
 
-    private func shareLongPressLabel(hasShared: Bool) -> String {
-        guard isAuthenticated, sharePressActionsSwapped else { return PostL10n.viewSharesAction }
-        return hasShared ? PostL10n.unshareAction : PostL10n.shareAction
+    private func state(of entry: PostInteractionEntry) -> EngagementState {
+        EngagementState(
+            isAuthenticated: isAuthenticated,
+            canReply: post.sharedPost?.viewerCanReply ?? post.viewerCanReply,
+            canShare: post.sharedPost?.viewerCanShare ?? post.viewerCanShare,
+            canQuote: post.sharedPost?.viewerCanQuote ?? post.viewerCanQuote,
+            hasShared: entry.viewerHasShared,
+            hasReacted: entry.reactionGroups?.contains(where: \.viewerHasReacted) == true,
+            hasBookmarked: entry.viewerHasBookmarked,
+            replies: entry.replies,
+            shares: entry.shares,
+            reactions: entry.reactions,
+            quotes: entry.quotes,
+            swapsShareGestures: sharePressActionsSwapped,
+            swapsQuoteGestures: quotePressActionsSwapped
+        )
+    }
+
+    private var loadingActions: Set<EngagementAction.Kind> {
+        var actions: Set<EngagementAction.Kind> = []
+        if isSharing { actions.insert(.share) }
+        if isReacting { actions.insert(.react) }
+        if isBookmarking { actions.insert(.bookmark) }
+        return actions
     }
 
     // MARK: Presentation
@@ -213,8 +172,26 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
 
     // `Task.immediate` ties each action to the account that is signed in now.
 
+    private func perform(_ action: EngagementAction.Kind, _ gesture: EngagementGesture) {
+        let trigger: PostEngagementTrigger = gesture == .tap ? .tap : .longPress
+        switch action {
+        case .reply: reply()
+        case .share: share(trigger)
+        case .react: isShowingReactions = true
+        case .quote: quote(trigger)
+        case .bookmark: toggleBookmark()
+        }
+    }
+
+    private func run(_ command: PostMoreMenu.Command) {
+        switch command {
+        case .delete: requestDeletion()
+        case let .report(target): present(.report(target))
+        }
+    }
+
     private func reply() {
-        if isAuthenticated {
+        if state(of: entry).mayReply {
             present(.reply)
         } else {
             onViewReplies()
@@ -224,7 +201,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
     private func share(_ trigger: PostEngagementTrigger) {
         switch PostEngagementAccessPolicy.share(
             trigger,
-            isAuthenticated: isAuthenticated,
+            isAllowed: state(of: entry).mayShare,
             actionsSwapped: sharePressActionsSwapped,
             confirmsFirst: confirmBeforeShare
         ) {
@@ -240,7 +217,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
     private func quote(_ trigger: PostEngagementTrigger) {
         switch PostEngagementAccessPolicy.quote(
             trigger,
-            isAuthenticated: isAuthenticated,
+            isAllowed: state(of: entry).mayQuote,
             actionsSwapped: quotePressActionsSwapped
         ) {
         case .compose:
@@ -304,11 +281,5 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
                 NotificationCenter.default.post(name: Notification.Name("RefreshTimeline"), object: nil)
             }
         }
-    }
-}
-
-private extension PostInteractionEntry {
-    var viewerHasReacted: Bool {
-        reactionGroups?.contains(where: \.viewerHasReacted) == true
     }
 }

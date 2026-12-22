@@ -43,7 +43,10 @@ struct PostDetailReplies: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Button(model.moreRepliesError == nil ? PostL10n.loadMoreReplies : PostL10n.retry, action: loadMore)
+                Button(action: loadMore) {
+                    Text(model.moreRepliesError == nil ? PostL10n.loadMoreReplies : PostL10n.retry)
+                        .minimumHitTarget()
+                }
             }
             .padding(.horizontal)
         }

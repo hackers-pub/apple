@@ -54,10 +54,11 @@ private struct DeletingService: PostActionServicing {
 struct PostDetailModelTests {
     private let loader = DetailLoaderStub()
     private let store = PostInteractionStore()
+    private let relationships = ActorRelationshipCoordinator(service: NoRelationshipService())
     private let model: PostDetailModel
 
     init() {
-        model = PostDetailModel(loader: loader, store: store)
+        model = PostDetailModel(loader: loader, store: store, relationships: relationships)
     }
 
     private func post(_ id: String, boosting original: String? = nil) async throws -> HackersPub.PostFields {
@@ -129,8 +130,8 @@ struct PostDetailModelTests {
     @Test("A new destination discards the old post at once, and its late responses")
     func destinationChange() async throws {
         try await show(page("A", replies: ["r1"], next: "c1"))
-        let refresh = await start { await model.load() }
         let more = await start { await model.loadMoreReplies() }
+        let refresh = await start { await model.load() }
 
         let next = await start { await model.show("B") }
         #expect(model.destinationID == "B")
@@ -139,8 +140,8 @@ struct PostDetailModelTests {
         #expect(!model.hasMoreReplies)
         #expect(!model.isLoadingMoreReplies)
 
-        try await loader.answer(1, .success(page("A", replies: ["late"])))
-        loader.answer(2, .failure(URLError(.timedOut)))
+        loader.answer(1, .failure(URLError(.timedOut)))
+        try await loader.answer(2, .success(page("A", replies: ["late"])))
         await refresh.value
         await more.value
         #expect(model.post == nil)
@@ -269,6 +270,84 @@ struct PostDetailModelTests {
         await more.value
         #expect(replyIDs == ["r0"])
         #expect(model.hasMoreReplies)
+    }
+
+    private var isParentUnavailable: Bool {
+        model.parent.map(model.isUnavailable) ?? false
+    }
+
+    @Test("A deleted parent becomes unavailable")
+    func deletedParent() async throws {
+        var page = try await page("A", replies: ["r1"])
+        page.parent = try await post("parent")
+        await show(page)
+        #expect(!isParentUnavailable)
+
+        let deletion = try #require(store.begin(.delete, on: "parent"))
+        store.commit(deletion, server: nil)
+        #expect(isParentUnavailable)
+        #expect(replyIDs == ["r1"])
+        #expect(!model.isPostDeleted)
+    }
+
+    @Test("Blocking an author hides their replies and parent, but not the reader's post")
+    func blockedAuthor() async throws {
+        var page = try await page("A", replies: ["r1"])
+        page.parent = try await post("parent")
+        await show(page)
+        #expect(replyIDs == ["r1"])
+
+        // Every post of the fixture is by this actor.
+        relationships.seed(.blocked(actorID: "ada"), generation: relationships.beginFetch())
+        #expect(replyIDs.isEmpty)
+        #expect(isParentUnavailable)
+        #expect(model.post?.id == "A")
+        #expect(!model.isPostDeleted)
+    }
+
+    @Test("Replies asked for during a refresh load once it is done, from its cursor", arguments: [true, false])
+    func pagingDuringRefresh(reloadsPost: Bool) async throws {
+        try await show(page("A", replies: ["r1"], next: "old"))
+        let refresh = await start { reloadsPost ? await model.load() : await model.refreshReplies() }
+        Task.immediate { await model.loadMoreReplies() }
+        #expect(loader.requests.count == 2, "The old cursor is not used")
+        #expect(model.isLoadingMoreReplies)
+
+        try await loader.answer(1, .success(page("A", replies: ["r3", "r2"], next: "new")))
+        await refresh.value
+        await loader.waitForRequests(3)
+        #expect(loader.requests.last == .init(postID: "A", cursor: "new"))
+        try await loader.answer(2, .success(page("A", replies: ["r1"])))
+        await waitUntil { !model.isLoadingMoreReplies }
+        #expect(replyIDs == ["r3", "r2", "r1"])
+    }
+
+    @Test("A failed or cancelled refresh allows paging again", arguments: [true, false])
+    func pagingAfterFailedRefresh(isCancelled: Bool) async throws {
+        try await show(page("A", replies: ["r2"], next: "old"))
+        let error: any Error = isCancelled ? CancellationError() : URLError(.timedOut)
+        let refresh = await start { await model.refreshReplies() }
+        Task.immediate { await model.loadMoreReplies() }
+        if isCancelled { refresh.cancel() }
+        loader.answer(1, .failure(error))
+        await refresh.value
+        await loader.waitForRequests(3)
+        #expect(loader.requests.last == .init(postID: "A", cursor: "old"))
+        try await loader.answer(2, .success(page("A", replies: ["r1"], next: "older")))
+        await waitUntil { !model.isLoadingMoreReplies }
+        #expect(replyIDs == ["r2", "r1"])
+
+        let more = await start { await model.loadMoreReplies() }
+        #expect(loader.requests.last == .init(postID: "A", cursor: "older"))
+        try await loader.answer(3, .success(page("A", replies: ["r0"])))
+        await more.value
+        #expect(replyIDs == ["r2", "r1", "r0"])
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        while !condition() {
+            await Task.yield()
+        }
     }
 
     @Test("Only a reply to this post refreshes the thread")

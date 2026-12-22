@@ -4,12 +4,11 @@ struct PostDetailView: View {
     let postId: String
 
     @Environment(\.dismiss) private var dismiss
-    @State private var model = PostDetailModel()
+    @State private var model: PostDetailModel
 
-    /// `onBookmarkChanged` is never called: every screen reads bookmarks from
-    /// `PostInteractionStore`. It stays until its callers stop passing it.
-    init(postId: String, onBookmarkChanged _: ((String, Bool) -> Void)? = nil) {
+    init(postId: String, model: PostDetailModel? = nil) {
         self.postId = postId
+        _model = State(initialValue: model ?? PostDetailModel())
     }
 
     var body: some View {
@@ -20,7 +19,7 @@ struct PostDetailView: View {
                 if model.destinationID == postId, let post = model.post {
                     PostDetailContent(model: model, post: post, scrollProxy: scrollProxy)
                 } else if model.destinationID == postId, let error = model.loadError {
-                    PostDetailFailure(message: error.localizedDescription)
+                    PostLoadFailure(message: error.localizedDescription, retry: reload)
                 } else {
                     ProgressView()
                         .padding()
@@ -50,18 +49,20 @@ struct PostDetailView: View {
             }
         }
         .alert(
-            NSLocalizedString("post.refresh.error.title", comment: "Post refresh error title"),
+            NSLocalizedString("post.refresh.failed.title", comment: "Post refresh error title"),
             isPresented: $model.isShowingRefreshError,
             presenting: model.refreshError
         ) { _ in
-            Button(PostL10n.retry) {
-                Task {
-                    await model.load()
-                }
-            }
+            Button(PostL10n.retry, action: reload)
             Button(PostL10n.cancel, role: .cancel) {}
         } message: { error in
             Text(error.localizedDescription)
+        }
+    }
+
+    private func reload() {
+        Task {
+            await model.load()
         }
     }
 

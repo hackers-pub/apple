@@ -41,44 +41,64 @@ struct StubPostQuote: QuotedPostProtocol {
 
 final class StubEngagementPost: PostProtocol, ReactionCapablePostProtocol {
     let id: String
-    let name: String? = nil
+    let name: String?
     let published = "2026-07-12T00:00:00Z"
-    let content = "content"
+    let content: String
     let actor = StubPostActor()
     let media: [StubPostMedium] = []
-    let summary: String? = nil
+    let summary: String?
     let excerpt = "content"
     let url: String? = nil
     let iri: String
     let sharedPost: StubEngagementPost?
-    let quotedPost: StubPostQuote? = nil
+    let quotedPost: StubPostQuote?
     let engagementStats: StubPostEngagementStats
     let viewerHasShared: Bool
     let viewerHasBookmarked: Bool
-    let viewerCanShare = true
-    let viewerCanQuote = true
-    let viewerCanReply = true
-    let sensitive = false
-    let visibility = PostVisibilityKind.public
-    let poll: PollSnapshot? = nil
+    let viewerCanShare: Bool
+    let viewerCanQuote: Bool
+    let viewerCanReply: Bool
+    let sensitive: Bool
+    let visibility: PostVisibilityKind
+    let poll: PollSnapshot?
     let mentionedHandles: [String] = []
-    let isArticle = false
+    let isArticle: Bool
     let reactionGroupsSnapshot: [ReactionGroupSnapshot]
 
     init(
         id: String,
+        name: String? = nil,
+        content: String = "content",
+        summary: String? = nil,
         sharedPost: StubEngagementPost? = nil,
-        engagementStats: StubPostEngagementStats,
+        quotedPost: StubPostQuote? = nil,
+        engagementStats: StubPostEngagementStats = StubPostEngagementStats(replies: 0, reactions: 0, shares: 0, quotes: 0),
         viewerHasShared: Bool = false,
         viewerHasBookmarked: Bool = false,
+        viewerCanInteract: Bool = true,
+        sensitive: Bool = false,
+        visibility: PostVisibilityKind = .public,
+        poll: PollSnapshot? = nil,
+        isArticle: Bool = false,
         reactionGroups: [ReactionGroupSnapshot] = []
     ) {
         self.id = id
+        self.name = name
+        self.content = content
+        self.summary = summary
         iri = "https://example.com/\(id)"
         self.sharedPost = sharedPost
+        self.quotedPost = quotedPost
         self.engagementStats = engagementStats
         self.viewerHasShared = viewerHasShared
         self.viewerHasBookmarked = viewerHasBookmarked
+        viewerCanShare = viewerCanInteract
+        viewerCanQuote = viewerCanInteract
+        viewerCanReply = viewerCanInteract
+        self.sensitive = sensitive
+        self.visibility = visibility
+        self.poll = poll
+        self.isArticle = isArticle
         reactionGroupsSnapshot = reactionGroups
     }
 }

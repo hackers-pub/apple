@@ -17,6 +17,7 @@ struct ReactionErrorFeedback: View {
                     .multilineTextAlignment(.leading)
                 Button(retryTitle, action: onRetry)
                     .buttonStyle(.bordered)
+                    .controlSize(.large)
             }
             Spacer(minLength: 0)
         }

@@ -3,17 +3,17 @@ import Testing
 
 struct PostEngagementAccessPolicyTests {
     @Test(arguments: PostEngagementTrigger.allCases, [false, true])
-    func guestsOnlySeeLists(trigger: PostEngagementTrigger, actionsSwapped: Bool) {
+    func whoeverMayNotActSeesLists(trigger: PostEngagementTrigger, actionsSwapped: Bool) {
         #expect(
             PostEngagementAccessPolicy.share(
                 trigger,
-                isAuthenticated: false,
+                isAllowed: false,
                 actionsSwapped: actionsSwapped,
                 confirmsFirst: false
             ) == .viewShares
         )
         #expect(
-            PostEngagementAccessPolicy.quote(trigger, isAuthenticated: false, actionsSwapped: actionsSwapped)
+            PostEngagementAccessPolicy.quote(trigger, isAllowed: false, actionsSwapped: actionsSwapped)
                 == .viewQuotes
         )
     }
@@ -33,13 +33,13 @@ struct PostEngagementAccessPolicyTests {
         #expect(
             PostEngagementAccessPolicy.share(
                 trigger,
-                isAuthenticated: true,
+                isAllowed: true,
                 actionsSwapped: actionsSwapped,
                 confirmsFirst: false
             ) == share
         )
         #expect(
-            PostEngagementAccessPolicy.quote(trigger, isAuthenticated: true, actionsSwapped: actionsSwapped) == quote
+            PostEngagementAccessPolicy.quote(trigger, isAllowed: true, actionsSwapped: actionsSwapped) == quote
         )
     }
 
@@ -55,7 +55,7 @@ struct PostEngagementAccessPolicyTests {
         #expect(
             PostEngagementAccessPolicy.share(
                 trigger,
-                isAuthenticated: true,
+                isAllowed: true,
                 actionsSwapped: actionsSwapped,
                 confirmsFirst: true
             ) == expected

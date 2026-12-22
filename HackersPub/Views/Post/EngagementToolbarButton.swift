@@ -1,146 +1,79 @@
 import SwiftUI
 
-struct EngagementToolbarAccessibility: Equatable {
-    static let minimumHitSize = 44
-
-    let label: String
-    let value: String
-    let alternateActionName: String?
-
-    init(label: String, count: Int, alternateActionName: String? = nil) {
-        self.label = label
-        value = String(count)
-        self.alternateActionName = alternateActionName
-    }
-}
-
-enum EngagementToolbarGestureAction: Equatable {
+enum EngagementGesture: Equatable {
     case tap
     case longPress
 }
 
-enum EngagementToolbarGesturePolicy {
-    static func dispatch(
-        _ action: EngagementToolbarGestureAction,
-        onTap: () -> Void,
-        onLongPress: (() -> Void)?
-    ) {
-        switch action {
-        case .tap:
-            onTap()
-        case .longPress:
-            onLongPress?()
-        }
-    }
-}
-
-private struct EngagementToolbarAlternateAction: ViewModifier {
-    let name: String?
-    let action: (() -> Void)?
-
-    func body(content: Content) -> some View {
-        if let name, let action {
-            content.accessibilityAction(named: Text(name)) {
-                action()
-            }
-        } else {
-            content
-        }
-    }
-}
-
+/// A bar button that tells a tap from a long press, which `Button` cannot.
 struct EngagementToolbarButton: View {
-    let icon: String
-    let count: Int
+    let action: EngagementAction
     let showsZeroCount: Bool
-    let accessibility: EngagementToolbarAccessibility
-    let tint: Color
     let isLoading: Bool
-    let onTap: () -> Void
-    let onLongPress: (() -> Void)?
-
-    init(
-        icon: String,
-        count: Int,
-        showsZeroCount: Bool,
-        accessibilityLabel: String,
-        accessibilityLongPressLabel: String? = nil,
-        tint: Color = .secondary,
-        isLoading: Bool = false,
-        onTap: @escaping () -> Void,
-        onLongPress: (() -> Void)? = nil
-    ) {
-        self.icon = icon
-        self.count = count
-        self.showsZeroCount = showsZeroCount
-        accessibility = EngagementToolbarAccessibility(
-            label: accessibilityLabel,
-            count: count,
-            alternateActionName: accessibilityLongPressLabel
-        )
-        self.tint = tint
-        self.isLoading = isLoading
-        self.onTap = onTap
-        self.onLongPress = onLongPress
-    }
+    let perform: (EngagementGesture) -> Void
 
     var body: some View {
         HStack(spacing: 4) {
-            if isLoading {
-                ProgressView()
-                    .scaleEffect(0.7)
-            } else {
-                Image(systemName: icon)
-                    .foregroundStyle(tint)
-            }
+            Image(systemName: action.primary.systemImage)
+                .opacity(isLoading ? 0 : 1)
+                .overlay {
+                    if isLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                }
 
-            if showsZeroCount || count > 0 {
-                Text("\(count)")
+            if let count = action.count, showsZeroCount || count > 0 {
+                Text(count, format: .number.notation(.compactName))
                     .font(.caption)
-                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
-        .frame(
-            minWidth: CGFloat(EngagementToolbarAccessibility.minimumHitSize),
-            minHeight: CGFloat(EngagementToolbarAccessibility.minimumHitSize)
-        )
-        .contentShape(Rectangle())
+        .foregroundStyle(action.tint)
+        .opacity(action.restriction == nil ? 1 : 0.5)
+        .minimumHitTarget()
         .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(accessibility.label)
-        .accessibilityValue(accessibility.value)
+        .accessibilityLabel(action.primary.title)
+        .accessibilityValue(action.count.map { $0.formatted() } ?? "")
+        .accessibilityHint(action.restriction ?? "")
+        .accessibilityAddTraits(action.isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("post.action.\(action.kind.rawValue)")
         .accessibilityAction {
-            EngagementToolbarGesturePolicy.dispatch(
-                .tap,
-                onTap: onTap,
-                onLongPress: onLongPress
-            )
+            perform(.tap)
         }
-        .modifier(
-            EngagementToolbarAlternateAction(
-                name: accessibility.alternateActionName,
-                action: onLongPress
-            )
-        )
+        .accessibilityActions {
+            if let alternate = action.alternate {
+                Button(alternate.title) {
+                    perform(.longPress)
+                }
+            }
+        }
         .gesture(
             LongPressGesture(minimumDuration: 0.45)
                 .onEnded { _ in
-                    EngagementToolbarGesturePolicy.dispatch(
-                        .longPress,
-                        onTap: onTap,
-                        onLongPress: onLongPress
-                    )
+                    if action.alternate != nil {
+                        perform(.longPress)
+                    }
                 }
                 .exclusively(
                     before: TapGesture()
                         .onEnded {
-                            EngagementToolbarGesturePolicy.dispatch(
-                                .tap,
-                                onTap: onTap,
-                                onLongPress: onLongPress
-                            )
+                            perform(.tap)
                         }
                 )
         )
+    }
+}
+
+private extension EngagementAction {
+    var tint: Color {
+        guard isActive else { return .secondary }
+        return switch kind {
+        case .share: .green
+        case .react: .red
+        case .bookmark: .yellow
+        case .reply, .quote: .secondary
+        }
     }
 }

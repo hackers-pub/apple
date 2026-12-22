@@ -5,14 +5,25 @@ struct QuotesListSheet: View {
     let onPostSelected: (String) -> Void
     @State private var state: EngagementListSheetState<PostEngagementSheetLoader.Quote>
     @Environment(\.dismiss) private var dismiss
+    @State private var visibility = PostRowVisibility()
 
     init(postID: String, onPostSelected: @escaping (String) -> Void) {
+        self.init(onPostSelected: onPostSelected) { cursor in
+            await PostEngagementSheetLoader.quotes(postID: postID, after: cursor)
+        }
+    }
+
+    init(
+        onPostSelected: @escaping (String) -> Void,
+        loader: @escaping EngagementListSheetState<PostEngagementSheetLoader.Quote>.Loader
+    ) {
         self.onPostSelected = onPostSelected
-        _state = State(
-            initialValue: EngagementListSheetState(id: \.id) { cursor in
-                await PostEngagementSheetLoader.quotes(postID: postID, after: cursor)
-            }
-        )
+        _state = State(initialValue: EngagementListSheetState(id: \.id, loader: loader))
+    }
+
+    /// Without posts that were deleted or whose author is blocked.
+    private var visibleQuotes: [PostEngagementSheetLoader.Quote] {
+        state.items.filter { !visibility.isHidden(PostRowSubject(post: $0)) }
     }
 
     var body: some View {
@@ -22,7 +33,7 @@ struct QuotesListSheet: View {
                     if state.items.isEmpty {
                         VStack {
                             if let message = state.initialErrorMessage {
-                                EngagementListFailure(message: message, retry: reload)
+                                PostLoadFailure(message: message, retry: reload)
                             } else if state.isLoadingInitial || !state.hasAttemptedInitialLoad {
                                 ProgressView()
                             } else {
@@ -34,7 +45,7 @@ struct QuotesListSheet: View {
                         }
                         .padding()
                     } else {
-                        ForEach(state.items, id: \.id) { quote in
+                        ForEach(visibleQuotes, id: \.id) { quote in
                             VStack(spacing: 0) {
                                 QuoteRow(quote: quote) {
                                     onPostSelected(quote.id)
@@ -65,6 +76,10 @@ struct QuotesListSheet: View {
         .task {
             await state.loadInitialIfNeeded()
         }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .postContentDidChange),
+            perform: visibility.handlePostContentNotification
+        )
         .onDisappear(perform: state.cancelPendingLoads)
     }
 

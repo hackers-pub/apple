@@ -20,25 +20,6 @@ struct PostEngagementCoreTests {
         #expect(PostInteractionSeed(post: boost).shares == 9)
     }
 
-    @Test func engagementToolbarGestureDispatchesExactlyOneResolvedAction() {
-        var actions: [EngagementToolbarGestureAction] = []
-
-        EngagementToolbarGesturePolicy.dispatch(
-            .longPress,
-            onTap: { actions.append(.tap) },
-            onLongPress: { actions.append(.longPress) }
-        )
-        #expect(actions == [.longPress])
-
-        actions.removeAll()
-        EngagementToolbarGesturePolicy.dispatch(
-            .tap,
-            onTap: { actions.append(.tap) },
-            onLongPress: { actions.append(.longPress) }
-        )
-        #expect(actions == [.tap])
-    }
-
     @Test func composeSuccessCreatesTypedEventsOnlyForReplies() {
         #expect(PostContentEvent.replyCreated(createdPostID: "note", replyTargetID: nil) == nil)
         #expect(
@@ -54,19 +35,6 @@ struct PostEngagementCoreTests {
                 continuation.resume()
             }
         }
-    }
-
-    @Test func engagementToolbarAccessibilityDescribesMetricAndAlternateAction() {
-        let metadata = EngagementToolbarAccessibility(
-            label: "Shares",
-            count: 3,
-            alternateActionName: "Show shares"
-        )
-
-        #expect(metadata.label == "Shares")
-        #expect(metadata.value == "3")
-        #expect(metadata.alternateActionName == "Show shares")
-        #expect(EngagementToolbarAccessibility.minimumHitSize >= 44)
     }
 
     @Test func contextMenuWidthUsesTheClosestAvailableContainerScope() {

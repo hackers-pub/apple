@@ -21,7 +21,6 @@ struct PostDetailCard<P: PostProtocol>: View {
                     Text(name)
                         .font(.headline)
                 }
-
                 EmbeddedPostContentPreviewView(
                     html: post.content,
                     media: MediaItem.items(from: post.media)
@@ -32,9 +31,10 @@ struct PostDetailCard<P: PostProtocol>: View {
                 QuotedPostCard(quotedPost: quotedPost, showFullDateTime: true)
             }
 
-            Text(DateFormatHelper.fullDateTime(from: post.published))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            PostTimestamp(
+                text: DateFormatHelper.fullDateTime(from: post.published),
+                visibility: post.visibility
+            )
         }
         .padding()
         .background(Color.gray.opacity(0.1))
