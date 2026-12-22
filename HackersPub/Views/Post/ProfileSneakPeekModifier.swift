@@ -20,6 +20,7 @@ private struct ProfileSneakPeekModifier: ViewModifier {
     @Environment(AuthManager.self) private var authManager
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ExternalURLRouter.self) private var externalURLRouter
+    @Environment(SceneState.self) private var scene: SceneState?
     @State private var errorMessage: String?
     @State private var isShowingError = false
 
@@ -114,7 +115,7 @@ private struct ProfileSneakPeekModifier: ViewModifier {
 
     private func presentShareSheet(items: [Any]) {
         Task { @MainActor in
-            if let error = await ShareSheetPresentationCaller.shared.present(items: items) {
+            if let error = await ShareSheetPresentationCaller.shared.present(items: items, in: scene?.window) {
                 show(error.userFacingMessage)
             }
         }

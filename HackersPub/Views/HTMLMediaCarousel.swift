@@ -21,6 +21,7 @@ struct HTMLMediaCarousel: View {
     @ScaledMetric private var warningHeight: CGFloat = 96
     @Environment(\.displayScale) private var displayScale
     @Environment(ExternalURLRouter.self) private var externalURLRouter
+    @Environment(SceneState.self) private var scene: SceneState?
 
     var body: some View {
         TabView {
@@ -202,7 +203,7 @@ struct HTMLMediaCarousel: View {
 
     private func presentShareSheet(items: [Any]) {
         Task {
-            if let error = await ShareSheetPresentationCaller.shared.present(items: items) {
+            if let error = await ShareSheetPresentationCaller.shared.present(items: items, in: scene?.window) {
                 actionMessage = error.userFacingMessage
             }
         }

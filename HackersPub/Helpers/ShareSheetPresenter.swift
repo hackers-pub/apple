@@ -10,8 +10,9 @@ enum ShareSheetPresentationError: Error, Equatable {
 
 @MainActor
 protocol ShareSheetPresenting {
-    /// Returns once the sheet is on its way up, or with the reason it is not.
-    func present(items: [Any], from sourceView: UIView?) async -> ShareSheetPresentationError?
+    /// Returns once the sheet is on its way up, or with the reason it is not. The sheet goes to the
+    /// window of `sourceView`, then to `window`, then to the window that was used last.
+    func present(items: [Any], from sourceView: UIView?, in window: UIWindow?) async -> ShareSheetPresentationError?
 }
 
 @MainActor
@@ -24,13 +25,17 @@ struct ShareSheetPresentationCaller {
         self.presenter = presenter
     }
 
-    func present(items: [Any], from sourceView: UIView? = nil) async -> ShareSheetPresentationError? {
+    func present(
+        items: [Any],
+        from sourceView: UIView? = nil,
+        in window: UIWindow? = nil
+    ) async -> ShareSheetPresentationError? {
         #if DEBUG
             // The share sheet fetches a preview of every URL it is given.
             let urls = items.compactMap { $0 as? URL }
             if urls.contains(where: E2ELaunchConfiguration.refusesToOpen) { return nil }
         #endif
-        return await presenter.present(items: items, from: sourceView)
+        return await presenter.present(items: items, from: sourceView, in: window)
     }
 }
 
@@ -42,8 +47,9 @@ final class ShareSheetPresenter: ShareSheetPresenting {
     private let frontmostWindow: @MainActor () -> UIWindow?
     private let makeSheet: @MainActor ([Any]) -> UIViewController
     private let pause: @MainActor () async -> Void
-    private var isPresenting = false
-    private weak var sheet: UIViewController?
+    /// The windows whose sheet is being prepared. Each window has at most one sheet.
+    private var preparingWindows: Set<ObjectIdentifier> = []
+    private let sheets = NSMapTable<UIWindow, UIViewController>.weakToWeakObjects()
 
     init(
         frontmostWindow: @escaping @MainActor () -> UIWindow? = { SceneDirectory.shared.frontmost?.window },
@@ -57,15 +63,20 @@ final class ShareSheetPresenter: ShareSheetPresenting {
         self.pause = pause
     }
 
-    func present(items: [Any], from sourceView: UIView?) async -> ShareSheetPresentationError? {
+    func present(
+        items: [Any],
+        from sourceView: UIView?,
+        in requestedWindow: UIWindow?
+    ) async -> ShareSheetPresentationError? {
         guard !items.isEmpty,
-              let window = sourceView?.window ?? frontmostWindow(),
+              let window = sourceView?.window ?? requestedWindow ?? frontmostWindow(),
               let root = window.rootViewController
         else { return .unavailable }
-        // A second tap needs no second sheet.
-        guard !isPresenting, !isSheetUp(in: window) else { return nil }
-        isPresenting = true
-        defer { isPresenting = false }
+        // A second tap in the same window needs no second sheet. The first request reports a failure.
+        guard !isSheetUp(in: window),
+              preparingWindows.insert(ObjectIdentifier(window)).inserted
+        else { return nil }
+        defer { preparingWindows.remove(ObjectIdentifier(window)) }
 
         // The menu or sheet the request came from may still be closing.
         guard await wait(until: { Self.canPresent(from: Self.topmostViewController(from: root)) }) else {
@@ -73,9 +84,9 @@ final class ShareSheetPresenter: ShareSheetPresenting {
         }
         let presenter = Self.topmostViewController(from: root)
         let sheet = makeSheet(items)
-        self.sheet = sheet
+        sheets.setObject(sheet, forKey: window)
         // iPad shows a popover, which needs an anchor. The source may have scrolled away meanwhile.
-        let anchor: UIView = if let sourceView, sourceView.window != nil { sourceView } else { presenter.view }
+        let anchor: UIView = if let sourceView, sourceView.window === window { sourceView } else { presenter.view }
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = anchor
             popover.sourceRect = CGRect(x: anchor.bounds.midX, y: anchor.bounds.midY, width: 0, height: 0)
@@ -96,7 +107,7 @@ final class ShareSheetPresenter: ShareSheetPresenting {
     }
 
     private func isSheetUp(in window: UIWindow) -> Bool {
-        guard let sheet, !sheet.isBeingDismissed else { return false }
+        guard let sheet = sheets.object(forKey: window), !sheet.isBeingDismissed else { return false }
         return sheet.presentingViewController?.viewIfLoaded?.window === window
     }
 

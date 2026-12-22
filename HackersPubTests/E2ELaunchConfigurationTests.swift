@@ -268,7 +268,11 @@
     private final class RecordingShareSheetPresenter: ShareSheetPresenting {
         private(set) var presentedItemCounts: [Int] = []
 
-        func present(items: [Any], from _: UIView?) async -> ShareSheetPresentationError? {
+        func present(
+            items: [Any],
+            from _: UIView?,
+            in _: UIWindow?
+        ) async -> ShareSheetPresentationError? {
             presentedItemCounts.append(items.count)
             return nil
         }

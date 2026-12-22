@@ -16,7 +16,7 @@ struct ShareSheetPresenterTests {
     }
 
     @Test func presentsOnTheFrontmostWindowWithACenteredAnchor() async {
-        #expect(await makePresenter().present(items: items, from: nil) == nil)
+        #expect(await makePresenter().present(items: items, from: nil, in: nil) == nil)
 
         #expect(root.presentCount == 1)
         #expect(root.anchorView === root.view)
@@ -28,13 +28,13 @@ struct ShareSheetPresenterTests {
         root.view.addSubview(source)
         let presenter = ShareSheetPresenter(frontmostWindow: { nil }, makeSheet: Self.makeSheet, pause: {})
 
-        #expect(await presenter.present(items: items, from: source) == nil)
+        #expect(await presenter.present(items: items, from: source, in: nil) == nil)
         #expect(root.anchorView === source)
         #expect(root.anchorRect == CGRect(x: 60, y: 40, width: 0, height: 0))
     }
 
     @Test func aSourceViewThatLeftItsWindowFallsBackToTheFrontmostWindow() async {
-        #expect(await makePresenter().present(items: items, from: UIView()) == nil)
+        #expect(await makePresenter().present(items: items, from: UIView(), in: nil) == nil)
         #expect(root.anchorView === root.view)
     }
 
@@ -44,15 +44,15 @@ struct ShareSheetPresenterTests {
         // UIKit needs the run loop to present on a controller that has just appeared.
         let presenter = makePresenter(pause: { try? await Task.sleep(for: .milliseconds(10)) })
 
-        #expect(await presenter.present(items: items, from: nil) == nil)
+        #expect(await presenter.present(items: items, from: nil, in: nil) == nil)
         #expect(root.presentCount == 1)
         #expect(alert.presentCount == 1)
     }
 
     @Test func aSecondRequestWhileTheSheetIsUpDoesNothing() async {
         let presenter = makePresenter()
-        #expect(await presenter.present(items: items, from: nil) == nil)
-        #expect(await presenter.present(items: items, from: nil) == nil)
+        #expect(await presenter.present(items: items, from: nil, in: nil) == nil)
+        #expect(await presenter.present(items: items, from: nil, in: nil) == nil)
         #expect(root.presentCount == 1)
     }
 
@@ -64,14 +64,64 @@ struct ShareSheetPresenterTests {
         var presenter: ShareSheetPresenter?
         presenter = makePresenter(pause: { [root, items] in
             pauses += 1
-            if pauses == 1 { secondTap = await presenter?.present(items: items, from: nil) }
+            if pauses == 1 { secondTap = await presenter?.present(items: items, from: nil, in: nil) }
             if pauses == 3 { root.finishDeferredPresentation() }
         })
 
-        #expect(await presenter?.present(items: items, from: nil) == nil)
+        #expect(await presenter?.present(items: items, from: nil, in: nil) == nil)
         #expect(pauses == 3)
         #expect(secondTap == nil)
         #expect(root.presentCount == 1)
+        presenter = nil
+    }
+
+    /// Two windows can share at the same time, each with its own sheet.
+    @Test func anotherWindowGetsItsOwnSheetWhileTheFirstIsBeingPrepared() async throws {
+        let otherRoot = StubViewController()
+        let otherWindow = UIWindow(windowScene: try #require(window.windowScene))
+        otherWindow.rootViewController = otherRoot
+        otherWindow.isHidden = false
+        root.defersPresentation = true
+        var pauses = 0
+        var otherResults: [ShareSheetPresentationError?] = []
+        var presenter: ShareSheetPresenter?
+        presenter = makePresenter(pause: { [root, items] in
+            pauses += 1
+            if pauses == 1 {
+                await otherResults.append(presenter?.present(items: items, from: nil, in: otherWindow))
+                #expect(otherRoot.presentCount == 1)
+                // Its sheet is up, and says nothing about the first window.
+                await otherResults.append(presenter?.present(items: items, from: nil, in: otherWindow))
+                root.finishDeferredPresentation()
+            }
+        })
+
+        #expect(await presenter?.present(items: items, from: nil, in: window) == nil)
+        #expect(otherResults == [nil, nil])
+        #expect(root.presentCount == 1)
+        #expect(otherRoot.presentCount == 1)
+        presenter = nil
+    }
+
+    @Test func aWindowThatCannotPresentReportsItWhileAnotherIsBusy() async throws {
+        let busyRoot = StubViewController()
+        busyRoot.stubIsBeingPresented = true
+        let otherWindow = UIWindow(windowScene: try #require(window.windowScene))
+        otherWindow.rootViewController = busyRoot
+        root.defersPresentation = true
+        var pauses = 0
+        var result: ShareSheetPresentationError?
+        var presenter: ShareSheetPresenter?
+        presenter = makePresenter(pause: { [root, items] in
+            pauses += 1
+            if pauses == 1 {
+                result = await presenter?.present(items: items, from: nil, in: otherWindow)
+                root.finishDeferredPresentation()
+            }
+        })
+
+        #expect(await presenter?.present(items: items, from: nil, in: window) == nil)
+        #expect(result == .unavailable)
         presenter = nil
     }
 
@@ -86,7 +136,7 @@ struct ShareSheetPresenterTests {
             if pauses == 3 { root.stubPresented = nil }
         })
 
-        #expect(await presenter.present(items: items, from: nil) == nil)
+        #expect(await presenter.present(items: items, from: nil, in: nil) == nil)
         #expect(pauses == 3)
         #expect(root.presentCount == 1)
     }
@@ -94,27 +144,27 @@ struct ShareSheetPresenterTests {
     @Test func givesUpOnATransitionThatNeverEndsAndWorksAgainAfterwards() async {
         let presenter = makePresenter()
         root.stubIsBeingPresented = true
-        #expect(await presenter.present(items: items, from: nil) == .unavailable)
+        #expect(await presenter.present(items: items, from: nil, in: nil) == .unavailable)
         #expect(root.presentCount == 0)
 
         root.stubIsBeingPresented = false
-        #expect(await presenter.present(items: items, from: nil) == nil)
+        #expect(await presenter.present(items: items, from: nil, in: nil) == nil)
         #expect(root.presentCount == 1)
     }
 
     @Test func reportsWhatCannotBePresented() async {
-        #expect(await makePresenter().present(items: [], from: nil) == .unavailable)
+        #expect(await makePresenter().present(items: [], from: nil, in: nil) == .unavailable)
         #expect(await ShareSheetPresenter(frontmostWindow: { nil }, makeSheet: Self.makeSheet, pause: {})
-            .present(items: items, from: nil) == .unavailable)
+            .present(items: items, from: nil, in: nil) == .unavailable)
 
         // UIKit refuses without an error.
         root.defersPresentation = true
-        #expect(await makePresenter().present(items: items, from: nil) == .unavailable)
+        #expect(await makePresenter().present(items: items, from: nil, in: nil) == .unavailable)
     }
 
     @Test func theSystemSheetComesUp() async {
         let presenter = ShareSheetPresenter(frontmostWindow: { [window] in window })
-        #expect(await presenter.present(items: items, from: nil) == nil)
+        #expect(await presenter.present(items: items, from: nil, in: nil) == nil)
         #expect(root.presentedViewController is UIActivityViewController)
     }
 
