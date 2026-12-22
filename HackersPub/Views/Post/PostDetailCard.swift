@@ -11,15 +11,22 @@ struct PostDetailCard<P: PostProtocol>: View {
         VStack(alignment: .leading, spacing: 12) {
             AuthorHeader(actor: post.actor, style: .detailCard)
 
-            if let name = post.name {
-                Text(name)
-                    .font(.headline)
-            }
+            SensitiveContentGate(
+                isSensitive: post.sensitive,
+                summary: post.summary,
+                kind: .post,
+                contentID: post.id
+            ) {
+                if let name = post.name {
+                    Text(name)
+                        .font(.headline)
+                }
 
-            EmbeddedPostContentPreviewView(
-                html: post.content,
-                media: MediaItem.items(from: post.media)
-            )
+                EmbeddedPostContentPreviewView(
+                    html: post.content,
+                    media: MediaItem.items(from: post.media)
+                )
+            }
 
             if showsQuotedPost, let quotedPost = post.quotedPost {
                 QuotedPostCard(quotedPost: quotedPost, showFullDateTime: true)

@@ -22,12 +22,19 @@ struct PostDetailArticle: View {
                     .bold()
             }
 
-            ArticleContentPane(
-                html: translated?.content ?? post.content,
-                toc: translated == nil ? originalTOC : [],
-                media: MediaItem.items(from: post.media),
-                onAnchorSelected: scrollToSection
-            )
+            SensitiveContentGate(
+                isSensitive: post.sensitive,
+                summary: post.summary,
+                kind: .post,
+                contentID: post.id
+            ) {
+                ArticleContentPane(
+                    html: translated?.content ?? post.content,
+                    toc: translated == nil ? originalTOC : [],
+                    media: MediaItem.items(from: post.media),
+                    onAnchorSelected: scrollToSection
+                )
+            }
 
             HStack(spacing: 12) {
                 if translation.isLoading {

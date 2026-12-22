@@ -18,13 +18,20 @@ struct PostDetailBody: View {
                     onEdited: reload
                 )
             } else {
-                if let title = post.name {
-                    Text(title)
-                        .font(.title2)
-                        .bold()
-                }
+                SensitiveContentGate(
+                    isSensitive: post.sensitive,
+                    summary: post.summary,
+                    kind: .post,
+                    contentID: post.id
+                ) {
+                    if let title = post.name {
+                        Text(title)
+                            .font(.title2)
+                            .bold()
+                    }
 
-                PostContentDetailView(html: post.content, media: MediaItem.items(from: post.media))
+                    PostContentDetailView(html: post.content, media: MediaItem.items(from: post.media))
+                }
             }
 
             if let quotedPost = post.quotedPost {

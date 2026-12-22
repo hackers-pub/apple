@@ -17,33 +17,40 @@ struct PostBodyContent<P: PostProtocol>: View {
     var body: some View {
         let content = PostPreviewContent.make(from: post.content, maxLength: markdownMaxLength)
 
-        if let name = post.name {
-            Text(name)
-                .font(.headline)
-        }
+        SensitiveContentGate(
+            isSensitive: post.sensitive,
+            summary: post.summary,
+            kind: .post,
+            contentID: post.id
+        ) {
+            if let name = post.name {
+                Text(name)
+                    .font(.headline)
+            }
 
-        if isEmbedded {
-            EmbeddedPostContentPreviewView(
-                html: content.html,
-                media: MediaItem.items(from: post.media),
-                onTap: disableNavigation ? nil : { openPost() },
-                suppressLongPressInteractions: enableSneakPeek,
-                sneakPeekPostId: enableSneakPeek ? post.id : nil,
-                sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
-                sneakPeekShareURL: post.resolvedShareURL,
-                readMoreText: content.readMoreText
-            )
-        } else {
-            PostContentPreviewView(
-                html: content.html,
-                media: MediaItem.items(from: post.media),
-                onTap: disableNavigation ? nil : { openPost() },
-                suppressLongPressInteractions: enableSneakPeek,
-                sneakPeekPostId: enableSneakPeek ? post.id : nil,
-                sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
-                sneakPeekShareURL: post.resolvedShareURL,
-                readMoreText: content.readMoreText
-            )
+            if isEmbedded {
+                EmbeddedPostContentPreviewView(
+                    html: content.html,
+                    media: MediaItem.items(from: post.media),
+                    onTap: disableNavigation ? nil : { openPost() },
+                    suppressLongPressInteractions: enableSneakPeek,
+                    sneakPeekPostId: enableSneakPeek ? post.id : nil,
+                    sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
+                    sneakPeekShareURL: post.resolvedShareURL,
+                    readMoreText: content.readMoreText
+                )
+            } else {
+                PostContentPreviewView(
+                    html: content.html,
+                    media: MediaItem.items(from: post.media),
+                    onTap: disableNavigation ? nil : { openPost() },
+                    suppressLongPressInteractions: enableSneakPeek,
+                    sneakPeekPostId: enableSneakPeek ? post.id : nil,
+                    sneakPeekActorHandle: enableSneakPeek ? post.actor.handle : nil,
+                    sneakPeekShareURL: post.resolvedShareURL,
+                    readMoreText: content.readMoreText
+                )
+            }
         }
 
         if let quotedPost = post.quotedPost {

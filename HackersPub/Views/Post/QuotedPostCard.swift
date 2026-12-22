@@ -20,20 +20,27 @@ struct QuotedPostCard<QuotedPost: QuotedPostProtocol>: View {
                 enableSneakPeek: enableSneakPeek
             )
 
-            if let name = quotedPost.name {
-                Text(name)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-            }
+            SensitiveContentGate(
+                isSensitive: quotedPost.sensitive,
+                summary: quotedPost.summary,
+                kind: .post,
+                contentID: quotedPost.id
+            ) {
+                if let name = quotedPost.name {
+                    Text(name)
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                }
 
-            EmbeddedPostContentPreviewView(
-                html: quotedPost.content,
-                media: MediaItem.items(from: quotedPost.media),
-                onTap: disableNavigation ? nil : { openPost() },
-                suppressLongPressInteractions: enableSneakPeek,
-                sneakPeekPostId: enableSneakPeek ? quotedPost.id : nil,
-                sneakPeekActorHandle: enableSneakPeek ? quotedPost.actor.handle : nil
-            )
+                EmbeddedPostContentPreviewView(
+                    html: quotedPost.content,
+                    media: MediaItem.items(from: quotedPost.media),
+                    onTap: disableNavigation ? nil : { openPost() },
+                    suppressLongPressInteractions: enableSneakPeek,
+                    sneakPeekPostId: enableSneakPeek ? quotedPost.id : nil,
+                    sneakPeekActorHandle: enableSneakPeek ? quotedPost.actor.handle : nil
+                )
+            }
 
             Text(publishedText)
                 .font(.caption)
