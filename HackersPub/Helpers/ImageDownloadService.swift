@@ -37,6 +37,18 @@ enum ImageDownloadResponsePolicy {
 }
 
 enum ImageDownloadService {
+    /// Saves the image and returns what to tell the user.
+    static func saveMessage(for urlString: String) async -> String {
+        do {
+            try await downloadToPhotoLibrary(from: urlString)
+            return NSLocalizedString("image.download.success", comment: "Image download succeeded")
+        } catch let error as ImageDownloadServiceError {
+            return error.localizedDescription
+        } catch {
+            return UserFacingErrorMapper.map(error, context: .imageAction).localizedDescription
+        }
+    }
+
     static func downloadToPhotoLibrary(from urlString: String) async throws {
         guard let url = URL(string: urlString) else {
             throw ImageDownloadServiceError.invalidURL

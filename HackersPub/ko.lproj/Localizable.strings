@@ -708,6 +708,12 @@
 "paging.loading" = "더 불러오는 중";
 /* Button below a list whose automatic loading paused */
 "paging.loadMore" = "더 불러오기";
+/* Title and VoiceOver label for an image's alt text */
+"image.action.description" = "이미지 설명";
+/* Button that opens a video attachment */
+"media.action.openVideo" = "동영상 열기";
+/* Button that opens an attachment that is not an image or video */
+"media.action.openFile" = "첨부 파일 열기";
 /* The article's title and the languages follow below */
 "notifications.message.translationSourceChanged.review" = "게시글의 원문이 변경되었습니다. 번역을 검토해 주세요.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */

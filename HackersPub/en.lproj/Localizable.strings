@@ -708,6 +708,12 @@
 "paging.loading" = "Loading more";
 /* Button below a list whose automatic loading paused */
 "paging.loadMore" = "Load More";
+/* Title and VoiceOver label for an image's alt text */
+"image.action.description" = "Image Description";
+/* Button that opens a video attachment */
+"media.action.openVideo" = "Open Video";
+/* Button that opens an attachment that is not an image or video */
+"media.action.openFile" = "Open Attachment";
 /* The article's title and the languages follow below */
 "notifications.message.translationSourceChanged.review" = "The original of an article changed. Please review its translations.";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
