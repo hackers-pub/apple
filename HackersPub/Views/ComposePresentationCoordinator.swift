@@ -15,6 +15,7 @@ enum ComposePresentationAction: Equatable {
 struct ComposePresentationCoordinator {
     var errorMessage: String?
     var showsDiscardConfirmation = false
+    var showsUnconfirmedDelivery = false
 
     var isErrorPresented: Bool {
         errorMessage != nil

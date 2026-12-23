@@ -620,7 +620,7 @@ mutation CreateNoteMutation($content: Markdown!, $language: Locale!, $visibility
 }
 
 mutation AttachArticleDraftMediumMutation($draftId: UUID!, $mediumId: UUID!, $key: String) {
-  attachArticleDraftMedium(input: { draftId: $draftId, mediumId: $mediumId, key: $key }) {
+  attachArticleDraftMedium(input: { draftId: $draftId, mediumId: $mediumId, key: $key, createIfMissing: false }) {
     ... on AttachArticleDraftMediumPayload {
       __typename
     }

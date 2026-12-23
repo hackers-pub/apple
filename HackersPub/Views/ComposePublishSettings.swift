@@ -21,6 +21,7 @@ struct ComposePreparedPublishSettings {
     let language: String
     let isLanguageManuallySelected: Bool
     let visibility: GraphQLEnum<HackersPub.PostVisibility>
+    let quotePolicy: GraphQLEnum<HackersPub.QuotePolicy>
     let revision: ComposeSubmissionRevision
 
     /// The language to remember for the next note. A detected language is a guess about this text
@@ -37,9 +38,20 @@ struct ComposePreparedPublishSettings {
     }
 }
 
+/// Nobody chose a value that the note cannot go without.
+struct ComposeMissingSettingError: Error {}
+
 struct ComposePublishSettings {
     private var localeSelection: ComposeLocaleSelection
-    private(set) var visibility: GraphQLEnum<HackersPub.PostVisibility>
+    /// `nil` until the account's default is known or the author picks one. Never guessed.
+    private(set) var visibility: GraphQLEnum<HackersPub.PostVisibility>?
+    private(set) var quotePolicy: GraphQLEnum<HackersPub.QuotePolicy>?
+    private(set) var isVisibilityManuallySelected = false
+    private(set) var isQuotePolicyManuallySelected = false
+
+    var isLanguageManuallySelected: Bool {
+        localeSelection.wasManuallySelected
+    }
 
     var language: String {
         localeSelection.selectedLocale
@@ -47,10 +59,25 @@ struct ComposePublishSettings {
 
     init(
         language: String,
-        visibility: GraphQLEnum<HackersPub.PostVisibility>
+        visibility: GraphQLEnum<HackersPub.PostVisibility>? = nil,
+        quotePolicy: GraphQLEnum<HackersPub.QuotePolicy>? = nil
     ) {
         localeSelection = ComposeLocaleSelection(selectedLocale: language)
         self.visibility = visibility
+        self.quotePolicy = quotePolicy
+    }
+
+    /// Takes over the account's defaults without touching a choice the author already made.
+    mutating func applyDefaults(
+        visibility: GraphQLEnum<HackersPub.PostVisibility>,
+        quotePolicy: GraphQLEnum<HackersPub.QuotePolicy>
+    ) {
+        if !isVisibilityManuallySelected, isSupportedCreateNoteVisibility(visibility) {
+            self.visibility = visibility
+        }
+        if !isQuotePolicyManuallySelected, case .case = quotePolicy {
+            self.quotePolicy = quotePolicy
+        }
     }
 
     @discardableResult
@@ -67,7 +94,26 @@ struct ComposePublishSettings {
     ) -> Bool {
         guard !isBusy else { return false }
         self.visibility = visibility
+        isVisibilityManuallySelected = true
         return true
+    }
+
+    @discardableResult
+    mutating func selectQuotePolicy(
+        _ quotePolicy: GraphQLEnum<HackersPub.QuotePolicy>,
+        isBusy: Bool
+    ) -> Bool {
+        guard !isBusy else { return false }
+        self.quotePolicy = quotePolicy
+        isQuotePolicyManuallySelected = true
+        return true
+    }
+
+    /// The policy a note with `visibility` gets. The server lets nobody else quote a restricted note.
+    func effectiveQuotePolicy(
+        for visibility: GraphQLEnum<HackersPub.PostVisibility>
+    ) -> GraphQLEnum<HackersPub.QuotePolicy>? {
+        visibility.allowsQuotes ? quotePolicy : .case(.`self`)
     }
 
     mutating func applyAutomaticLanguage(_ language: String?, isBusy: Bool) {
@@ -79,13 +125,25 @@ struct ComposePublishSettings {
         content: String,
         effectiveVisibility: GraphQLEnum<HackersPub.PostVisibility>? = nil,
         revision: ComposeSubmissionRevision
-    ) -> ComposePreparedPublishSettings {
-        ComposePreparedPublishSettings(
+    ) throws -> ComposePreparedPublishSettings {
+        guard let visibility = effectiveVisibility ?? visibility,
+              let quotePolicy = effectiveQuotePolicy(for: visibility)
+        else {
+            throw ComposeMissingSettingError()
+        }
+        return ComposePreparedPublishSettings(
             content: content,
             language: language,
             isLanguageManuallySelected: localeSelection.wasManuallySelected,
-            visibility: effectiveVisibility ?? visibility,
+            visibility: visibility,
+            quotePolicy: quotePolicy,
             revision: revision
         )
+    }
+}
+
+extension GraphQLEnum<HackersPub.PostVisibility> {
+    var allowsQuotes: Bool {
+        self == .case(.public) || self == .case(.unlisted)
     }
 }

@@ -91,7 +91,7 @@ extension MediumUploadService {
               let uploadURL = URL(string: payload.uploadUrl),
               let expiresAt = parseExpiry(payload.expires)
         else {
-            throw MediumUploadError.missingPayload("start")
+            throw MediumUploadError.missingPayload(.start)
         }
 
         let checkpoint = MediumUploadCheckpoint(

@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 struct ArticlePhotoAttachment: Identifiable, Equatable {
-    let id = UUID()
+    var id = UUID()
     let data: Data
     let image: UIImage
     var alt = ""

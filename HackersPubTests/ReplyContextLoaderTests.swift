@@ -185,6 +185,7 @@ struct ReplyContextLoaderTests {
                     content: "reply",
                     language: "en",
                     visibility: .case(.none),
+                    quotePolicy: .case(.everyone),
                     media: [],
                     replyTargetID: "post-id",
                     quotedPostID: nil
@@ -220,6 +221,7 @@ struct ReplyContextLoaderTests {
                     content: "reply",
                     language: "en",
                     visibility: visibility,
+                    quotePolicy: .case(.everyone),
                     media: [],
                     replyTargetID: "post-id",
                     quotedPostID: "quote-id"
@@ -230,6 +232,7 @@ struct ReplyContextLoaderTests {
         #expect(mutations.map(\.visibility) == supportedVisibilities)
         #expect(mutations.map(\.content) == Array(repeating: "reply", count: 4))
         #expect(mutations.allSatisfy { $0.replyTargetId == .some("post-id") })
+        #expect(mutations.allSatisfy { $0.quotePolicy == .some(.case(.everyone)) })
         #expect(mutations.allSatisfy { $0.quotedPostId == .some("quote-id") })
     }
 

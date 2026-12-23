@@ -4,6 +4,8 @@ struct ArticleMetadataEditor: View {
     @Binding var title: String
     @Binding var tags: [String]
     @Binding var tagInput: String
+    /// Says why publishing is not possible yet.
+    let showsTitleHint: Bool
     let onTitleChange: (String) -> Void
 
     var body: some View {
@@ -14,6 +16,12 @@ struct ArticleMetadataEditor: View {
                 .onChange(of: title) { _, newValue in
                     onTitleChange(newValue)
                 }
+
+            if showsTitleHint {
+                Text(NSLocalizedString("article.title.requiredToPublish", comment: "Publishing needs a title"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondaryText)
+            }
 
             Divider()
 

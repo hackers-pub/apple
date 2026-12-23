@@ -17,13 +17,13 @@ struct ArticleTagEditor: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .imageScale(.small)
+                                .minimumHitTarget()
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(String(format: NSLocalizedString("article.tag.remove", comment: "Remove article tag"), tag))
                     }
                     .font(.subheadline)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.leading, 12)
                     .background(Color.accentColor.opacity(0.12))
                     .foregroundStyle(Color.accentColor)
                     .clipShape(Capsule())
@@ -34,7 +34,7 @@ struct ArticleTagEditor: View {
                     .autocorrectionDisabled()
                     .focused($isFocused)
                     .submitLabel(.done)
-                    .frame(minWidth: 120)
+                    .frame(minWidth: 120, minHeight: 44)
                     .onSubmit(commitInput)
                     .onChange(of: input) { _, newValue in
                         if containsTagSeparator(newValue) {

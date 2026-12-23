@@ -9,7 +9,25 @@ extension ComposeServices {
 
     private static let replyMentionPageSize: Int32 = 50
 
+    /// The server accepts this many characters of context, counted as JavaScript does.
+    private static let maximumAltTextContextLength = 1000
+
     static let live = ComposeServices(
+        currentAccount: {
+            // Nobody counts as signed in while the session is ending or being replaced.
+            AuthManager.shared.accountIdentity == nil
+                ? nil
+                : AuthManager.shared.currentAccount.map(ComposeAccount.init)
+        },
+        recoveryAccountID: { RecoveryAccount.currentID },
+        loadAccount: {
+            await AuthManager.shared.fetchViewer()
+            return AuthManager.shared.currentAccount.map(ComposeAccount.init)
+        },
+        sessionBinding: {
+            .currentSession()
+        },
+        recoveryDrafts: .shared,
         fetchReplyContextPage: fetchLiveReplyContextPage,
         fetchQuotedPost: { id in
             let response = try await apolloClient.fetch(
@@ -32,7 +50,7 @@ extension ComposeServices {
             try await MediumUploadService.shared.generateAltText(
                 mediumNodeID: mediumNodeID,
                 language: language,
-                context: context
+                context: String(decoding: context.utf16.prefix(maximumAltTextContextLength), as: UTF16.self)
             )
         },
         noteDispatcher: .live,
@@ -62,14 +80,8 @@ extension ComposeServices {
             ),
             cachePolicy: .networkOnly
         )
-        if let error = response.errors?.first {
-            throw ReplyContextLoadError.requestFailed(
-                error.message
-                    ?? NSLocalizedString(
-                        "compose.reply.contextUnavailable",
-                        comment: "Reply context unavailable"
-                    )
-            )
+        if let errors = response.errors, !errors.isEmpty {
+            throw ServiceResponseError.graphQL(errors)
         }
         guard let post = response.data?.node?.asPost else {
             throw ReplyContextLoadError.missingPost

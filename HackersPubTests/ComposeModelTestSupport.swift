@@ -9,6 +9,19 @@ final class ComposeServicesStub {
         case expected
     }
 
+    var account: ComposeAccount? = ComposeAccount(
+        id: "account-1",
+        handle: "@me@example.com",
+        defaultVisibility: .case(.public),
+        defaultQuotePolicy: .case(.everyone)
+    )
+    /// What a later request for a missing account returns.
+    var loadedAccount: ComposeAccount?
+    var sessionToken: String? = "session-1"
+    /// Known without a network, unlike the account.
+    var recoveryAccountID: String? = "account-1"
+    private let recoveryURL = URL.temporaryDirectory.appending(component: "compose-recovery-\(UUID().uuidString)")
+    private lazy var recoveryDrafts = RecoveryDraftStore(rootURL: recoveryURL)
     var replyContextPage = ReplyContextPage(
         postID: "parent",
         visibility: .case(.followers),
@@ -18,7 +31,9 @@ final class ComposeServicesStub {
         endCursor: nil
     )
     var createNote: @MainActor () async throws -> CreateNoteDispatchOutcome = { .created(id: "note-1") }
-    var generatedAltText = "Generated description"
+    /// Runs before each upload answers.
+    var beforeUploadAnswers: @MainActor () async throws -> Void = {}
+    var generateAltText: @MainActor () async throws -> String = { "Generated description" }
     var rememberedLanguage: String?
 
     private(set) var mutations: [HackersPub.CreateNoteMutation] = []
@@ -27,14 +42,28 @@ final class ComposeServicesStub {
     private(set) var events: [PostContentEvent] = []
     private(set) var timelineRefreshCount = 0
 
+    /// The app ended: its files stay, but nobody owns them any more.
+    func relaunch() {
+        recoveryDrafts = RecoveryDraftStore(rootURL: recoveryURL)
+    }
+
     var services: ComposeServices {
         ComposeServices(
+            currentAccount: { self.account },
+            recoveryAccountID: { self.recoveryAccountID },
+            loadAccount: {
+                self.account = self.account ?? self.loadedAccount
+                return self.account
+            },
+            sessionBinding: { AuthRequestCredentialBinding(sessionToken: self.sessionToken) },
+            recoveryDrafts: recoveryDrafts,
             fetchReplyContextPage: { _, _ in self.replyContextPage },
             fetchQuotedPost: { _ in nil },
             searchActors: { _ in [] },
             uploadImage: { data in
                 self.uploads.append(data)
                 let number = self.uploads.count
+                try await self.beforeUploadAnswers()
                 return UploadedMedium(
                     id: "medium-\(number)",
                     nodeID: "node-\(number)",
@@ -46,7 +75,7 @@ final class ComposeServicesStub {
             },
             generateAltText: { _, _, context in
                 self.altTextContexts.append(context)
-                return self.generatedAltText
+                return try await self.generateAltText()
             },
             noteDispatcher: ComposeNoteDispatcher { mutation in
                 self.mutations.append(mutation)

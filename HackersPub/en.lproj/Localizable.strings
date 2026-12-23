@@ -722,6 +722,60 @@
 "signIn.error.emailLoginUnavailable" = "This account can't sign in by email. Use a passkey instead.";
 /* The email provider did not accept the message */
 "signIn.error.emailDeliveryFailed" = "The sign-in email couldn't be sent. Please try again.";
+/* Label of the quote policy picker */
+"compose.quotePolicy" = "Who Can Quote";
+/* Quote policy: everyone */
+"compose.quotePolicy.everyone" = "Everyone";
+/* Quote policy: followers */
+"compose.quotePolicy.followers" = "Followers";
+/* Quote policy: only the author */
+"compose.quotePolicy.self" = "Only Me";
+/* Nothing chosen yet in a picker */
+"compose.choose" = "Choose…";
+/* Shown while Post is disabled */
+"compose.blocker.visibility" = "Your default visibility couldn't be loaded. Choose who can see this note.";
+/* Shown while Post is disabled */
+"compose.blocker.quotePolicy" = "Your default quote setting couldn't be loaded. Choose who can quote this note.";
+/* Shown while Post is disabled */
+"compose.blocker.missingAltText" = "Add alt text to every photo before publishing.";
+/* Shown while Post is disabled */
+"compose.blocker.unreviewedAltText" = "Review the generated alt text before publishing.";
+/* Photo card button; the text was generated and not yet checked */
+"compose.photos.alt.review" = "Review Alt Text";
+/* Under generated alt text */
+"compose.photos.alt.reviewHint" = "This text was generated. Check it, then tap Done.";
+/* Photos over the size limit */
+"compose.photos.error.tooLarge" = "Some photos were not added because they are too large to upload.";
+/* Alert title after a lost response */
+"compose.unconfirmed.title" = "Your note may have been posted";
+/* Alert message after a lost response */
+"compose.unconfirmed.message" = "The server didn't confirm it. Check your profile before posting again, or the note could appear twice. Your text is still here.";
+/* Alert button; closes the alert and keeps the text */
+"compose.unconfirmed.keepEditing" = "Don't Post Again";
+/* Alert button; sends the note a second time */
+"compose.unconfirmed.postAgain" = "Post Again";
+/* Alert title when an editor was interrupted */
+"recovery.offer.title" = "Restore unsaved text?";
+/* Alert message when an editor was interrupted */
+"recovery.offer.message" = "The app closed before you finished writing. Your text was kept on this device.";
+/* Restore unsaved text */
+"recovery.offer.restore" = "Restore";
+/* Delete unsaved text */
+"recovery.offer.discard" = "Delete";
+/* Draft conflict dialog title */
+"article.conflict.title" = "This draft was changed elsewhere";
+/* Draft conflict dialog message */
+"article.conflict.message" = "A newer version is on the server. Your text hasn't been saved yet.";
+/* Draft conflict choice */
+"article.conflict.copy" = "Save Mine as a New Draft";
+/* Draft conflict choice; destructive */
+"article.conflict.overwrite" = "Replace Newer Version";
+/* Draft conflict choice; destructive */
+"article.conflict.reload" = "Discard Mine and Load Newer Version";
+/* After copying a draft */
+"article.conflict.copyImagesFailed" = "The draft was copied, but some images may be missing. Check the preview before publishing.";
+/* After a lost publish response */
+"article.publishUnconfirmed" = "The server didn't confirm it, so the article may already be published. Check your profile before trying again.";
 /* Cancel a pending follow request */
 "sneakpeek.action.cancelRequest" = "Cancel Follow Request";
 /* Title and VoiceOver label for an image's alt text */
@@ -820,3 +874,5 @@
 "post.unavailable" = "Post unavailable";
 /* Cancel a pending follow request; button on a profile */
 "profile.action.cancelRequest" = "Cancel Request";
+/* Under the empty title field; the draft can still be saved */
+"article.title.requiredToPublish" = "Add a title to publish this article.";

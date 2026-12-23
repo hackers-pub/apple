@@ -44,7 +44,7 @@ final class ArticleSourceMediumDispatcher: Sendable {
         if let notAuthorized = result?.asNotAuthorizedError {
             throw MediumUploadError.server(notAuthorized.notAuthorized)
         }
-        throw MediumUploadError.missingPayload("attach")
+        throw MediumUploadError.missingPayload(.attach)
     }
 
     private let perform: ArticleSourceMediumMutationPerformer

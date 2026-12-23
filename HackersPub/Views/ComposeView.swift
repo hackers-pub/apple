@@ -7,7 +7,7 @@ struct ComposeView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(AuthManager.self) private var authManager
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: ComposeModel
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var editingPhotoAttachment: PhotoAttachmentEditorTarget?
@@ -44,7 +44,7 @@ struct ComposeView: View {
                         replyToActor: model.resolvedReplyContext?.authorHandle,
                         errorMessage: model.replyContextErrorMessage,
                         isLoading: model.isLoadingReplyContext,
-                        onRetry: reloadReplyContext
+                        onRetry: model.reloadReplyContext
                     )
                 }
                 if model.quotedPostId != nil {
@@ -96,8 +96,21 @@ struct ComposeView: View {
             .task(id: model.quotedPostId) {
                 await model.loadQuotedPost()
             }
-            .task(id: model.replyToPostId) {
-                await reloadReplyContext()
+            .task {
+                await model.start()
+            }
+            .onChange(of: model.recoveryAccountID) {
+                Task {
+                    await model.recoveryAccountDidChange()
+                }
+            }
+            .onChange(of: model.recoveryContent) {
+                model.recoveryContentDidChange()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    model.saveRecoveryDraft()
+                }
             }
             .onChange(of: model.content) {
                 model.contentDidChange()
@@ -135,11 +148,12 @@ struct ComposeView: View {
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(action: publish) {
+                    Button(action: { publish() }) {
                         Label(NSLocalizedString("compose.post", comment: "Post button"), systemImage: "paperplane")
                             .labelStyle(.iconOnly)
                     }
                     .accessibilityLabel(NSLocalizedString("compose.post", comment: "Post button"))
+                    .accessibilityHint(model.publishBlocker?.message ?? "")
                     .disabled(!model.canPost || model.isBusy)
                 }
             }
@@ -155,6 +169,24 @@ struct ComposeView: View {
                     Text(errorMessage)
                 }
             }
+            .alert(
+                NSLocalizedString("compose.unconfirmed.title", comment: "The note may have been posted title"),
+                isPresented: $model.presentation.showsUnconfirmedDelivery
+            ) {
+                Button(NSLocalizedString("compose.unconfirmed.keepEditing", comment: "Keep editing button"), role: .cancel) {}
+                Button(NSLocalizedString("compose.unconfirmed.postAgain", comment: "Post the note again button")) {
+                    publish(confirmingRepeat: true)
+                }
+            } message: {
+                Text(NSLocalizedString("compose.unconfirmed.message", comment: "The note may have been posted"))
+            }
+            .modifier(
+                ComposeRecoveryOfferAlert(
+                    isOffered: model.isRecoveryOffered,
+                    restore: { model.restoreRecoveredDraft() },
+                    discard: model.discardRecoveredDraft
+                )
+            )
             .overlay {
                 if model.isSubmitting {
                     ProgressView()
@@ -182,6 +214,7 @@ struct ComposeView: View {
                     NSLocalizedString("compose.discard.action", comment: "Discard compose action"),
                     role: .destructive
                 ) {
+                    model.discard()
                     dismiss()
                 }
                 Button(NSLocalizedString("compose.cancel", comment: "Cancel button"), role: .cancel) {}
@@ -190,10 +223,6 @@ struct ComposeView: View {
             }
             .interactiveDismissDisabled(model.isDismissalBlocked)
         }
-    }
-
-    private func reloadReplyContext() async {
-        await model.reloadReplyContext(currentViewerHandle: authManager.currentAccount?.handle)
     }
 
     private func requestDismiss() {
@@ -212,8 +241,8 @@ struct ComposeView: View {
         )
     }
 
-    private func publish() {
-        guard let publication = model.publish() else { return }
+    private func publish(confirmingRepeat: Bool = false) {
+        guard let publication = model.publish(confirmingRepeat: confirmingRepeat) else { return }
         Task {
             if await publication.value {
                 dismiss()

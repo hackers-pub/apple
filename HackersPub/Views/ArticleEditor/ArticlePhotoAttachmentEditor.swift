@@ -10,7 +10,6 @@ struct ArticlePhotoAttachmentEditor: View {
     let isLoading: Bool
     let isUploading: Bool
     let canAttachMedia: Bool
-    let requiresTitle: Bool
     let remainingPhotoCapacity: Int
     @Binding var selectedItems: [PhotosPickerItem]
     let onRemove: (ArticlePhotoAttachment.ID) -> Void
@@ -32,20 +31,20 @@ struct ArticlePhotoAttachmentEditor: View {
                     maxSelectionCount: max(1, remainingPhotoCapacity),
                     matching: .images
                 ) {
-                    Image(systemName: "photo.badge.plus")
+                    Label(
+                        NSLocalizedString("article.photos.add", comment: "Add article photos button"),
+                        systemImage: "photo.badge.plus"
+                    )
+                    .labelStyle(.iconOnly)
+                    // The picker builds its label off the main actor, where `minimumHitTarget` is out of reach.
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
                 }
-                .accessibilityLabel(NSLocalizedString("article.photos.add", comment: "Add article photos button"))
                 .disabled(!canAttachMedia || isLoading || isUploading || remainingPhotoCapacity == 0)
             }
 
-            if requiresTitle {
-                Text(NSLocalizedString("article.photos.titleRequired", comment: "Article title required before adding photos"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
             if !attachments.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach($attachments) { $attachment in
                             ArticlePendingPhotoView(
@@ -61,6 +60,7 @@ struct ArticlePhotoAttachmentEditor: View {
                     }
                     .padding(.vertical, 2)
                 }
+                .scrollIndicators(.hidden)
 
                 Button {
                     onUpload()
@@ -72,6 +72,7 @@ struct ArticlePhotoAttachmentEditor: View {
                     }
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 .disabled(!canAttachMedia || isLoading || isUploading)
             }
         }
@@ -101,9 +102,9 @@ private struct ArticlePendingPhotoView: View {
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, .black.opacity(0.62))
                         .font(.title3)
+                        .minimumHitTarget()
                 }
                 .buttonStyle(.plain)
-                .padding(6)
                 .accessibilityLabel(NSLocalizedString("compose.photos.delete", comment: "Delete photo button"))
             }
 
@@ -123,6 +124,7 @@ private struct ArticlePendingPhotoView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
+                .frame(minHeight: 44)
                 .background(Color(.tertiarySystemGroupedBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }

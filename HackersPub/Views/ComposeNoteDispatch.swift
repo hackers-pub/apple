@@ -5,6 +5,7 @@ struct CreateNoteDispatchRequest {
     let content: String
     let language: String
     let visibility: GraphQLEnum<HackersPub.PostVisibility>
+    let quotePolicy: GraphQLEnum<HackersPub.QuotePolicy>
     let media: [HackersPub.CreateNoteMediumInput]
     let replyTargetID: String?
     let quotedPostID: String?
@@ -17,7 +18,7 @@ struct CreateNoteDispatchRequest {
             media: media.isEmpty ? [] : .some(media),
             replyTargetId: replyTargetID.map(GraphQLNullable.some) ?? .none,
             quotedPostId: quotedPostID.map(GraphQLNullable.some) ?? .none,
-            quotePolicy: .none
+            quotePolicy: .some(quotePolicy)
         )
     }
 }
@@ -31,12 +32,16 @@ enum CreateNoteDispatchOutcome: Equatable {
 
 enum ComposeNoteDispatchError: LocalizedError, Equatable {
     case unsupportedVisibility
+    /// No answer arrived, so the note may exist. Sending it again could post it twice.
+    case unconfirmed
 
     var errorDescription: String? {
-        NSLocalizedString(
-            "compose.reply.contextUnavailable",
-            comment: "Reply context unavailable"
-        )
+        switch self {
+        case .unsupportedVisibility:
+            NSLocalizedString("compose.reply.contextUnavailable", comment: "Reply context unavailable")
+        case .unconfirmed:
+            NSLocalizedString("compose.unconfirmed.message", comment: "The note may have been posted")
+        }
     }
 }
 
@@ -48,14 +53,20 @@ final class ComposeNoteDispatcher: Sendable {
     static let live = ComposeNoteDispatcher { mutation in
         let response = try await apolloClient.perform(mutation: mutation)
 
-        if let payload = response.data?.createNote.asCreateNotePayload {
+        guard let result = response.data?.createNote else {
+            throw response.errors.map(ServiceResponseError.graphQL) ?? .unexpectedResponse
+        }
+        if let payload = result.asCreateNotePayload {
             return .created(id: payload.note.id)
         }
-        if let invalidInput = response.data?.createNote.asInvalidInputError {
+        if let invalidInput = result.asInvalidInputError {
             return .invalidInput(path: invalidInput.inputPath)
         }
-        if response.data?.createNote.asNotAuthenticatedError != nil {
+        if result.asNotAuthenticatedError != nil {
             return .notAuthenticated
+        }
+        if result.asActorSuspendedError != nil || result.asOrganizationPermissionError != nil {
+            throw ServiceResponseError.notAllowed
         }
         return .failed
     }
@@ -73,7 +84,12 @@ final class ComposeNoteDispatcher: Sendable {
         guard isSupportedCreateNoteVisibility(request.visibility) else {
             throw ComposeNoteDispatchError.unsupportedVisibility
         }
-        return try await perform(request.mutation)
+        do {
+            return try await perform(request.mutation)
+        } catch where RequestDelivery.mayHaveSucceeded(after: error) {
+            _ = UserFacingErrorMapper.map(error, context: .compose) // Logs it.
+            throw ComposeNoteDispatchError.unconfirmed
+        }
     }
 }
 

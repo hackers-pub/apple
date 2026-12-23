@@ -10,6 +10,11 @@ struct ComposeDirtyState: Equatable {
         currentContent != baselineContent
     }
 
+    /// Restored text already carries its mentions.
+    mutating func skipReplyMentionSeed() {
+        hasAppliedReplyMentionSeed = true
+    }
+
     mutating func applyReplyMentionSeed(
         handles: [String],
         currentContent: String,

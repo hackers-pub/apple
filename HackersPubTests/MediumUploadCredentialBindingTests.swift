@@ -87,6 +87,24 @@ struct MediumUploadCredentialBindingTests {
     }
 
     @Test
+    func uploadStartedByAnotherAccountIsNeverSentWithTheLiveCredential() async throws {
+        // The account changed between the tap and the upload, so the upload only ever sees "session-b".
+        let fixture = try CredentialBindingFixture(initialToken: "session-b")
+        let data = try checkpointTestImageData()
+
+        await #expect(throws: ServiceResponseError.self) {
+            try await AuthRequestCredentialBinding.$current.withValue(
+                AuthRequestCredentialBinding(sessionToken: "session-a")
+            ) {
+                try await fixture.makeService().uploadImageData(data)
+            }
+        }
+
+        #expect(fixture.graphQL.requests().isEmpty)
+        #expect(await fixture.uploadController.snapshotRequestCount() == 0)
+    }
+
+    @Test
     func unchangedSessionAttachesTheCapturedCredentialToEveryRequest() async throws {
         let fixture = try CredentialBindingFixture(initialToken: "session-a")
         let data = try checkpointTestImageData()

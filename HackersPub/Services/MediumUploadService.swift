@@ -10,75 +10,49 @@ struct UploadedMedium: Codable, Identifiable, Equatable, Sendable {
     let height: Int?
 }
 
-enum MediumUploadError: LocalizedError {
+/// A step of an upload whose answer lacked something. Only the log names it.
+enum MediumUploadStage: Sendable {
+    case start, upload, finish, mediumID, altText, attach, articleSource
+}
+
+/// Shown through `UserFacingErrorMapper`, which also logs the details.
+enum MediumUploadError: Error {
     case invalidImage
     case invalidInput(String)
     case notAuthenticated
     case uploadTargetFailed(Int)
     case uploadTargetInvalid(Int)
     case fileTooLarge
-    case missingPayload(String)
+    case missingPayload(MediumUploadStage)
     case checkpointExpired
     case checkpointCorrupt
     case checkpointPersistenceFailed
     case sessionChanged
     case server(String)
+}
 
-    var errorDescription: String? {
+extension MediumUploadError: UserFacingErrorConvertible {
+    var userFacingCategory: UserFacingError.Category {
         switch self {
         case .invalidImage:
-            return NSLocalizedString("mediaUpload.error.invalidImage", comment: "Invalid image upload error")
+            .unsupported
         case let .invalidInput(path):
-            let format = NSLocalizedString("mediaUpload.error.invalidInput", comment: "Invalid input upload error")
-            return String(format: format, path)
-        case .notAuthenticated:
-            return NSLocalizedString(
-                "mediaUpload.error.notAuthenticated",
-                comment: "Media upload not authenticated error"
-            )
-        case let .uploadTargetFailed(status):
-            let format = NSLocalizedString(
-                "mediaUpload.error.uploadTargetFailed",
-                comment: "Upload target failed error"
-            )
-            return String(format: format, status)
-        case let .uploadTargetInvalid(status):
-            let format = NSLocalizedString(
-                "mediaUpload.error.uploadTargetInvalid",
-                comment: "Unusable upload target error"
-            )
-            return String(format: format, status)
+            .invalidInput(field: path)
+        case .notAuthenticated, .sessionChanged:
+            .signedOut
         case .fileTooLarge:
-            return NSLocalizedString("mediaUpload.error.fileTooLarge", comment: "Media upload file too large error")
-        case let .missingPayload(stage):
-            let format = NSLocalizedString(
-                "mediaUpload.error.unexpectedResponse",
-                comment: "Unexpected media upload response"
-            )
-            return String(format: format, stage)
-        case .checkpointExpired:
-            return NSLocalizedString(
-                "mediaUpload.error.checkpointExpired",
-                comment: "Expired resumable upload checkpoint error"
-            )
-        case .checkpointCorrupt:
-            return NSLocalizedString(
-                "mediaUpload.error.checkpointCorrupt",
-                comment: "Corrupt resumable upload checkpoint error"
-            )
-        case .checkpointPersistenceFailed:
-            return NSLocalizedString(
-                "mediaUpload.error.checkpointPersistenceFailed",
-                comment: "Resumable upload checkpoint persistence error"
-            )
-        case .sessionChanged:
-            return NSLocalizedString(
-                "mediaUpload.error.sessionChanged",
-                value: "The signed-in account changed during the upload. Retry to upload again.",
-                comment: "Media upload aborted because the session changed while restarting"
-            )
-        case let .server(message):
-            return message
+            .tooLarge
+        case let .uploadTargetFailed(status):
+            switch status {
+            case 408: .timedOut
+            case 413: .tooLarge
+            case 429, 500 ... 599: .serverBusy(retryAfter: nil)
+            // A storage refusal says nothing about the signed-in account.
+            default: .unknown
+            }
+        case .uploadTargetInvalid, .missingPayload, .checkpointExpired, .checkpointCorrupt,
+             .checkpointPersistenceFailed, .server:
+            .unknown
         }
     }
 }
@@ -120,8 +94,8 @@ actor MediumUploadService {
     }
 
     func uploadImageData(_ data: Data) async throws -> UploadedMedium {
-        let prepared = try prepareImageData(data)
-        let contentLength = try validatedContentLength(for: prepared.data)
+        let prepared = try Self.payloadForUpload(of: data)
+        let contentLength = try Self.validatedContentLength(for: prepared.data)
         let scope = try await scopeProvider.currentScope()
         guard scope.isValid else {
             throw MediumUploadError.notAuthenticated
@@ -153,17 +127,18 @@ actor MediumUploadService {
         }
     }
 
-    private func prepareImageData(_ data: Data) throws -> ImagePayload {
+    /// The bytes an upload of `data` sends. Every upload goes through here, stripped before or not.
+    static func payloadForUpload(of data: Data) throws -> ImagePayload {
         do {
             return try ImagePayloadPolicy.uploadPayload(from: data)
-        } catch ImagePayloadError.tooManyPixels {
+        } catch ImagePayloadError.tooManyPixels, ImagePayloadError.tooManyBytes {
             throw MediumUploadError.fileTooLarge
         } catch {
             throw MediumUploadError.invalidImage
         }
     }
 
-    private func validatedContentLength(for data: Data) throws -> Int32 {
+    private static func validatedContentLength(for data: Data) throws -> Int32 {
         guard let contentLength = MediumUploadRetryPolicy.contentLength(for: data.count) else {
             throw MediumUploadError.fileTooLarge
         }
@@ -175,13 +150,17 @@ actor MediumUploadService {
     static func credentialBinding(
         for scope: MediumUploadCheckpointScope
     ) -> AuthRequestCredentialBinding {
-        AuthRequestCredentialBinding { liveToken in
+        // The caller may have bound the upload to the account that started it. The live session can
+        // already be another one here, so that check has to pass as well.
+        let callerBinding = AuthRequestCredentialBinding.current
+        return AuthRequestCredentialBinding { liveToken in
             guard let liveToken else {
                 throw MediumUploadError.notAuthenticated
             }
             guard MediumUploadCheckpointScope(accountOrSessionIdentifier: liveToken) == scope else {
                 throw MediumUploadError.sessionChanged
             }
+            try callerBinding?.validate(liveToken)
         }
     }
 
@@ -210,7 +189,7 @@ actor MediumUploadService {
             }
         }
 
-        throw MediumUploadError.missingPayload("finish")
+        throw MediumUploadError.missingPayload(.finish)
     }
 
     private func finishUploadAttempt(id: String) async throws -> UploadedMedium {
@@ -228,7 +207,7 @@ actor MediumUploadService {
             throw MediumUploadError.notAuthenticated
         }
         guard let medium = finish?.asFinishMediumUploadPayload?.medium else {
-            throw MediumUploadError.missingPayload("finish")
+            throw MediumUploadError.missingPayload(.finish)
         }
         return UploadedMedium(
             id: medium.uuid,
@@ -261,7 +240,7 @@ actor MediumUploadService {
             .trimmingCharacters(in: .whitespacesAndNewlines),
             !generated.isEmpty
         else {
-            throw MediumUploadError.missingPayload("generatedAltText")
+            throw MediumUploadError.missingPayload(.altText)
         }
         return generated
     }
@@ -291,7 +270,7 @@ actor MediumUploadService {
 
                 let (_, response) = try await session.upload(for: request, from: data)
                 guard let httpResponse = response as? HTTPURLResponse else {
-                    throw MediumUploadError.missingPayload("upload")
+                    throw MediumUploadError.missingPayload(.upload)
                 }
                 guard (200 ..< 300).contains(httpResponse.statusCode) else {
                     throw MediumUploadError.uploadTargetFailed(httpResponse.statusCode)
@@ -305,6 +284,6 @@ actor MediumUploadService {
             }
         }
 
-        throw MediumUploadError.missingPayload("upload")
+        throw MediumUploadError.missingPayload(.upload)
     }
 }

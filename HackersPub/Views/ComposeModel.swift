@@ -33,13 +33,24 @@ final class ComposeModel {
     private(set) var didFailToLoadQuotedPost = false
     private(set) var isLoadingReplyContext = true
     private(set) var replyContextErrorMessage: String?
+    /// An earlier composer in the same place ended without publishing or discarding this.
+    private(set) var recoverableDraft: RecoveryDraft<ComposeRecoveryContent>?
+    /// The last attempt got no answer, so the note may already be public.
+    private(set) var isDeliveryUnconfirmed = false
 
+    private var account: ComposeAccount?
+    @ObservationIgnored private var openedAccountID: String?
+    /// Typing waits for the recovery file, which takes milliseconds, but never for the network.
+    private var isPreparingRecovery: Bool
     private var replyContext: ReplyContext?
     private var publishSettings: ComposePublishSettings
     private var dirtyState: ComposeDirtyState
     @ObservationIgnored private var replyContextRequestID = UUID()
     @ObservationIgnored private let submission = ComposeSubmissionCoordinator()
     @ObservationIgnored private let services: ComposeServices
+    @ObservationIgnored private let autosaver: RecoveryDraftAutosaver<ComposeRecoveryContent>
+    @ObservationIgnored private let recoveryContext: RecoveryDraftKey.Context
+    @ObservationIgnored private var hasStarted = false
 
     init(
         replyToPostId: String? = nil,
@@ -63,9 +74,68 @@ final class ComposeModel {
         publishSettings = ComposePublishSettings(
             language: services.rememberedLanguage()
                 ?? Locale.current.language.languageCode?.identifier
-                ?? "en",
-            visibility: .case(.public)
+                ?? "en"
         )
+        // Text the composer was opened with, such as a shared link, gets its own place. Restoring
+        // an ordinary unsent note over it would mix up two notes.
+        recoveryContext = .note(replyTo: replyToPostId, quoting: quotedPostId, seed: seededContent)
+        autosaver = RecoveryDraftAutosaver(
+            store: services.recoveryDrafts,
+            isAccountCurrent: { services.recoveryAccountID() == $0 }
+        )
+        let account = services.currentAccount()
+        self.account = account
+        isPreparingRecovery = services.recoveryAccountID() != nil
+        if let account {
+            publishSettings.applyDefaults(
+                visibility: account.defaultVisibility,
+                quotePolicy: account.defaultQuotePolicy
+            )
+        }
+    }
+
+    /// Fills in what the composer needs from the account, then loads the reply it answers.
+    func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+
+        await openRecovery()
+        isPreparingRecovery = false
+        if account == nil, let account = await services.loadAccount() {
+            adopt(account)
+        }
+        await openRecovery()
+        await reloadReplyContext()
+    }
+
+    /// Whose text this is. The view watches it, because it can become known while someone writes.
+    var recoveryAccountID: String? {
+        services.recoveryAccountID()
+    }
+
+    func recoveryAccountDidChange() async {
+        guard hasStarted else { return }
+        if account == nil, let account = services.currentAccount() {
+            adopt(account)
+        }
+        await openRecovery()
+    }
+
+    private func adopt(_ account: ComposeAccount) {
+        self.account = account
+        publishSettings.applyDefaults(
+            visibility: account.defaultVisibility,
+            quotePolicy: account.defaultQuotePolicy
+        )
+    }
+
+    /// Only the first account counts: the text belongs to whoever began it.
+    private func openRecovery() async {
+        guard openedAccountID == nil, let accountID = services.recoveryAccountID() else { return }
+        openedAccountID = accountID
+        recoverableDraft = await autosaver.open(RecoveryDraftKey(accountID: accountID, context: recoveryContext))
+        // Text typed before this has not been saved yet.
+        saveRecoveryDraft()
     }
 }
 
@@ -89,12 +159,29 @@ extension ComposeModel {
     }
 
     var isEditable: Bool {
-        !isBusy && isReplyContextResolved
+        !isBusy && !isPreparingRecovery && isReplyContextResolved
     }
 
     var canPost: Bool {
-        isReplyContextResolved
-            && (!content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !photoAttachments.isEmpty)
+        // Until a restored note is complete, the composer still shows what it was opened with.
+        publishBlocker == nil && !isPreparingRecovery
+    }
+
+    var publishBlocker: ComposePublishBlocker? {
+        if !isReplyContextResolved { return .replyContext }
+        if content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, photoAttachments.isEmpty {
+            return .empty
+        }
+        // The server refuses blank alt text, and nobody should publish a description unseen.
+        if photoAttachments.contains(where: { !$0.hasAltText }) { return .missingAltText }
+        if photoAttachments.contains(where: \.needsAltReview) { return .unreviewedAltText }
+        guard let effectiveVisibility else { return .visibility }
+        return publishSettings.effectiveQuotePolicy(for: effectiveVisibility) == nil ? .quotePolicy : nil
+    }
+
+    /// Who will see the note: a reply always follows the post it answers.
+    var effectiveVisibility: GraphQLEnum<HackersPub.PostVisibility>? {
+        resolvedReplyContext?.visibility ?? publishSettings.visibility
     }
 
     var remainingPhotoCapacity: Int {
@@ -127,9 +214,21 @@ extension ComposeModel {
         set { publishSettings.selectLanguage(newValue, isBusy: isBusy) }
     }
 
-    var visibility: GraphQLEnum<HackersPub.PostVisibility> {
+    /// `nil` while the account's default is unknown and the author has not picked anything.
+    var visibility: GraphQLEnum<HackersPub.PostVisibility>? {
         get { publishSettings.visibility }
-        set { publishSettings.selectVisibility(newValue, isBusy: isBusy) }
+        set {
+            guard let newValue else { return }
+            publishSettings.selectVisibility(newValue, isBusy: isBusy)
+        }
+    }
+
+    var quotePolicy: GraphQLEnum<HackersPub.QuotePolicy>? {
+        get { publishSettings.quotePolicy }
+        set {
+            guard let newValue else { return }
+            publishSettings.selectQuotePolicy(newValue, isBusy: isBusy)
+        }
     }
 
     var isErrorPresented: Bool {
@@ -189,6 +288,11 @@ extension ComposeModel {
         ) == .dismiss
     }
 
+    /// Call when the author chose to throw the note away.
+    func discard() {
+        autosaver.finish()
+    }
+
     private func replaceText(in range: NSRange, with replacement: String) {
         let length = content.utf16.count
         let location = max(0, min(range.location, length))
@@ -206,10 +310,120 @@ extension ComposeModel {
     }
 }
 
+// MARK: - Recovery
+
+extension ComposeModel {
+    var isRecoveryOffered: Bool {
+        recoverableDraft != nil
+    }
+
+    /// Everything the recovery file holds besides the image bytes.
+    var recoveryContent: ComposeRecoveryContent {
+        ComposeRecoveryContent(
+            content: content,
+            language: publishSettings.isLanguageManuallySelected ? publishSettings.language : nil,
+            visibility: publishSettings.isVisibilityManuallySelected ? publishSettings.visibility?.rawValue : nil,
+            quotePolicy: publishSettings.isQuotePolicyManuallySelected ? publishSettings.quotePolicy?.rawValue : nil,
+            isDeliveryUnconfirmed: isDeliveryUnconfirmed,
+            photos: photoAttachments.map {
+                ComposeRecoveryContent.Photo(
+                    id: $0.id,
+                    alt: $0.alt,
+                    needsAltReview: $0.needsAltReview,
+                    mediumID: $0.uploadedMediumID,
+                    mediumNodeID: $0.uploadedMediumNodeID
+                )
+            }
+        )
+    }
+
+    func recoveryContentDidChange() {
+        guard canSaveRecovery else { return }
+        autosaver.schedule { self.recoveryDraft }
+    }
+
+    /// Saves without waiting, for when the app may be about to end.
+    func saveRecoveryDraft() {
+        guard canSaveRecovery else { return }
+        autosaver.save(recoveryDraft)
+    }
+
+    @discardableResult
+    func restoreRecoveredDraft() -> Task<Void, Never>? {
+        guard let draft = recoverableDraft else { return nil }
+        recoverableDraft = nil
+        isPreparingRecovery = true
+        return Task {
+            await restore(draft)
+            isPreparingRecovery = false
+        }
+    }
+
+    private func restore(_ draft: RecoveryDraft<ComposeRecoveryContent>) async {
+        var photos: [PendingPhotoAttachment] = []
+        for photo in draft.content.photos {
+            guard let data = draft.images[photo.id],
+                  let image = await ImagePayloadPolicy.loadThumbnail(from: data)
+            else {
+                continue
+            }
+            var attachment = PendingPhotoAttachment(id: photo.id, data: data, image: image)
+            if photo.needsAltReview {
+                attachment.applyGeneratedAlt(photo.alt)
+            } else {
+                attachment.alt = photo.alt
+            }
+            if let mediumID = photo.mediumID {
+                attachment.recordUploadedMedium(id: mediumID, nodeID: photo.mediumNodeID)
+            }
+            photos.append(attachment)
+        }
+
+        // Text typed while the account was still loading stays, after the restored text.
+        content = isContentDirty ? draft.content.content + "\n\n" + content : draft.content.content
+        selectedTextRange = NSRange(location: content.utf16.count, length: 0)
+        dirtyState.skipReplyMentionSeed()
+        photoAttachments = photos + photoAttachments
+        isDeliveryUnconfirmed = draft.content.isDeliveryUnconfirmed
+        if let language = draft.content.language {
+            publishSettings.selectLanguage(language, isBusy: false)
+        }
+        if let visibility = draft.content.visibility {
+            publishSettings.selectVisibility(GraphQLEnum(rawValue: visibility), isBusy: false)
+        }
+        if let quotePolicy = draft.content.quotePolicy {
+            publishSettings.selectQuotePolicy(GraphQLEnum(rawValue: quotePolicy), isBusy: false)
+        }
+    }
+
+    func discardRecoveredDraft() {
+        recoverableDraft = nil
+        autosaver.save(recoveryDraft)
+    }
+
+    func waitForRecoverySaves() async {
+        await autosaver.waitUntilIdle()
+    }
+
+    /// The older text must not be overwritten before the author has decided about it.
+    private var canSaveRecovery: Bool {
+        !isPreparingRecovery && recoverableDraft == nil
+    }
+
+    private var recoveryDraft: RecoveryDraft<ComposeRecoveryContent>? {
+        // A note about a news story can be posted as it was prepared, without a change.
+        guard isContentDirty || !photoAttachments.isEmpty || isDeliveryUnconfirmed else { return nil }
+        return RecoveryDraft(
+            content: recoveryContent,
+            images: Dictionary(uniqueKeysWithValues: photoAttachments.map { ($0.id, $0.data) })
+        )
+    }
+}
+
 // MARK: - Reply and quote
 
 extension ComposeModel {
-    func reloadReplyContext(currentViewerHandle: String?) async {
+    func reloadReplyContext() async {
         guard let replyToPostId else { return }
 
         let requestID = UUID()
@@ -220,7 +434,7 @@ extension ComposeModel {
 
         let outcome = await loadReplyContext(
             postID: replyToPostId,
-            currentViewerHandle: currentViewerHandle,
+            currentViewerHandle: account?.handle,
             isCurrent: { replyContextRequestID == requestID },
             fetchPage: { cursor in
                 try await services.fetchReplyContextPage(replyToPostId, cursor)
@@ -294,7 +508,10 @@ extension ComposeModel {
 
     @discardableResult
     func generateAltText(for id: PendingPhotoAttachment.ID) async throws -> String {
-        try await generateAltText(for: id, language: language, context: content)
+        let (language, context) = (language, content)
+        return try await boundToSession {
+            try await generateAltText(for: id, language: language, context: context)
+        }
     }
 
     private func loadPhotos(from selection: ComposePreparedPhotoSelection<ComposePhotoLoader>) async {
@@ -303,17 +520,16 @@ extension ComposeModel {
 
         for load in selection.items {
             do {
-                guard let data = try await load(),
-                      let image = ImagePayloadPolicy.decodedThumbnail(from: data)
-                else {
+                guard let data = try await load() else {
                     feedback.recordFailure()
                     continue
                 }
-                loadedAttachments.append(PendingPhotoAttachment(data: data, image: image))
+                let photo = try await PreparedPhoto.prepare(data)
+                loadedAttachments.append(PendingPhotoAttachment(data: photo.data, image: photo.thumbnail))
             } catch is CancellationError {
                 return
             } catch {
-                feedback.recordFailure()
+                feedback.recordFailure(error)
                 composeLogger.error("Unable to load photo attachment")
             }
         }
@@ -333,19 +549,8 @@ extension ComposeModel {
     }
 
     private func uploadPhotos(for note: PreparedNote) async throws -> [HackersPub.CreateNoteMediumInput] {
-        var snapshot = note.attachments
-        for index in snapshot.indices
-            where snapshot[index].alt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            snapshot[index].alt = try await generateAltText(
-                for: snapshot[index].id,
-                language: note.settings.language,
-                context: note.settings.content
-            )
-        }
-
         let adapter = ComposePhotoAttachmentUploadAdapter(attachments: photoAttachmentsBinding)
-        return try await adapter.upload(snapshot: snapshot) { attachment in
+        return try await adapter.upload(snapshot: note.attachments) { attachment in
             try await services.uploadImage(attachment.data).id
         }
     }
@@ -361,7 +566,7 @@ extension ComposeModel {
             upload: { data in
                 let uploaded = try await services.uploadImage(data)
                 guard let nodeID = uploaded.nodeID else {
-                    throw MediumUploadError.missingPayload("medium.id")
+                    throw MediumUploadError.missingPayload(.mediumID)
                 }
                 return ComposePhotoAltTextGenerator.UploadedMedium(id: uploaded.id, nodeID: nodeID)
             },
@@ -387,6 +592,7 @@ extension ComposeModel {
                 content: settings.content,
                 language: settings.language,
                 visibility: settings.visibility,
+                quotePolicy: settings.quotePolicy,
                 media: media,
                 replyTargetID: replyTargetID,
                 quotedPostID: quotedPostID
@@ -396,16 +602,30 @@ extension ComposeModel {
 
     /// Takes a snapshot of the note and starts sending it. The task's value says whether the note
     /// was published and the composer can close. Returns `nil` when nothing was started.
-    func publish() -> Task<Bool, Never>? {
-        guard canPost else { return nil }
+    ///
+    /// After an attempt that got no answer, the author has to confirm a repeat.
+    func publish(confirmingRepeat: Bool = false) -> Task<Bool, Never>? {
+        // Until the author has decided about an older note, nobody knows whether this one repeats it.
+        guard canPost, recoverableDraft == nil else { return nil }
+        guard !isDeliveryUnconfirmed || confirmingRepeat else {
+            presentation.showsUnconfirmedDelivery = true
+            return nil
+        }
 
         do {
+            let binding = try sessionBinding()
             // The coordinator is busy before the snapshot exists, so a second tap cannot get in.
             let prepared = try submission.prepareSubmission { (revision: ComposeSubmissionRevision) in
                 try prepareNote(revision: revision)
             }
             guard let prepared else { return nil }
-            return Task { await send(prepared) }
+            // The uploads can find out that the session is over, which closes the composer.
+            saveRecoveryDraft()
+            return Task {
+                await AuthRequestCredentialBinding.$current.withValue(binding) {
+                    await send(prepared)
+                }
+            }
         } catch {
             showPublishError(error)
             return nil
@@ -413,7 +633,7 @@ extension ComposeModel {
     }
 
     private func prepareNote(revision: ComposeSubmissionRevision) throws -> PreparedNote {
-        let settings = publishSettings.prepared(
+        let settings = try publishSettings.prepared(
             content: content,
             effectiveVisibility: resolvedReplyContext?.visibility,
             revision: revision
@@ -437,7 +657,7 @@ extension ComposeModel {
                     try await self.uploadPhotos(for: note)
                 },
                 submit: { note, media in
-                    try await self.services.noteDispatcher.submit(note.request(media: media))
+                    try await self.submitMarked(note.request(media: media))
                 }
             )
             guard case let .completed(outcome) = attempt else { return false }
@@ -446,13 +666,18 @@ extension ComposeModel {
             guard presentation.handleSubmissionResult(result) == .dismiss,
                   case let .created(noteID) = outcome
             else {
+                forgetUploads(refusedBy: outcome)
                 return false
             }
 
             composeLogger.info("Published note")
+            autosaver.finish()
             rememberLanguage(of: prepared, after: result)
             announce(noteID: noteID, replyTargetID: prepared.value.replyTargetID)
             return true
+        } catch ComposeNoteDispatchError.unconfirmed {
+            presentation.showsUnconfirmedDelivery = true
+            return false
         } catch is CancellationError {
             composeLogger.info("Cancelled note submission")
             return false
@@ -460,6 +685,55 @@ extension ComposeModel {
             showPublishError(error)
             return false
         }
+    }
+
+    /// The app can end before the answer arrives. So the device remembers that the note may be posted
+    /// before the request leaves, and forgets it again when the server certainly did not post it.
+    private func submitMarked(_ request: CreateNoteDispatchRequest) async throws -> CreateNoteDispatchOutcome {
+        // An earlier attempt without an answer stays open whatever happens to this one.
+        let wasUnconfirmed = isDeliveryUnconfirmed
+        isDeliveryUnconfirmed = true
+        saveRecoveryDraft()
+        await autosaver.waitUntilIdle()
+
+        do {
+            let outcome = try await services.noteDispatcher.submit(request)
+            if case .created = outcome { return outcome }
+            isDeliveryUnconfirmed = wasUnconfirmed
+            saveRecoveryDraft()
+            return outcome
+        } catch ComposeNoteDispatchError.unconfirmed {
+            throw ComposeNoteDispatchError.unconfirmed
+        } catch {
+            isDeliveryUnconfirmed = wasUnconfirmed
+            saveRecoveryDraft()
+            throw error
+        }
+    }
+
+    /// A refused medium may be gone from the server. The next attempt uploads the photos again.
+    private func forgetUploads(refusedBy outcome: CreateNoteDispatchOutcome) {
+        guard case let .invalidInput(path) = outcome, path.lowercased().contains("medi") else { return }
+        for index in photoAttachments.indices {
+            photoAttachments[index].forgetUploadedMedium()
+        }
+    }
+
+    /// The live session, as long as it still belongs to the account this composer was opened with.
+    private func sessionBinding() throws -> AuthRequestCredentialBinding {
+        if let account, services.currentAccount()?.id != account.id {
+            throw ServiceResponseError.notAuthenticated
+        }
+        if let openedAccountID, services.recoveryAccountID() != openedAccountID {
+            throw ServiceResponseError.notAuthenticated
+        }
+        return services.sessionBinding()
+    }
+
+    private func boundToSession<Value: Sendable>(
+        _ operation: () async throws -> Value
+    ) async throws -> Value {
+        try await AuthRequestCredentialBinding.$current.withValue(sessionBinding(), operation: operation)
     }
 
     private func rememberLanguage(
@@ -488,10 +762,7 @@ extension ComposeModel {
             presentation.showError(error.localizedDescription)
             return
         }
-        composeLogger.error("Unable to create note")
-        presentation.showError(
-            NSLocalizedString("compose.error.failed", comment: "Failed to create note")
-        )
+        presentation.showError(UserFacingErrorMapper.map(error, context: .compose).localizedDescription)
     }
 }
 

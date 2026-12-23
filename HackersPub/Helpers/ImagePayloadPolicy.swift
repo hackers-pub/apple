@@ -14,11 +14,14 @@ struct ImagePayload: Equatable {
 enum ImagePayloadError: Error, Equatable {
     case invalidImage
     case tooManyPixels
+    case tooManyBytes
 }
 
 enum ImagePayloadPolicy {
     /// The long edge of an uploaded image, in pixels.
     static let maximumUploadPixelSize = 4096
+    /// The server's limit for a signed upload.
+    static let maximumUploadByteCount = 50 * 1024 * 1024
     private static let jpegQuality = 0.9
 
     /// Identifies `data` and returns it unchanged. Bytes that leave the device go through
@@ -48,6 +51,14 @@ enum ImagePayloadPolicy {
     ///
     /// The result is always a type the server accepts: PNG, JPEG, GIF or animated WebP.
     static func uploadPayload(from data: Data) throws -> ImagePayload {
+        let payload = try strippedPayload(from: data)
+        guard payload.data.count <= maximumUploadByteCount else {
+            throw ImagePayloadError.tooManyBytes
+        }
+        return payload
+    }
+
+    private static func strippedPayload(from data: Data) throws -> ImagePayload {
         guard !data.isEmpty,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let typeIdentifier = CGImageSourceGetType(source),
@@ -232,6 +243,12 @@ enum ImagePayloadPolicy {
     }
 
 #if canImport(UIKit)
+    /// Decodes off the caller's actor.
+    @concurrent
+    static func loadThumbnail(from data: Data) async -> UIImage? {
+        decodedThumbnail(from: data)
+    }
+
     static func decodedThumbnail(from data: Data, maxPixelSize: CGFloat = 640) -> UIImage? {
         guard !data.isEmpty,
               maxPixelSize > 0,

@@ -544,7 +544,7 @@ struct EditProfileView: View {
                 }
                 return .loaded(data)
             } catch {
-                return .failed(error.localizedDescription)
+                return .failed(UserFacingErrorMapper.map(error, context: .editProfile).localizedDescription)
             }
         }
 
@@ -583,16 +583,19 @@ struct EditProfileView: View {
         isSaving = true
         defer { isSaving = false }
 
+        let binding = AuthRequestCredentialBinding.currentSession(of: authManager)
         let result = await saveCoordinator.save(
             snapshot: snapshot,
             currentSnapshot: { currentSnapshot },
             operation: {
-                await performSave(
-                    name: trimmedName,
-                    bio: trimmedBio,
-                    links: normalizedLinks,
-                    avatarMutationPlan: avatarMutationPlan
-                )
+                await AuthRequestCredentialBinding.$current.withValue(binding) {
+                    await performSave(
+                        name: trimmedName,
+                        bio: trimmedBio,
+                        links: normalizedLinks,
+                        avatarMutationPlan: avatarMutationPlan
+                    )
+                }
             }
         )
 
@@ -662,7 +665,7 @@ struct EditProfileView: View {
             }
             return .saved
         } catch {
-            return .failed(error.localizedDescription)
+            return .failed(UserFacingErrorMapper.map(error, context: .editProfile).localizedDescription)
         }
     }
 }

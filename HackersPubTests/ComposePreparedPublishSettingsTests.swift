@@ -9,7 +9,8 @@ struct ComposePreparedPublishSettingsTests {
         let coordinator = ComposeSubmissionCoordinator()
         var settings = ComposePublishSettings(
             language: "en",
-            visibility: .case(.public)
+            visibility: .case(.public),
+            quotePolicy: .case(.everyone)
         )
 
         let didSelectLanguage = settings.selectLanguage("ko", isBusy: false)
@@ -19,7 +20,7 @@ struct ComposePreparedPublishSettingsTests {
         settings.applyAutomaticLanguage("en", isBusy: false)
 
         let prepared = try #require(coordinator.prepareSubmission { revision in
-            settings.prepared(content: "manual settings", revision: revision)
+            try settings.prepared(content: "manual settings", revision: revision)
         })
 
         #expect(prepared.value.language == "ko")
@@ -36,14 +37,15 @@ struct ComposePreparedPublishSettingsTests {
         let blocker = PreparedSettingsBlocker()
         var settings = ComposePublishSettings(
             language: "en",
-            visibility: .case(.public)
+            visibility: .case(.public),
+            quotePolicy: .case(.everyone)
         )
         settings.selectLanguage("en", isBusy: false)
         var currentContent = "prepared content"
         var submittedSettings: ComposePreparedPublishSettings?
 
         let prepared = try #require(coordinator.prepareSubmission { revision in
-            settings.prepared(content: currentContent, revision: revision)
+            try settings.prepared(content: currentContent, revision: revision)
         })
         let task = Task {
             try await coordinator.perform(
@@ -91,11 +93,11 @@ struct ComposePreparedPublishSettingsTests {
 
     @Test func detectedLanguageIsUsedButNeverPersisted() throws {
         let coordinator = ComposeSubmissionCoordinator()
-        var settings = ComposePublishSettings(language: "en", visibility: .case(.public))
+        var settings = ComposePublishSettings(language: "en", visibility: .case(.public), quotePolicy: .case(.everyone))
         settings.applyAutomaticLanguage("ko", isBusy: false)
 
         let prepared = try #require(coordinator.prepareSubmission { revision in
-            settings.prepared(content: "content", revision: revision)
+            try settings.prepared(content: "content", revision: revision)
         })
 
         #expect(prepared.value.language == "ko")
@@ -108,10 +110,10 @@ struct ComposePreparedPublishSettingsTests {
 
     @Test func failureOrMismatchedRevisionNeverPersistsPreparedLanguage() throws {
         let coordinator = ComposeSubmissionCoordinator()
-        var settings = ComposePublishSettings(language: "ja", visibility: .case(.public))
+        var settings = ComposePublishSettings(language: "ja", visibility: .case(.public), quotePolicy: .case(.everyone))
         settings.selectLanguage("en", isBusy: false)
         let first = try #require(coordinator.prepareSubmission { revision in
-            settings.prepared(content: "content", revision: revision)
+            try settings.prepared(content: "content", revision: revision)
         })
 
         #expect(first.value.localeToPersist(

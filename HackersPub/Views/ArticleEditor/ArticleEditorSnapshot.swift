@@ -29,6 +29,10 @@ struct ArticleEditorSnapshot: Equatable {
     let allowLlmTranslation: Bool
     let pendingPhotos: [ArticlePendingPhotoSnapshot]
     let publishedMediumIDs: [String]
+
+    var draftText: ArticleDraftText {
+        ArticleDraftText(title: title, content: content, tags: tags)
+    }
 }
 
 struct ArticleEditorChangeTracker {

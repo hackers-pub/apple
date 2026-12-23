@@ -722,6 +722,60 @@
 "signIn.error.emailLoginUnavailable" = "이 계정은 이메일로 로그인할 수 없습니다. 패스키를 사용해 주세요.";
 /* The email provider did not accept the message */
 "signIn.error.emailDeliveryFailed" = "로그인 이메일을 보내지 못했습니다. 다시 시도해 주세요.";
+/* Label of the quote policy picker */
+"compose.quotePolicy" = "인용할 수 있는 사람";
+/* Quote policy: everyone */
+"compose.quotePolicy.everyone" = "모두";
+/* Quote policy: followers */
+"compose.quotePolicy.followers" = "팔로워";
+/* Quote policy: only the author */
+"compose.quotePolicy.self" = "나만";
+/* Nothing chosen yet in a picker */
+"compose.choose" = "선택…";
+/* Shown while Post is disabled */
+"compose.blocker.visibility" = "기본 공개 범위를 불러오지 못했습니다. 이 단문을 볼 수 있는 사람을 선택해 주세요.";
+/* Shown while Post is disabled */
+"compose.blocker.quotePolicy" = "기본 인용 설정을 불러오지 못했습니다. 이 단문을 인용할 수 있는 사람을 선택해 주세요.";
+/* Shown while Post is disabled */
+"compose.blocker.missingAltText" = "게시하기 전에 모든 사진에 대체 텍스트를 추가해 주세요.";
+/* Shown while Post is disabled */
+"compose.blocker.unreviewedAltText" = "게시하기 전에 자동 생성된 대체 텍스트를 확인해 주세요.";
+/* Photo card button; the text was generated and not yet checked */
+"compose.photos.alt.review" = "대체 텍스트 확인";
+/* Under generated alt text */
+"compose.photos.alt.reviewHint" = "자동 생성된 텍스트입니다. 내용을 확인한 뒤 완료를 눌러 주세요.";
+/* Photos over the size limit */
+"compose.photos.error.tooLarge" = "일부 사진은 업로드하기에 너무 커서 추가하지 않았습니다.";
+/* Alert title after a lost response */
+"compose.unconfirmed.title" = "단문이 이미 게시되었을 수 있습니다";
+/* Alert message after a lost response */
+"compose.unconfirmed.message" = "서버의 응답을 받지 못했습니다. 다시 게시하면 같은 단문이 두 번 올라갈 수 있으니 먼저 프로필을 확인해 주세요. 작성한 내용은 그대로 남아 있습니다.";
+/* Alert button; closes the alert and keeps the text */
+"compose.unconfirmed.keepEditing" = "다시 게시 안 함";
+/* Alert button; sends the note a second time */
+"compose.unconfirmed.postAgain" = "다시 게시";
+/* Alert title when an editor was interrupted */
+"recovery.offer.title" = "저장하지 않은 내용을 복원할까요?";
+/* Alert message when an editor was interrupted */
+"recovery.offer.message" = "작성을 마치기 전에 앱이 종료되었습니다. 작성하던 내용은 이 기기에 보관되어 있습니다.";
+/* Restore unsaved text */
+"recovery.offer.restore" = "복원";
+/* Delete unsaved text */
+"recovery.offer.discard" = "삭제";
+/* Draft conflict dialog title */
+"article.conflict.title" = "다른 곳에서 초안이 변경되었습니다";
+/* Draft conflict dialog message */
+"article.conflict.message" = "서버에 더 새로운 버전이 있습니다. 작성한 내용은 아직 저장되지 않았습니다.";
+/* Draft conflict choice */
+"article.conflict.copy" = "내 내용을 새 초안으로 저장";
+/* Draft conflict choice; destructive */
+"article.conflict.overwrite" = "새 버전을 내 내용으로 덮어쓰기";
+/* Draft conflict choice; destructive */
+"article.conflict.reload" = "내 내용을 버리고 새 버전 불러오기";
+/* After copying a draft */
+"article.conflict.copyImagesFailed" = "초안을 복사했지만 일부 이미지가 빠졌을 수 있습니다. 게시하기 전에 미리보기를 확인해 주세요.";
+/* After a lost publish response */
+"article.publishUnconfirmed" = "서버의 응답을 받지 못했습니다. 게시글이 이미 게시되었을 수 있으니 다시 시도하기 전에 프로필을 확인해 주세요.";
 /* Cancel a pending follow request */
 "sneakpeek.action.cancelRequest" = "팔로우 요청 취소";
 /* Title and VoiceOver label for an image's alt text */
@@ -820,3 +874,5 @@
 "post.unavailable" = "볼 수 없는 게시물";
 /* Cancel a pending follow request; button on a profile */
 "profile.action.cancelRequest" = "요청 취소";
+/* Under the empty title field; the draft can still be saved */
+"article.title.requiredToPublish" = "게시하려면 제목을 입력해 주세요.";

@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "AttachArticleDraftMediumMutation"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"mutation AttachArticleDraftMediumMutation($draftId: UUID!, $mediumId: UUID!, $key: String) { attachArticleDraftMedium( input: { draftId: $draftId, mediumId: $mediumId, key: $key } ) { __typename ... on AttachArticleDraftMediumPayload { __typename } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
+        #"mutation AttachArticleDraftMediumMutation($draftId: UUID!, $mediumId: UUID!, $key: String) { attachArticleDraftMedium( input: { draftId: $draftId, mediumId: $mediumId, key: $key, createIfMissing: false } ) { __typename ... on AttachArticleDraftMediumPayload { __typename } ... on InvalidInputError { inputPath } ... on NotAuthenticatedError { notAuthenticated } } }"#
       ))
 
     public var draftId: UUID
@@ -41,7 +41,8 @@ public extension HackersPub {
         .field("attachArticleDraftMedium", AttachArticleDraftMedium.self, arguments: ["input": [
           "draftId": .variable("draftId"),
           "mediumId": .variable("mediumId"),
-          "key": .variable("key")
+          "key": .variable("key"),
+          "createIfMissing": false
         ]]),
       ] }
       @_spi(Execution) public static var __fulfilledFragments: [any ApolloAPI.SelectionSet.Type] { [

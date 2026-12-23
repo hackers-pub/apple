@@ -3,15 +3,41 @@ import SwiftUI
 import UIKit
 
 struct PendingPhotoAttachment: Identifiable, Equatable {
-    let id = UUID()
+    var id = UUID()
     let data: Data
     let image: UIImage
-    var alt = ""
+    /// Any change made by hand counts as the author's own text.
+    var alt = "" {
+        didSet {
+            if alt != oldValue { needsAltReview = false }
+        }
+    }
+
     var uploadedMediumID: String?
     var uploadedMediumNodeID: String?
+    /// The text was generated and nobody has confirmed it.
+    private(set) var needsAltReview = false
+
+    var hasAltText: Bool {
+        !alt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    mutating func applyGeneratedAlt(_ text: String) {
+        alt = text
+        needsAltReview = true
+    }
+
+    mutating func confirmAlt() {
+        needsAltReview = false
+    }
 
     var requiresUpload: Bool {
         uploadedMediumID == nil
+    }
+
+    mutating func forgetUploadedMedium() {
+        uploadedMediumID = nil
+        uploadedMediumNodeID = nil
     }
 
     mutating func recordUploadedMedium(id: String, nodeID: String? = nil) {
@@ -137,7 +163,7 @@ struct ComposePhotoAltTextGenerator {
         altBeforeGenerate: String
     ) -> String {
         if attachment.alt == altBeforeGenerate {
-            attachment.alt = generated
+            attachment.applyGeneratedAlt(generated)
         }
         return attachment.alt
     }
@@ -199,8 +225,17 @@ private struct ComposePhotoAttachmentCard: View {
     let onEdit: () -> Void
     let onDelete: () -> Void
 
-    private var trimmedAltText: String {
-        attachment.alt.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var isAltReady: Bool {
+        attachment.hasAltText && !attachment.needsAltReview
+    }
+
+    private var altLabel: String {
+        if attachment.needsAltReview {
+            return NSLocalizedString("compose.photos.alt.review", comment: "Generated alt text needs a check")
+        }
+        return attachment.hasAltText
+            ? attachment.alt
+            : NSLocalizedString("compose.photos.alt.add", comment: "Add alt text")
     }
 
     var body: some View {
@@ -232,21 +267,14 @@ private struct ComposePhotoAttachmentCard: View {
             Button(action: onEdit) {
                 HStack(spacing: 6) {
                     Image(
-                        systemName: trimmedAltText.isEmpty
-                            ? "text.badge.plus"
-                            : "checkmark.circle.fill"
+                        systemName: isAltReady
+                            ? "checkmark.circle.fill"
+                            : attachment.needsAltReview ? "exclamationmark.circle" : "text.badge.plus"
                     )
                     .foregroundStyle(
-                        trimmedAltText.isEmpty ? Color.secondary : Color.green
+                        isAltReady ? Color.green : Color.secondary
                     )
-                    Text(
-                        trimmedAltText.isEmpty
-                            ? NSLocalizedString(
-                                "compose.photos.alt.add",
-                                comment: "Add alt text"
-                            )
-                            : attachment.alt
-                    )
+                    Text(altLabel)
                     .lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -303,7 +331,17 @@ struct ComposePhotoAttachmentDetailsSheet: View {
                         axis: .vertical
                     )
                     .lineLimit(3 ... 6)
-                    .disabled(isGeneratingAltText)
+
+                    if attachment.needsAltReview {
+                        Label(
+                            NSLocalizedString(
+                                "compose.photos.alt.reviewHint",
+                                comment: "Asks the author to check generated alt text; Done is the button title"
+                            ),
+                            systemImage: "exclamationmark.circle"
+                        )
+                        .font(.footnote)
+                    }
 
                     Button {
                         Task { @MainActor in
@@ -314,7 +352,9 @@ struct ComposePhotoAttachmentDetailsSheet: View {
                             } catch is CancellationError {
                                 return
                             } catch {
-                                generationError = error.localizedDescription
+                                generationError = UserFacingErrorMapper
+                                    .map(error, context: .compose)
+                                    .localizedDescription
                             }
                         }
                     } label: {
@@ -375,6 +415,7 @@ struct ComposePhotoAttachmentDetailsSheet: View {
                             comment: "Done button"
                         )
                     ) {
+                        attachment.confirmAlt()
                         dismiss()
                     }
                 }

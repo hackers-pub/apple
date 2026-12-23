@@ -174,7 +174,7 @@ struct MediumUploadFinishRetentionTests {
         #expect(MediumUploadRetryPolicy.shouldRetainPendingFinish(after: MediumUploadError.uploadTargetFailed(503)))
 
         #expect(!MediumUploadRetryPolicy.shouldRetainPendingFinish(after: MediumUploadError.server("boom")))
-        #expect(!MediumUploadRetryPolicy.shouldRetainPendingFinish(after: MediumUploadError.missingPayload("finish")))
+        #expect(!MediumUploadRetryPolicy.shouldRetainPendingFinish(after: MediumUploadError.missingPayload(.finish)))
         #expect(!MediumUploadRetryPolicy.shouldRetainPendingFinish(after: MediumUploadError.notAuthenticated))
         #expect(!MediumUploadRetryPolicy.shouldRetainPendingFinish(after: MediumUploadError.invalidInput("uploadId")))
         #expect(!MediumUploadRetryPolicy.shouldRetainPendingFinish(after: MediumUploadError.uploadTargetFailed(400)))
@@ -257,7 +257,7 @@ struct MediumUploadFinishRetentionTests {
         try await verifyPermanentHTTPFinishFailureClearsCheckpoint(
             step: .missingPayload
         ) { error in
-            guard case .missingPayload("finish") = error as? MediumUploadError else {
+            guard case .missingPayload(.finish) = error as? MediumUploadError else {
                 Issue.record("Expected missingPayload(\"finish\"), received \(error)")
                 return
             }

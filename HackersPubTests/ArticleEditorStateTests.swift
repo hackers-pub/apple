@@ -67,7 +67,7 @@ struct ArticleEditorMutationCoordinatorTests {
         }
         await suspension.waitUntilStarted()
         current = articleSnapshot(content: "Edited while saving")
-        suspension.resume(returning: .success(ArticleSavedDraft(id: "draft-id", uuid: "draft-uuid")))
+        suspension.resume(returning: .success(ArticleSavedDraft(id: "draft-id", uuid: "draft-uuid", revision: 1)))
 
         let result = await task.value
         if case .current = result {
@@ -105,11 +105,11 @@ struct ArticleEditorMutationCoordinatorTests {
             currentSnapshot: { snapshot },
             operation: {
                 mutationCalls += 1
-                return .success(ArticleSavedDraft(id: "duplicate", uuid: "duplicate"))
+                return .success(ArticleSavedDraft(id: "duplicate", uuid: "duplicate", revision: 1))
             }
         )
 
-        suspension.resume(returning: .success(ArticleSavedDraft(id: "draft-id", uuid: "draft-uuid")))
+        suspension.resume(returning: .success(ArticleSavedDraft(id: "draft-id", uuid: "draft-uuid", revision: 1)))
         _ = await first.value
 
         #expect(mutationCalls == 1)
@@ -140,7 +140,7 @@ struct ArticleEditorMutationCoordinatorTests {
         }
         await suspension.waitUntilStarted()
         current = articleSnapshot(slug: "changed-after-submit")
-        suspension.resume(returning: .success(ArticleSavedDraft(id: "draft-id", uuid: "draft-uuid")))
+        suspension.resume(returning: .success(ArticleSavedDraft(id: "draft-id", uuid: "draft-uuid", revision: 1)))
 
         let result = await task.value
 
@@ -236,14 +236,6 @@ struct ArticlePhotoUploadCoordinatorTests {
     }
 }
 
-struct ArticleDraftLoadOutcomeTests {
-    @Test func responseErrorsAndMissingDraftDoNotFallThroughToAnEmptyEditor() {
-        #expect(ArticleDraftLoadOutcome.resolve(hasResponseErrors: true, hasDraft: true) == .failed)
-        #expect(ArticleDraftLoadOutcome.resolve(hasResponseErrors: false, hasDraft: false) == .notFound)
-        #expect(ArticleDraftLoadOutcome.resolve(hasResponseErrors: false, hasDraft: true) == .loaded)
-    }
-}
-
 struct ArticleEditorOperationGateTests {
     @Test func busyOrFailedSaveCannotMakeAStaleDraftPublishable() {
         let idle = ArticleEditorOperationGate(hasValidTitle: true, isBusy: false)
@@ -291,12 +283,17 @@ struct ArticleEditorOperationGateTests {
             isUploadingPhotoAttachments: true
         )
         #expect(!loadingPhotosDuringUpload.canStartSaveDraftForMedia)
+    }
 
-        let invalidTitleDuringUpload = ArticleEditorOperationGate(
-            hasValidTitle: false,
-            isUploadingPhotoAttachments: true
-        )
-        #expect(!invalidTitleDuringUpload.canStartSaveDraftForMedia)
+    @Test func aDraftWithoutATitleCanBeSavedButNotPublished() {
+        let untitled = ArticleEditorOperationGate(hasValidTitle: false)
+        #expect(untitled.canStartSaveDraft)
+        #expect(untitled.canStartSaveDraftForMedia)
+        #expect(!untitled.canStartPublish)
+
+        let empty = ArticleEditorOperationGate(hasValidTitle: false, hasContent: false)
+        #expect(!empty.canStartSaveDraft)
+        #expect(empty.canStartSaveDraftForMedia)
     }
 }
 
@@ -389,18 +386,6 @@ struct ArticlePhotoCapacityPolicyTests {
         let fullCapacity = ArticlePhotoCapacityPolicy.remainingCapacity(currentCount: 10)
         #expect(max(1, fullCapacity) == 1)
         #expect(Array(pickedItems.prefix(fullCapacity)).isEmpty)
-    }
-}
-
-struct ArticleMediaDraftPreparationTests {
-    @Test func blankTitlesAreBlockedWhileEmptyContentIsPreservedForMediaDrafts() {
-        #expect(
-            ArticleMediaDraftPreparation.prepare(title: "  \n", content: "Body") == .titleRequired
-        )
-        #expect(
-            ArticleMediaDraftPreparation.prepare(title: "Actual title", content: "")
-                == .ready(title: "Actual title", content: "")
-        )
     }
 }
 

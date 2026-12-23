@@ -1,7 +1,10 @@
 import Foundation
 
+/// What the editor may start. Only publishing needs a title: a draft without one is stored as it is
+/// and listed as untitled.
 struct ArticleEditorOperationGate {
     let hasValidTitle: Bool
+    let hasContent: Bool
     let isLoading: Bool
     let isSaving: Bool
     let isPublishing: Bool
@@ -10,6 +13,7 @@ struct ArticleEditorOperationGate {
 
     init(
         hasValidTitle: Bool,
+        hasContent: Bool = true,
         isLoading: Bool = false,
         isSaving: Bool = false,
         isPublishing: Bool = false,
@@ -17,6 +21,7 @@ struct ArticleEditorOperationGate {
         isUploadingPhotoAttachments: Bool = false
     ) {
         self.hasValidTitle = hasValidTitle
+        self.hasContent = hasContent
         self.isLoading = isLoading
         self.isSaving = isSaving
         self.isPublishing = isPublishing
@@ -44,11 +49,11 @@ struct ArticleEditorOperationGate {
     }
 
     var canStartSaveDraft: Bool {
-        hasValidTitle && !isBusy
+        hasContent && !isBusy
     }
 
     var canStartSaveDraftForMedia: Bool {
-        hasValidTitle && !isBusyExcludingPhotoUpload
+        !isBusyExcludingPhotoUpload
     }
 
     var canStartPublish: Bool {

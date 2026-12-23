@@ -1,7 +1,4 @@
 @preconcurrency import Apollo
-import struct Markdown.Document
-import struct Markdown.HTMLFormatter
-import NaturalLanguage
 import PhotosUI
 import SwiftUI
 
@@ -9,6 +6,8 @@ struct ArticleEditorView: View {
     static let maximumPhotoAttachmentCount = ArticlePhotoCapacityPolicy.maximumAttachmentCount
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let draftId: String?
     let seed: ArticleEditSeed?
     let onComplete: () -> Void
@@ -18,9 +17,10 @@ struct ArticleEditorView: View {
     @State private var content = ""
     @State private var tags: [String] = []
     @State private var tagInput = ""
-    @State private var savedDraftId: String?
-    @State private var savedDraftUUID: String?
-    @State private var slug = ""
+    @State private var workflow: ArticleDraftWorkflow
+    @State private var recovery: ArticleRecovery
+    @State private var didCallComplete = false
+    @State private var slug = ArticleSlug()
     @State private var language = Locale.current.language.languageCode?.identifier ?? "en"
     @State private var didSelectLanguageManually = false
     @State private var allowLlmTranslation = true
@@ -45,17 +45,21 @@ struct ArticleEditorView: View {
         draftId: String? = nil,
         seed: ArticleEditSeed? = nil,
         articleSourceMediumDispatcher: ArticleSourceMediumDispatcher = .live,
+        draftServices: ArticleDraftServices = .live,
+        recoveryDrafts: RecoveryDraftStore = .shared,
         onComplete: @escaping () -> Void = {}
     ) {
         self.draftId = draftId
         self.seed = seed
         self.articleSourceMediumDispatcher = articleSourceMediumDispatcher
         self.onComplete = onComplete
+        _workflow = State(initialValue: ArticleDraftWorkflow(services: draftServices))
+        _recovery = State(initialValue: ArticleRecovery(store: recoveryDrafts))
     }
 
     private var htmlContent: String {
         HTMLStyles.wrapHTML(
-            HTMLFormatter.format(Document(parsing: content)),
+            workflow.mediumURLs.html(fromMarkdown: content),
             css: HTMLStyles.composePreviewCSS
         )
     }
@@ -68,9 +72,16 @@ struct ArticleEditorView: View {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var hasContent: Bool {
+        hasValidTitle
+            || !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !currentSnapshot.tags.isEmpty
+    }
+
     private var operationGate: ArticleEditorOperationGate {
         ArticleEditorOperationGate(
             hasValidTitle: hasValidTitle,
+            hasContent: hasContent,
             isLoading: isLoading,
             isSaving: isSaving,
             isPublishing: isPublishing,
@@ -91,7 +102,7 @@ struct ArticleEditorView: View {
             title: title,
             content: content,
             tags: ArticleTagNormalizer.merged(existing: tags, input: tagInput),
-            slug: slug,
+            slug: slug.value,
             language: language,
             allowLlmTranslation: allowLlmTranslation,
             pendingPhotos: photoAttachments.map {
@@ -113,12 +124,45 @@ struct ArticleEditorView: View {
         operationGate.canStartPublish
     }
 
-    private var canAttachMedia: Bool {
-        hasValidTitle && !isBusy
+    private var pageAnimation: Animation? {
+        reduceMotion ? nil : .snappy(duration: 0.28)
+    }
+
+    private func pageTransition(from edge: Edge) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
     }
 
     private var isEditingPublishedArticle: Bool {
         seed != nil
+    }
+
+    private var editedSlug: Binding<String> {
+        Binding(
+            get: { slug.value },
+            set: { slug.edit($0) }
+        )
+    }
+
+    private var showsConflict: Binding<Bool> {
+        Binding(
+            get: { workflow.conflictingRevision != nil },
+            set: { if !$0 { workflow.dismissConflict() } }
+        )
+    }
+
+    /// Unsaved edits without the image bytes. Changes to it start the recovery timer.
+    private var recoveryContent: ArticleRecoveryContent {
+        ArticleRecoveryContent(
+            text: currentSnapshot.draftText,
+            customSlug: slug.isCustom ? slug.value : nil,
+            selectedLanguage: didSelectLanguageManually ? language : nil,
+            allowLlmTranslation: allowLlmTranslation,
+            identity: workflow.identity,
+            photos: photoAttachments.map {
+                ArticleRecoveryContent.Photo(id: $0.id, alt: $0.alt, mediumID: $0.uploadedMediumID)
+            },
+            mediumURLs: workflow.mediumURLs
+        )
     }
 
     private var selectedLanguage: Binding<String> {
@@ -130,8 +174,6 @@ struct ArticleEditorView: View {
             }
         )
     }
-
-    private let availableLocales = ComposeLanguageCatalog.codes
 
     private var navigationTitle: String {
         if seed != nil {
@@ -152,31 +194,22 @@ struct ArticleEditorView: View {
                     draftLoadFailureView(for: draftLoadFailure)
                 } else if showPublishOptions {
                     PublishArticleOptionsView(
-                        slug: $slug,
+                        slug: editedSlug,
                         language: selectedLanguage,
                         allowLlmTranslation: $allowLlmTranslation,
-                        availableLocales: availableLocales,
+                        availableLocales: ComposeLanguageCatalog.codes,
                         showsSlug: !isEditingPublishedArticle,
                         actionTitle: isEditingPublishedArticle
                             ? NSLocalizedString("article.update", comment: "Update article")
                             : NSLocalizedString("article.publish", comment: "Publish"),
                         isPublishing: isPublishing,
                         isDisabled: isBusy,
-                        onCancel: {
-                            withAnimation(.snappy(duration: 0.28)) {
-                                showPublishOptions = false
-                            }
-                        },
+                        onCancel: { setPublishOptions(visible: false) },
                         onPublish: {
-                            Task {
-                                await publish()
-                            }
+                            perform { await publish() }
                         }
                     )
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .trailing).combined(with: .opacity)
-                    ))
+                    .transition(pageTransition(from: .trailing))
                 } else {
                     VStack(spacing: 0) {
                         Picker("", selection: $showPreview) {
@@ -205,6 +238,7 @@ struct ArticleEditorView: View {
                                         title: $title,
                                         tags: $tags,
                                         tagInput: $tagInput,
+                                        showsTitleHint: !hasValidTitle && hasContent,
                                         onTitleChange: handleTitleChange
                                     )
 
@@ -212,8 +246,7 @@ struct ArticleEditorView: View {
                                         attachments: $photoAttachments,
                                         isLoading: isLoadingPhotoAttachments,
                                         isUploading: isUploadingPhotoAttachments,
-                                        canAttachMedia: canAttachMedia,
-                                        requiresTitle: !hasValidTitle,
+                                        canAttachMedia: !isBusy,
                                         remainingPhotoCapacity: remainingPhotoCapacity,
                                         selectedItems: $selectedPhotoItems,
                                         onRemove: { id in
@@ -225,9 +258,7 @@ struct ArticleEditorView: View {
                                             editingPhotoAttachment = ArticlePhotoAttachmentEditorTarget(id: id)
                                         },
                                         onUpload: {
-                                            Task {
-                                                await uploadPhotoAttachments()
-                                            }
+                                            perform { await uploadPhotoAttachments() }
                                         }
                                     )
 
@@ -252,77 +283,52 @@ struct ArticleEditorView: View {
                             .scrollDismissesKeyboard(.interactively)
                         }
                     }
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .leading).combined(with: .opacity),
-                        removal: .move(edge: .leading).combined(with: .opacity)
-                    ))
+                    .transition(pageTransition(from: .leading))
                     .disabled(isBusy)
                 }
             }
             .background(Color(.systemGroupedBackground))
-            .animation(.snappy(duration: 0.28), value: showPublishOptions)
+            .animation(pageAnimation, value: showPublishOptions)
             .navigationTitle(showPublishOptions ? publishOptionsTitle : navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(
+                        NSLocalizedString("common.cancel", comment: "Cancel"),
+                        systemImage: showPublishOptions ? "chevron.backward" : "xmark"
+                    ) {
                         if showPublishOptions {
-                            withAnimation(.snappy(duration: 0.28)) {
-                                showPublishOptions = false
-                            }
+                            setPublishOptions(visible: false)
                         } else {
                             requestClose()
                         }
-                    } label: {
-                        Image(systemName: showPublishOptions ? "chevron.left" : "xmark")
                     }
-                    .accessibilityLabel(NSLocalizedString("common.cancel", comment: "Cancel"))
                     .disabled(isBusy)
                 }
                 if !showPublishOptions {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         if !isEditingPublishedArticle {
                             Button {
-                                Task {
-                                    await saveDraft()
-                                }
+                                perform { await saveDraft() }
                             } label: {
                                 if isSaving {
                                     ProgressView()
                                 } else {
-                                    Image(systemName: "tray.and.arrow.down")
+                                    Label(
+                                        NSLocalizedString("article.saveDraft", comment: "Save draft"),
+                                        systemImage: "tray.and.arrow.down"
+                                    )
                                 }
                             }
-                            .accessibilityLabel(NSLocalizedString("article.saveDraft", comment: "Save draft"))
                             .disabled(!canSaveDraft)
                         }
 
-                        Button {
-                            detectLanguageFromCurrentDraft()
-                            if isEditingPublishedArticle {
-                                withAnimation(.snappy(duration: 0.28)) {
-                                    showPublishOptions = true
-                                }
-                            } else if savedDraftId == nil {
-                                Task {
-                                    if case .saved = await saveDraft() {
-                                        withAnimation(.snappy(duration: 0.28)) {
-                                            showPublishOptions = true
-                                        }
-                                    }
-                                }
-                            } else {
-                                withAnimation(.snappy(duration: 0.28)) {
-                                    showPublishOptions = true
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "paperplane")
-                        }
-                        .accessibilityLabel(
+                        Button(
                             isEditingPublishedArticle
                                 ? NSLocalizedString("article.update", comment: "Update article")
-                                : NSLocalizedString("article.publish", comment: "Publish")
+                                : NSLocalizedString("article.publish", comment: "Publish"),
+                            systemImage: "paperplane",
+                            action: openPublishOptions
                         )
                         .disabled(!canOpenPublishOptions)
                     }
@@ -331,16 +337,64 @@ struct ArticleEditorView: View {
             .task {
                 await initialize()
             }
+            .onChange(of: recoveryContent) {
+                recovery.schedule { recoveryDraft }
+            }
+            .onChange(of: RecoveryAccount.currentID) {
+                // The app can start offline and learn later whose text this is.
+                guard recovery.isReady, recovery.accountID == nil else { return }
+                Task {
+                    await openRecovery()
+                    recovery.save(recoveryDraft)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    recovery.save(recoveryDraft)
+                }
+            }
+            .onDisappear {
+                // Closing with the X button or a swipe also has to bring a saved draft into the list.
+                if workflow.hasSaved, !didCallComplete {
+                    didCallComplete = true
+                    onComplete()
+                }
+            }
+            .modifier(
+                ComposeRecoveryOfferAlert(
+                    isOffered: recovery.offer != nil,
+                    restore: restoreRecoveredDraft,
+                    discard: { recovery.discardOffer(replacingWith: recoveryDraft) }
+                )
+            )
+            .confirmationDialog(
+                NSLocalizedString("article.conflict.title", comment: "The draft changed elsewhere"),
+                isPresented: showsConflict,
+                titleVisibility: .visible,
+                presenting: workflow.conflictingRevision
+            ) { revision in
+                Button(NSLocalizedString("article.conflict.copy", comment: "Save the local text as a new draft")) {
+                    perform { await saveConflictCopy() }
+                }
+                Button(
+                    NSLocalizedString("article.conflict.overwrite", comment: "Replace the newer version"),
+                    role: .destructive
+                ) {
+                    workflow.overwriteOnNextSave(revision: revision)
+                    perform { await saveDraft() }
+                }
+                Button(
+                    NSLocalizedString("article.conflict.reload", comment: "Drop the local text for the newer version"),
+                    role: .destructive
+                ) {
+                    perform { await reloadConflictingDraft() }
+                }
+                Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {}
+            } message: { _ in
+                Text(NSLocalizedString("article.conflict.message", comment: "Explains the draft conflict choices"))
+            }
             .onChange(of: selectedPhotoItems) { _, newItems in
                 guard !newItems.isEmpty else { return }
-                guard hasValidTitle else {
-                    selectedPhotoItems = []
-                    errorMessage = NSLocalizedString(
-                        "article.photos.titleRequired",
-                        comment: "Article title required before adding photos"
-                    )
-                    return
-                }
                 selectedPhotoItems = []
                 Task {
                     await loadPhotoAttachments(from: newItems)
@@ -373,10 +427,9 @@ struct ArticleEditorView: View {
             ) {
                 if !isEditingPublishedArticle && canSaveDraft && photoAttachments.isEmpty {
                     Button(NSLocalizedString("article.discard.saveAndClose", comment: "Save draft and close")) {
-                        Task {
+                        perform {
                             if case .saved = await saveDraft() {
-                                onComplete()
-                                dismiss()
+                                complete()
                             }
                         }
                     }
@@ -391,6 +444,7 @@ struct ArticleEditorView: View {
                     NSLocalizedString("article.discard.action", comment: "Discard article changes"),
                     role: .destructive
                 ) {
+                    recovery.finish()
                     dismiss()
                 }
                 Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {}
@@ -410,6 +464,25 @@ struct ArticleEditorView: View {
         isEditingPublishedArticle
             ? NSLocalizedString("article.updateOptions", comment: "Update article options")
             : NSLocalizedString("article.publishOptions", comment: "Publish article options")
+    }
+
+    private func setPublishOptions(visible: Bool) {
+        withAnimation(pageAnimation) {
+            showPublishOptions = visible
+        }
+    }
+
+    private func openPublishOptions() {
+        detectLanguageFromCurrentDraft()
+        guard !isEditingPublishedArticle, !workflow.hasStoredDraft else {
+            setPublishOptions(visible: true)
+            return
+        }
+        perform {
+            if case .saved = await saveDraft() {
+                setPublishOptions(visible: true)
+            }
+        }
     }
 
     private func draftLoadFailureView(for failure: ArticleDraftLoadFailure) -> some View {
@@ -446,48 +519,138 @@ struct ArticleEditorView: View {
     }
 
     private func initialize() async {
+        guard !recovery.isReady else { return }
         draftLoadFailure = nil
         if let seed {
             initialize(with: seed)
-            return
+        } else if let draftId {
+            isLoading = true
+            defer { isLoading = false }
+            do {
+                guard let text = try await workflow.load(id: draftId) else {
+                    draftLoadFailure = .notFound
+                    return
+                }
+                show(text)
+            } catch {
+                draftLoadFailure = .failed
+                return
+            }
         }
+        recordCurrentBaseline()
+        await openRecovery()
+        if let seed {
+            await workflow.loadPublishedMedia(articleID: seed.articleId, content: seed.content)
+        }
+    }
 
-        guard let draftId else {
-            recordCurrentBaseline()
+    private func show(_ text: ArticleDraftText) {
+        title = text.title
+        content = text.content
+        tags = text.tags
+        tagInput = ""
+        slug.titleDidChange(text.title)
+        detectLanguageFromCurrentDraft()
+    }
+
+    private var recoveryContext: RecoveryDraftKey.Context {
+        if let seed {
+            return .publishedArticle(id: seed.articleId)
+        }
+        return draftId.map { .articleDraft(id: $0) } ?? .newArticle
+    }
+
+    private func openRecovery() async {
+        await recovery.open(accountID: RecoveryAccount.currentID, context: recoveryContext)
+    }
+
+    private var recoveryDraft: RecoveryDraft<ArticleRecoveryContent>? {
+        guard hasChanges else { return nil }
+        return RecoveryDraft(
+            content: recoveryContent,
+            images: Dictionary(uniqueKeysWithValues: photoAttachments.map { ($0.id, $0.data) })
+        )
+    }
+
+    /// Saves and waits for it, right before a request that must not be repeated blindly.
+    private func storeRecoveryDraft() async {
+        await recovery.store(recoveryDraft)
+    }
+
+    private func restoreRecoveredDraft() {
+        isLoadingPhotoAttachments = true
+        Task {
+            defer { isLoadingPhotoAttachments = false }
+            await recovery.restore { content, photos in
+                if let language = content.selectedLanguage {
+                    selectedLanguage.wrappedValue = language
+                }
+                if let customSlug = content.customSlug {
+                    slug.edit(customSlug)
+                }
+                allowLlmTranslation = content.allowLlmTranslation
+                workflow.restore(content.identity, mediumURLs: content.mediumURLs)
+                photoAttachments = photos
+                show(content.text)
+            }
+        }
+    }
+
+    /// Runs what the person just asked for, tied to the account this editor was opened with.
+    private func perform(_ action: @escaping @MainActor () async -> Void) {
+        if let accountID = recovery.accountID, RecoveryAccount.currentID != accountID {
+            errorMessage = ArticleErrorMessage.message(for: ServiceResponseError.notAuthenticated)
             return
         }
+        let binding = AuthRequestCredentialBinding.currentSession()
+        Task {
+            await AuthRequestCredentialBinding.$current.withValue(binding, operation: action)
+        }
+    }
+
+    private func complete() {
+        recovery.finish()
+        didCallComplete = true
+        onComplete()
+        dismiss()
+    }
+
+    private func saveConflictCopy() async {
+        isSaving = true
+        defer { isSaving = false }
+        let snapshot = currentSnapshot
+        let copy = await workflow.saveCopy(snapshot.draftText, beforeSending: storeRecoveryDraft)
+        switch copy.response {
+        case .success:
+            commitSave(of: snapshot)
+            if !copy.hasAllImages {
+                errorMessage = NSLocalizedString(
+                    "article.conflict.copyImagesFailed",
+                    comment: "Some images are missing from the copied draft"
+                )
+            }
+        case let .failure(message):
+            errorMessage = message
+        case .conflict:
+            break
+        }
+    }
+
+    private func reloadConflictingDraft() async {
+        guard let id = workflow.storedDraftID else { return }
         isLoading = true
         defer { isLoading = false }
-
         do {
-            let response = try await apolloClient.fetch(query: HackersPub.ArticleDraftQuery(id: draftId), cachePolicy: .networkOnly)
-            switch ArticleDraftLoadOutcome.resolve(
-                hasResponseErrors: response.errors?.isEmpty == false,
-                hasDraft: response.data?.articleDraft != nil
-            ) {
-            case .failed:
-                draftLoadFailure = .failed
-                return
-            case .notFound:
-                draftLoadFailure = .notFound
-                return
-            case .loaded:
-                break
-            }
-            guard let draft = response.data?.articleDraft else {
-                draftLoadFailure = .failed
+            guard let text = try await workflow.load(id: id) else {
+                errorMessage = NSLocalizedString("article.draft.notFound", comment: "Article draft not found")
                 return
             }
-            title = draft.title
-            content = draft.content
-            tags = draft.tags
-            savedDraftId = draft.id
-            savedDraftUUID = draft.uuid
-            slug = Self.generateSlug(draft.title)
-            detectLanguageFromCurrentDraft()
+            show(text)
+            photoAttachments = []
             recordCurrentBaseline()
+            recovery.save(nil)
         } catch {
-            draftLoadFailure = .failed
+            errorMessage = ArticleErrorMessage.message(for: error)
         }
     }
 
@@ -495,9 +658,7 @@ struct ArticleEditorView: View {
         title = seed.title
         content = seed.content
         tags = seed.tags
-        savedDraftId = nil
-        savedDraftUUID = nil
-        slug = Self.generateSlug(seed.title)
+        slug.titleDidChange(seed.title)
         if let seedLanguage = seed.language, !seedLanguage.isEmpty {
             language = seedLanguage
             didSelectLanguageManually = true
@@ -507,7 +668,6 @@ struct ArticleEditorView: View {
         if let seedAllowLlmTranslation = seed.allowLlmTranslation {
             allowLlmTranslation = seedAllowLlmTranslation
         }
-        recordCurrentBaseline()
     }
 
     @discardableResult
@@ -517,14 +677,13 @@ struct ArticleEditorView: View {
             : operationGate.canStartSaveDraft
         guard canStart else { return .blocked }
         let submittedSnapshot = currentSnapshot
-        let submittedDraftID = savedDraftId
         let outcome = await mutationCoordinator.save(
             snapshot: submittedSnapshot,
             currentSnapshot: { self.currentSnapshot },
             operation: {
                 isSaving = true
                 defer { isSaving = false }
-                return await requestSaveDraft(snapshot: submittedSnapshot, draftID: submittedDraftID)
+                return await workflow.save(submittedSnapshot.draftText, beforeSending: storeRecoveryDraft)
             }
         )
         return applySaveOutcome(outcome, snapshot: submittedSnapshot)
@@ -532,29 +691,16 @@ struct ArticleEditorView: View {
 
     @discardableResult
     private func ensureDraftForMedia() async -> String? {
-        guard case .ready = ArticleMediaDraftPreparation.prepare(
-            title: title,
-            content: content
-        ) else {
-            errorMessage = NSLocalizedString(
-                "article.photos.titleRequired",
-                comment: "Article title required before adding photos"
-            )
-            return nil
-        }
-        if let savedDraftUUID {
-            return savedDraftUUID
+        if workflow.hasStoredDraft {
+            return workflow.identity.uuid
         }
         switch await saveDraft(allowDuringPhotoUpload: true) {
         case .saved:
-            if savedDraftUUID == nil {
-                errorMessage = NSLocalizedString("article.saveFailed", comment: "Article save failed")
-            }
-            return savedDraftUUID
+            return workflow.identity.uuid
         case .blocked:
             errorMessage = NSLocalizedString("article.saveFailed", comment: "Article save failed")
             return nil
-        case .stale, .failed:
+        case .stale, .conflict, .failed:
             return nil
         }
     }
@@ -566,26 +712,28 @@ struct ArticleEditorView: View {
             return
         }
         let submittedSnapshot = currentSnapshot
-        let submittedDraftID = savedDraftId
         let outcome = await mutationCoordinator.publish(
             snapshot: submittedSnapshot,
             currentSnapshot: { self.currentSnapshot },
             saveDraft: {
                 isPublishing = true
-                return await requestSaveDraft(snapshot: submittedSnapshot, draftID: submittedDraftID)
+                return await workflow.save(submittedSnapshot.draftText, beforeSending: storeRecoveryDraft)
             },
-            publishDraft: { draftID in
+            publishDraft: { draft in
                 defer { isPublishing = false }
-                return await requestPublishDraft(id: draftID, snapshot: submittedSnapshot)
+                return await workflow.publish(
+                    draft,
+                    snapshot: submittedSnapshot,
+                    beforeSending: storeRecoveryDraft
+                )
             }
         )
 
         switch outcome {
         case .blocked:
             return
-        case let .stale(response):
+        case .stale:
             isPublishing = false
-            applySavedDraftIdentity(from: response)
             errorMessage = NSLocalizedString(
                 "article.error.changedDuringOperation",
                 comment: "Article changed during operation"
@@ -593,15 +741,14 @@ struct ArticleEditorView: View {
         case let .current(response):
             isPublishing = false
             switch response {
-            case let .published(savedDraft):
-                applySavedDraftIdentity(savedDraft)
+            case .published:
                 NotificationCenter.default.post(name: Notification.Name("RefreshTimeline"), object: nil)
-                onComplete()
-                dismiss()
+                complete()
             case let .failed(message):
                 errorMessage = message
-            case let .staleAfterSave(savedDraft):
-                applySavedDraftIdentity(savedDraft)
+            case .conflict:
+                break // The conflict dialog asks what to do.
+            case .staleAfterSave:
                 errorMessage = NSLocalizedString(
                     "article.error.changedDuringOperation",
                     comment: "Article changed during operation"
@@ -638,70 +785,12 @@ struct ArticleEditorView: View {
             switch response {
             case .success:
                 NotificationCenter.default.post(name: Notification.Name("RefreshTimeline"), object: nil)
-                onComplete()
-                dismiss()
+                complete()
             case let .failure(message):
                 errorMessage = message
+            case .conflict:
+                break // Published articles have no revisions.
             }
-        }
-    }
-
-    private func requestSaveDraft(
-        snapshot: ArticleEditorSnapshot,
-        draftID: String?
-    ) async -> ArticleMutationResponse<ArticleSavedDraft> {
-        do {
-            let response = try await apolloClient.perform(
-                mutation: HackersPub.SaveArticleDraftMutation(
-                    title: snapshot.title,
-                    content: snapshot.content,
-                    tags: snapshot.tags,
-                    id: draftID.map(GraphQLNullable.some) ?? .none,
-                    uuid: .none,
-                    revision: .none
-                )
-            )
-            if let error = response.errors?.first {
-                return .failure(error.localizedDescription)
-            }
-            if let payload = response.data?.saveArticleDraft.asSaveArticleDraftPayload {
-                return .success(ArticleSavedDraft(id: payload.draft.id, uuid: payload.draft.uuid))
-            }
-            if let invalid = response.data?.saveArticleDraft.asInvalidInputError {
-                return .failure(ArticleInvalidInputMessage.localizedMessage(for: invalid.inputPath))
-            }
-            return .failure(NSLocalizedString("article.saveFailed", comment: "Article save failed"))
-        } catch {
-            return .failure(error.localizedDescription)
-        }
-    }
-
-    private func requestPublishDraft(
-        id: String,
-        snapshot: ArticleEditorSnapshot
-    ) async -> ArticleMutationResponse<Void> {
-        do {
-            let response = try await apolloClient.perform(
-                mutation: HackersPub.PublishArticleDraftMutation(
-                    id: id,
-                    slug: snapshot.slug,
-                    language: snapshot.language,
-                    allowLlmTranslation: .some(snapshot.allowLlmTranslation),
-                    revision: .none
-                )
-            )
-            if let error = response.errors?.first {
-                return .failure(error.localizedDescription)
-            }
-            if response.data?.publishArticleDraft.asPublishArticleDraftPayload?.article != nil {
-                return .success(())
-            }
-            if let invalid = response.data?.publishArticleDraft.asInvalidInputError {
-                return .failure(ArticleInvalidInputMessage.localizedMessage(for: invalid.inputPath))
-            }
-            return .failure(NSLocalizedString("article.publishFailed", comment: "Article publish failed"))
-        } catch {
-            return .failure(error.localizedDescription)
         }
     }
 
@@ -722,7 +811,7 @@ struct ArticleEditorView: View {
                 )
             )
             if let error = response.errors?.first {
-                return .failure(error.localizedDescription)
+                return .failure(ArticleErrorMessage.message(for: error))
             }
             if response.data?.updateArticle.asUpdateArticlePayload?.article != nil {
                 return .success(())
@@ -732,7 +821,7 @@ struct ArticleEditorView: View {
             }
             return .failure(NSLocalizedString("article.updateFailed", comment: "Article update failed"))
         } catch {
-            return .failure(error.localizedDescription)
+            return .failure(ArticleErrorMessage.message(for: error))
         }
     }
 
@@ -743,10 +832,7 @@ struct ArticleEditorView: View {
         switch outcome {
         case .blocked:
             return .blocked
-        case let .stale(response):
-            if case let .success(savedDraft) = response {
-                applySavedDraftIdentity(savedDraft)
-            }
+        case .stale:
             errorMessage = NSLocalizedString(
                 "article.error.changedDuringOperation",
                 comment: "Article changed during operation"
@@ -755,30 +841,26 @@ struct ArticleEditorView: View {
         case let .current(response):
             switch response {
             case let .success(savedDraft):
-                applySavedDraftIdentity(savedDraft)
-                tags = snapshot.tags
-                tagInput = ""
-                recordPersistedDraftBaseline(snapshot)
+                commitSave(of: snapshot)
                 return .saved(savedDraft.id)
             case let .failure(message):
                 errorMessage = message
                 return .failed
+            case .conflict:
+                return .conflict
             }
         }
     }
 
-    private func applySavedDraftIdentity(_ savedDraft: ArticleSavedDraft) {
-        savedDraftId = savedDraft.id
-        savedDraftUUID = savedDraft.uuid
-    }
-
-    private func applySavedDraftIdentity(from response: ArticlePublishWorkflowResponse) {
-        switch response {
-        case let .published(savedDraft), let .staleAfterSave(savedDraft):
-            applySavedDraftIdentity(savedDraft)
-        case .failed:
-            break
+    /// What was saved no longer needs a recovery file. Later edits belong to the stored draft.
+    private func commitSave(of snapshot: ArticleEditorSnapshot) {
+        tags = snapshot.tags
+        tagInput = ""
+        recordPersistedDraftBaseline(snapshot)
+        if let id = workflow.identity.id {
+            recovery.move(to: .articleDraft(id: id))
         }
+        recovery.save(recoveryDraft)
     }
 
     private func recordCurrentBaseline() {
@@ -805,44 +887,26 @@ struct ArticleEditorView: View {
         if hasChanges {
             showDiscardConfirmation = true
         } else {
+            recovery.finish()
             dismiss()
         }
     }
 
     private func handleTitleChange(_ newValue: String) {
-        slug = Self.generateSlug(newValue)
+        slug.titleDidChange(newValue)
         detectLanguageFromCurrentDraft()
     }
 
     private func detectLanguageFromCurrentDraft() {
         guard !didSelectLanguageManually else { return }
-        let text = [title, content]
-            .joined(separator: "\n\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        guard let languageCode = recognizer.dominantLanguage?.rawValue else { return }
-        if availableLocales.contains(languageCode) {
-            language = languageCode
-        } else {
-            let baseLanguage = String(languageCode.prefix(2))
-            if availableLocales.contains(baseLanguage) {
-                language = baseLanguage
-            }
+        if let detected = ComposeLanguageDetector.detect(in: title + "\n\n" + content) {
+            language = detected
         }
     }
 
     private func loadPhotoAttachments(from items: [PhotosPickerItem]) async {
         defer { selectedPhotoItems = [] }
         guard photoUploadCoordinator.requestAttachmentMutation() else { return }
-        guard hasValidTitle else {
-            errorMessage = NSLocalizedString(
-                "article.photos.titleRequired",
-                comment: "Article title required before adding photos"
-            )
-            return
-        }
         let capacity = remainingPhotoCapacity
         guard capacity > 0 else { return }
 
@@ -851,14 +915,13 @@ struct ArticleEditorView: View {
 
         for item in items.prefix(capacity) {
             do {
-                guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = ImagePayloadPolicy.decodedThumbnail(from: data)
-                else {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
                     throw MediumUploadError.invalidImage
                 }
-                photoAttachments.append(ArticlePhotoAttachment(data: data, image: image))
+                let photo = try await PreparedPhoto.prepare(data)
+                photoAttachments.append(ArticlePhotoAttachment(data: photo.data, image: photo.thumbnail))
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = ArticleErrorMessage.message(for: error)
             }
         }
     }
@@ -873,14 +936,9 @@ struct ArticleEditorView: View {
         }
     }
 
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func performPhotoUploadAttachments() async {
-        let draftId: String?
-        if isEditingPublishedArticle {
-            draftId = nil
-        } else {
-            draftId = await ensureDraftForMedia()
-            guard draftId != nil else { return }
+        if !isEditingPublishedArticle {
+            guard await ensureDraftForMedia() != nil else { return }
         }
 
         do {
@@ -898,35 +956,18 @@ struct ArticleEditorView: View {
                         }
                     },
                     upload: { data in
-                        try await MediumUploadService.shared.uploadImageData(data).id
+                        let medium = try await MediumUploadService.shared.uploadImageData(data)
+                        workflow.didUpload(medium)
+                        return medium.id
                     }
                 )
                 let key = mediumID
-                if let draftId {
-                    let attachedKey: String
-                    let response = try await apolloClient.perform(
-                        mutation: HackersPub.AttachArticleDraftMediumMutation(
-                            draftId: draftId,
-                            mediumId: mediumID,
-                            key: .some(key)
-                        )
-                    )
-                    if let error = response.errors?.first {
-                        throw MediumUploadError.server(error.localizedDescription)
-                    }
-                    if response.data?.attachArticleDraftMedium.asAttachArticleDraftMediumPayload != nil {
-                        attachedKey = key
-                    } else if let invalid = response.data?.attachArticleDraftMedium.asInvalidInputError {
-                        throw MediumUploadError.invalidInput(invalid.inputPath)
-                    } else if response.data?.attachArticleDraftMedium.asNotAuthenticatedError != nil {
-                        throw MediumUploadError.notAuthenticated
-                    } else {
-                        throw MediumUploadError.missingPayload("attach")
-                    }
-                    insertMarkdownImage(alt: attachment.alt, key: attachedKey)
+                if !isEditingPublishedArticle {
+                    try await workflow.attachMedium(mediumID, key: key)
+                    insertMarkdownImage(alt: attachment.alt, key: key)
                 } else {
                     guard let target = seed?.publishedArticleTarget else {
-                        throw MediumUploadError.missingPayload("article source")
+                        throw MediumUploadError.missingPayload(.articleSource)
                     }
                     try await attachPublishedArticleMedium(
                         target: target,
@@ -944,7 +985,7 @@ struct ArticleEditorView: View {
         } catch let MediumUploadError.invalidInput(inputPath) {
             errorMessage = ArticlePhotoAttachErrorMessage.localizedMessage(for: inputPath)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = ArticleErrorMessage.message(for: error)
         }
     }
 
@@ -961,7 +1002,7 @@ struct ArticleEditorView: View {
         detectLanguageFromCurrentDraft()
     }
 
-    static func generateSlug(_ title: String) -> String {
+    nonisolated static func generateSlug(_ title: String) -> String {
         title
             .lowercased()
             .replacingOccurrences(of: "[^\\p{L}\\p{N}\\s-]", with: "", options: .regularExpression)
