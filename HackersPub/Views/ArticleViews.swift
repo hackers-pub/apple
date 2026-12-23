@@ -2,62 +2,6 @@
 import Foundation
 import SwiftUI
 
-struct ArticleTOCItem: Identifiable, Hashable, Sendable {
-    let id: String
-    let title: String
-    let level: Int
-    let children: [ArticleTOCItem]
-
-    var allIDs: [String] {
-        [id] + children.flatMap(\.allIDs)
-    }
-}
-
-enum ArticleTOCParser {
-    static func parse(_ json: HackersPub.JSON) -> [ArticleTOCItem] {
-        if let root = normalize(json.value) as? [[String: Any]] {
-            return root.compactMap(parseItem)
-        }
-        return []
-    }
-
-    static func parse(_ json: String) -> [ArticleTOCItem] {
-        guard let data = json.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-        else {
-            return []
-        }
-        return root.compactMap(parseItem)
-    }
-
-    private static func normalize(_ value: Any) -> Any {
-        if let dictionary = value as? [String: Any] {
-            return dictionary.mapValues(normalize)
-        }
-        if let dictionary = value as? [AnyHashable: Any] {
-            let pairs: [(String, Any)] = dictionary.map { key, value in
-                (String(describing: key.base), normalize(value))
-            }
-            return [String: Any](uniqueKeysWithValues: pairs)
-        }
-        if let array = value as? [Any] {
-            return array.map(normalize)
-        }
-        return value
-    }
-
-    private static func parseItem(_ value: [String: Any]) -> ArticleTOCItem? {
-        guard let id = value["id"] as? String,
-              let title = value["title"] as? String
-        else {
-            return nil
-        }
-        let level = value["level"] as? Int ?? 1
-        let children = (value["children"] as? [[String: Any]] ?? []).compactMap(parseItem)
-        return ArticleTOCItem(id: id, title: title, level: level, children: children)
-    }
-}
-
 struct ArticleSummaryCard<P: PostProtocol>: View {
     let post: P
     let onRead: () -> Void
@@ -130,7 +74,7 @@ struct ArticleTOCPanel: View {
                     .font(.headline)
 
                 // Not identified by heading ID, or scrolling to a heading would find its entry.
-                ForEach(flatten(items), id: \.self) { item in
+                ForEach(items, id: \.self) { item in
                     Button {
                         onSelect(item.id)
                     } label: {
@@ -139,7 +83,8 @@ struct ArticleTOCPanel: View {
                             .foregroundStyle(.blue)
                             .lineLimit(2)
                             .padding(.leading, CGFloat(max(0, item.level - 1)) * 12)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -150,10 +95,6 @@ struct ArticleTOCPanel: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
     }
-
-    private func flatten(_ items: [ArticleTOCItem]) -> [ArticleTOCItem] {
-        items.flatMap { [$0] + flatten($0.children) }
-    }
 }
 
 struct ArticleContentPane: View {
@@ -162,15 +103,26 @@ struct ArticleContentPane: View {
     let media: [MediaItem]
     let onAnchorSelected: (String) -> Void
 
-    var contents: ArticleTOCPanel {
-        ArticleTOCPanel(items: toc, onSelect: onAnchorSelected)
-    }
+    @State private var headingsArePlaced = false
+    /// The entry tapped before the article below had loaded.
+    @State private var waitingEntry: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            contents
+            ArticleTOCPanel(items: toc) { id in
+                if headingsArePlaced {
+                    onAnchorSelected(id)
+                } else {
+                    waitingEntry = id
+                }
+            }
 
-            ArticleContentDocumentView(html: html, media: media, anchorIDs: Set(toc.flatMap(\.allIDs)))
+            ArticleContentDocumentView(html: html, media: media, anchorIDs: Set(toc.map(\.id))) { arePlaced in
+                headingsArePlaced = arePlaced
+                guard arePlaced, let entry = waitingEntry else { return }
+                waitingEntry = nil
+                onAnchorSelected(entry)
+            }
         }
     }
 }

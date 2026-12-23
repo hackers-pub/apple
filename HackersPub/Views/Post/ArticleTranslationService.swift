@@ -5,7 +5,6 @@ struct ArticleTranslation: Equatable, Sendable {
     let language: String
     let title: String
     let content: String
-    let toc: [ArticleTOCItem]
     /// While this is set, `title` and `content` are still the original's.
     let isInProgress: Bool
 }
@@ -84,7 +83,6 @@ struct ArticleTranslationService {
                 language: content.language,
                 title: content.title,
                 content: content.content,
-                toc: ArticleTOCParser.parse(content.toc),
                 isInProgress: content.beingTranslated
             )
         }

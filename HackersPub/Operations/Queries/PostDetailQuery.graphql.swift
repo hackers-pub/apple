@@ -9,7 +9,7 @@ public extension HackersPub {
     public static let operationName: String = "PostDetailQuery"
     public static let operationDocument: ApolloAPI.OperationDocument = .init(
       definition: .init(
-        #"query PostDetailQuery($id: ID!, $repliesAfter: String) { node(id: $id) { __typename ... on Post { ...PostFields replyTarget { __typename ...PostFields } reactionDetails: reactionGroups { __typename ... on EmojiReactionGroup { emoji reactors(first: 20) { __typename edges { __typename node { __typename ...ActorFields } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } totalCount viewerHasReacted } } ... on CustomEmojiReactionGroup { customEmoji { __typename id name imageUrl } reactors(first: 20) { __typename edges { __typename node { __typename ...ActorFields } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } totalCount viewerHasReacted } } } replies(first: 20, after: $repliesAfter) { __typename edges { __typename cursor node { __typename ...PostFields } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } } } ... on Article { uuid sourceId slug language allowLlmTranslation tags contents { __typename id language title content rawContent summary toc beingTranslated originalLanguage url } } } }"#,
+        #"query PostDetailQuery($id: ID!, $repliesAfter: String) { node(id: $id) { __typename ... on Post { ...PostFields replyTarget { __typename ...PostFields } reactionDetails: reactionGroups { __typename ... on EmojiReactionGroup { emoji reactors(first: 20) { __typename edges { __typename node { __typename ...ActorFields } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } totalCount viewerHasReacted } } ... on CustomEmojiReactionGroup { customEmoji { __typename id name imageUrl } reactors(first: 20) { __typename edges { __typename node { __typename ...ActorFields } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } totalCount viewerHasReacted } } } replies(first: 20, after: $repliesAfter) { __typename edges { __typename cursor node { __typename ...PostFields } } pageInfo { __typename hasPreviousPage hasNextPage startCursor endCursor } } } ... on Article { uuid sourceId slug language allowLlmTranslation tags contents { __typename id language title content rawContent summary beingTranslated originalLanguage url } } } }"#,
         fragments: [ActorFields.self, PollFields.self, PostCoreFields.self, PostFields.self, PostMediumFields.self, QuotedPostFields.self]
       ))
 
@@ -997,7 +997,6 @@ public extension HackersPub {
               .field("content", HackersPub.HTML.self),
               .field("rawContent", HackersPub.Markdown.self),
               .field("summary", String?.self),
-              .field("toc", HackersPub.JSON.self),
               .field("beingTranslated", Bool.self),
               .field("originalLanguage", HackersPub.Locale?.self),
               .field("url", HackersPub.URL.self),
@@ -1017,8 +1016,6 @@ public extension HackersPub {
             public var rawContent: HackersPub.Markdown { __data["rawContent"] }
             /// `null` when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither its author nor a moderator.  Otherwise the LLM-generated summary for this language version: `null` until generation completes or the result is discarded. A non-`null` `summaryStarted` indicates queued, running, retrying, or failed work.
             public var summary: String? { __data["summary"] }
-            /// Table of contents for the article content.  Empty when the article is censored, or its author is hidden by a moderation sanction, and the viewer is neither the author nor a moderator.
-            public var toc: HackersPub.JSON { __data["toc"] }
             /// Whether an LLM translation into this language is currently in progress. When `true`, the content may be incomplete.
             public var beingTranslated: Bool { __data["beingTranslated"] }
             /// The source language this content was translated from. Non-null for every translated version, whether human-written or automatic; `null` for the original content.

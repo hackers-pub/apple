@@ -11,10 +11,12 @@ struct PostDetailArticle: View {
     @Environment(ExternalURLRouter.self) private var externalURLRouter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var translation = ArticleTranslationModel()
+    @State private var contents = ArticleContentsList()
     @State private var isEditing = false
 
     var body: some View {
         let translated = translation.visibleTranslation
+        let html = translated?.content ?? post.content
 
         VStack(alignment: .leading, spacing: 16) {
             if let title = translated?.title ?? post.name {
@@ -31,21 +33,11 @@ struct PostDetailArticle: View {
                 contentID: post.id
             ) {
                 ArticleContentPane(
-                    html: translated?.content ?? post.content,
-                    toc: translated?.toc ?? originalTOC,
+                    html: html,
+                    toc: isLocal ? contents.items(in: html) : [],
                     media: MediaItem.items(from: post.media),
                     onAnchorSelected: scrollToSection
                 )
-            }
-
-            // The server translates only articles written here.
-            if article?.sourceId != nil {
-                ArticleTranslationControl(
-                    model: translation,
-                    articleID: post.id,
-                    originalLanguage: originalContent?.language
-                )
-                .font(.caption)
             }
 
             ViewThatFits(in: .horizontal) {
@@ -54,6 +46,7 @@ struct PostDetailArticle: View {
             }
             .labelStyle(.minimumHitTarget)
             .font(.caption)
+            .modifier(ArticleTranslationSupport(model: translation, articleID: post.id))
         }
         .onChange(of: article) {
             translation.reset()
@@ -67,6 +60,15 @@ struct PostDetailArticle: View {
 
     @ViewBuilder
     private var controls: some View {
+        // The server translates only articles written here.
+        if isLocal {
+            ArticleTranslationControl(
+                model: translation,
+                articleID: post.id,
+                originalLanguage: originalContent?.language
+            )
+        }
+
         if let url = post.resolvedShareURL {
             Button(NSLocalizedString("article.readOnWeb", comment: "Read on web"), systemImage: "safari") {
                 externalURLRouter.open(url)
@@ -84,8 +86,8 @@ struct PostDetailArticle: View {
         article?.original(of: post)
     }
 
-    private var originalTOC: [ArticleTOCItem] {
-        originalContent.map { ArticleTOCParser.parse($0.toc) } ?? []
+    private var isLocal: Bool {
+        article?.sourceId != nil
     }
 
     /// `nil` unless the viewer wrote the article here.

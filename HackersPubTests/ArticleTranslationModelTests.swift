@@ -56,7 +56,7 @@ private final class TranslationServer {
 }
 
 private func version(_ language: String, inProgress: Bool = false) -> Result<ArticleTranslation?, any Error> {
-    .success(ArticleTranslation(language: language, title: language, content: "", toc: [], isInProgress: inProgress))
+    .success(ArticleTranslation(language: language, title: language, content: "", isInProgress: inProgress))
 }
 
 @MainActor
@@ -280,7 +280,12 @@ struct ArticleTranslationModelTests {
     func theControlStopsAndRestartsTheWait() async throws {
         server.answers = [version("ko", inProgress: true)]
         let model = ArticleTranslationModel(service: server.service)
-        let control = ArticleTranslationControl(model: model, articleID: "article", originalLanguage: "en")
+        // As on the article screen, where the layout can swap one copy of the control for another.
+        let control = ViewThatFits(in: .horizontal) {
+            HStack { ArticleTranslationControl(model: model, articleID: "article", originalLanguage: "en") }
+            VStack { ArticleTranslationControl(model: model, articleID: "article", originalLanguage: "en") }
+        }
+        .modifier(ArticleTranslationSupport(model: model, articleID: "article"))
         let host = RendererViewHost(control)
         defer { host.close() }
         try await Task.sleep(for: .milliseconds(100))

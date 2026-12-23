@@ -103,6 +103,8 @@ struct HTMLContentView: View {
     var readMoreText: String? = nil
     /// Headings that a surrounding `ScrollViewReader` can scroll to by ID.
     var anchorIDs: Set<String> = []
+    /// Tells whether the headings are in place yet.
+    var onAnchorsPlaced: ((Bool) -> Void)?
     @State private var anchors: [HTMLWebAnchor] = []
     @State private var richContentState = HTMLContentReloadState()
     @State private var lightweightTextHeight: CGFloat = 0
@@ -196,6 +198,10 @@ struct HTMLContentView: View {
                 .onChange(of: html) { _, newHTML in
                     richContentState.beginRendering(html: newHTML)
                     anchors = []
+                }
+                .onChange(of: anchors.isEmpty) { _, isEmpty in
+                    // A new heading can be scrolled to only after this update.
+                    Task { onAnchorsPlaced?(!isEmpty) }
                 }
             } else if plan.rendererKind == .interactiveText {
                 Group {
@@ -340,13 +346,15 @@ struct ArticleContentDocumentView: View {
     let html: String
     let media: [MediaItem]
     var anchorIDs: Set<String> = []
+    var onAnchorsPlaced: ((Bool) -> Void)?
 
     var body: some View {
         HTMLContentView(
             html: html,
             media: media,
             renderingContext: .document,
-            anchorIDs: anchorIDs
+            anchorIDs: anchorIDs,
+            onAnchorsPlaced: onAnchorsPlaced
         )
     }
 }

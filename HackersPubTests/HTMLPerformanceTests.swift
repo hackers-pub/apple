@@ -27,7 +27,7 @@ struct HTMLPerformanceTests {
             "<h2 id=\"s\(index)\">Heading \(index)</h2>"
                 + String(repeating: "<p>Paragraph of an article that wraps over a few lines on a phone.</p>", count: 8)
         }
-        let toc = (0 ..< 20).map { ArticleTOCItem(id: "s\($0)", title: "Heading \($0)", level: 1, children: []) }
+        let toc = (0 ..< 20).map { ArticleTOCItem(id: "s\($0)", title: "Heading \($0)", level: 1) }
         let clock = ContinuousClock()
         let start = clock.now
         let host = RendererViewHost(

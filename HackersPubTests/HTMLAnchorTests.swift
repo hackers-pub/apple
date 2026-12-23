@@ -28,7 +28,7 @@ struct HTMLAnchorTests {
     func voiceOverReachesContentsEntriesAsButtons() async throws {
         var selected: [String] = []
         let host = RendererViewHost(
-            ArticleTOCPanel(items: [ArticleTOCItem(id: "s1", title: "First heading", level: 1, children: [])]) {
+            ArticleTOCPanel(items: [ArticleTOCItem(id: "s1", title: "First heading", level: 1)]) {
                 selected.append($0)
             }
         )
@@ -45,21 +45,13 @@ struct HTMLAnchorTests {
         #expect(selected == ["s1"])
     }
 
-    private func accessibilityElement(labeled label: String, in root: NSObject, depth: Int = 0) -> NSObject? {
-        if root.isAccessibilityElement, root.accessibilityLabel == label { return root }
-        guard depth < 40 else { return nil }
-        let elements = (root.accessibilityElements ?? []).compactMap { $0 as? NSObject }
-        let children = elements + ((root as? UIView)?.subviews ?? [])
-        return children.lazy.compactMap { accessibilityElement(labeled: label, in: $0, depth: depth + 1) }.first
-    }
-
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
     func contentsFootnotesAndBackLinksLandOnTheirTargets(_ direction: LayoutDirection) async throws {
         let article = try await ArticlePage(direction: direction)
         defer { article.host.close() }
 
         for index in [7, 2, 11] {
-            try article.selectContentsEntry(index)
+            try await article.pressContentsEntry(index)
             try await article.expectTop(of: "s\(index)")
         }
         // Down to the note and back up to where it was cited.
@@ -68,6 +60,22 @@ struct HTMLAnchorTests {
         try await article.follow(linkID: "back")
         try await article.expectTop(of: "ref")
     }
+
+    @Test
+    func contentsEntryPressedWhileTheArticleLoadsStillLands() async throws {
+        let article = try await ArticlePage(direction: .leftToRight, pressedWhileLoading: 7)
+        defer { article.host.close() }
+        try await article.expectTop(of: "s7")
+    }
+}
+
+@MainActor
+private func accessibilityElement(labeled label: String, in root: NSObject, depth: Int = 0) -> NSObject? {
+    if root.isAccessibilityElement, root.accessibilityLabel == label { return root }
+    guard depth < 40 else { return nil }
+    let elements = (root.accessibilityElements ?? []).compactMap { $0 as? NSObject }
+    let children = elements + ((root as? UIView)?.subviews ?? [])
+    return children.lazy.compactMap { accessibilityElement(labeled: label, in: $0, depth: depth + 1) }.first
 }
 
 /// Tells the test process that an assistive client is active, as UI tests do.
@@ -93,41 +101,35 @@ private struct AccessibilityAutomation {
     }
 }
 
-@MainActor
-private final class ContentBox {
-    var pane: ArticleContentPane?
-}
-
 /// A long article in a scroll view, wired as on the detail screen.
 @MainActor
 private struct ArticlePage {
     let host: RendererViewHost
     private let webView: WKWebView
     private let scrollView: UIScrollView
-    private let content: ContentBox
+    private let toc: [ArticleTOCItem]
 
-    init(direction: LayoutDirection) async throws {
+    init(direction: LayoutDirection, pressedWhileLoading early: Int? = nil) async throws {
         let isRightToLeft = direction == .rightToLeft
         let heading = isRightToLeft ? "כותרת" : "Heading"
         let text = isRightToLeft ? "טקסט של המאמר" : "Text of the article"
-        let html = "<p>\(text)<a href=\"#fn1\" id=\"ref\">1</a></p>"
+        // New text each time: the height of a known page is used before the page has loaded.
+        let html = "<p>\(UUID().uuidString) \(text)<a href=\"#fn1\" id=\"ref\">1</a></p>"
             + (0 ..< 14).map { index in
                 "<h2 id=\"s\(index)\">\(heading) \(index)</h2>" + String(repeating: "<p>\(text)</p>", count: 30)
             }.joined()
             + "<ol><li id=\"fn1\">\(text) <a href=\"#ref\" id=\"back\">↩</a></li></ol>"
             + String(repeating: "<p>\(text)</p>", count: 60)
         let toc = (0 ..< 14).map {
-            ArticleTOCItem(id: "s\($0)", title: "\(heading) \($0)", level: 1, children: [])
+            ArticleTOCItem(id: "s\($0)", title: "\(heading) \($0)", level: 1)
         }
-        let content = ContentBox()
         let host = RendererViewHost(
             rendererEnvironment(
                 ScrollViewReader { proxy in
                     ScrollView {
-                        let pane = ArticleContentPane(html: html, toc: toc, media: []) { id in
+                        ArticleContentPane(html: html, toc: toc, media: []) { id in
                             proxy.scrollTo(id, anchor: .top)
                         }
-                        pane.onAppear { content.pane = pane }
                     }
                 }
                 .environment(\.layoutDirection, direction),
@@ -136,22 +138,32 @@ private struct ArticlePage {
             )
         )
         let webView = try await host.firstSubview(ofType: WKWebView.self)
+        if let early {
+            try await Self.press(toc[early], in: host)
+            #expect(webView.bounds.height < 5000, "The article had already loaded")
+        }
         try await waitForRenderer(attempts: 500) { webView.bounds.height > 5000 }
         try await Task.sleep(for: .milliseconds(200))
         host.layout()
 
         self.host = host
-        self.content = content
+        self.toc = toc
         self.webView = webView
         scrollView = try #require(
             sequence(first: webView as UIView, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first
         )
     }
 
-    /// Runs the action of the entry's button. SwiftUI offers no way to tap it here.
-    func selectContentsEntry(_ index: Int) throws {
-        let contents = try #require(content.pane).contents
-        contents.onSelect(contents.items[index].id)
+    func pressContentsEntry(_ index: Int) async throws {
+        try await Self.press(toc[index], in: host)
+    }
+
+    private static func press(_ entry: ArticleTOCItem, in host: RendererViewHost) async throws {
+        let window = try #require(try await host.firstSubview(ofType: UIView.self).window)
+        let automation = try AccessibilityAutomation()
+        defer { automation.restore() }
+        try await waitForRenderer { accessibilityElement(labeled: entry.title, in: window) != nil }
+        #expect(try #require(accessibilityElement(labeled: entry.title, in: window)).accessibilityActivate())
     }
 
     func follow(linkID: String) async throws {

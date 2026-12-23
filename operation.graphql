@@ -975,7 +975,6 @@ query PostDetailQuery($id: ID!, $repliesAfter: String) {
         content
         rawContent
         summary
-        toc
         beingTranslated
         originalLanguage
         url
@@ -1017,7 +1016,6 @@ query ArticleTranslationQuery($id: ID!, $language: Locale!) {
         title
         content
         summary
-        toc
         beingTranslated
         originalLanguage
         url

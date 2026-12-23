@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Translates an article and switches back to the original. Checking for a
-/// requested translation stops while this view is away.
+/// Translates an article and switches back to the original. Needs
+/// `ArticleTranslationSupport` around it.
 struct ArticleTranslationControl: View {
     let model: ArticleTranslationModel
     let articleID: String
@@ -9,7 +9,6 @@ struct ArticleTranslationControl: View {
     let originalLanguage: String?
 
     var body: some View {
-        @Bindable var model = model
         let languages = ArticleTranslationLanguages.suggested(excluding: originalLanguage)
 
         Group {
@@ -38,7 +37,7 @@ struct ArticleTranslationControl: View {
                 Menu {
                     ForEach(languages, id: \.self) { language in
                         Button(Locale.current.localizedString(forIdentifier: language) ?? language) {
-                            translate(to: language)
+                            model.startTranslation(of: articleID, to: language)
                         }
                     }
                 } label: {
@@ -47,29 +46,42 @@ struct ArticleTranslationControl: View {
                 }
             }
         }
-        .onAppear(perform: model.resume)
-        .onDisappear(perform: model.pause)
-        .alert(
-            NSLocalizedString("post.translation.error.title", comment: "Article translation error title"),
-            isPresented: $model.isShowingError,
-            presenting: model.error
-        ) { error in
-            if error.isRetryable, let language = model.requestedLanguage {
-                Button(NSLocalizedString("common.retry", comment: "Retry")) {
-                    translate(to: language)
-                }
-                Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {}
-            } else {
-                Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {}
-            }
-        } message: { error in
-            Text(error.localizedDescription)
-        }
     }
+}
 
-    private func translate(to language: String) {
+/// Shows translation errors, and stops checking for a requested translation while the article is
+/// away. Belongs outside a layout that can swap the control for another copy of it.
+struct ArticleTranslationSupport: ViewModifier {
+    @Bindable var model: ArticleTranslationModel
+    let articleID: String
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: model.resume)
+            .onDisappear(perform: model.pause)
+            .alert(
+                NSLocalizedString("post.translation.error.title", comment: "Article translation error title"),
+                isPresented: $model.isShowingError,
+                presenting: model.error
+            ) { error in
+                if error.isRetryable, let language = model.requestedLanguage {
+                    Button(NSLocalizedString("common.retry", comment: "Retry")) {
+                        model.startTranslation(of: articleID, to: language)
+                    }
+                    Button(NSLocalizedString("common.cancel", comment: "Cancel"), role: .cancel) {}
+                } else {
+                    Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {}
+                }
+            } message: { error in
+                Text(error.localizedDescription)
+            }
+    }
+}
+
+private extension ArticleTranslationModel {
+    func startTranslation(of articleID: String, to language: String) {
         Task {
-            await model.translate(articleID: articleID, to: language)
+            await translate(articleID: articleID, to: language)
         }
     }
 }
