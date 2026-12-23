@@ -15,7 +15,7 @@ struct PostDetailContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let parent = model.parent {
-                PostDetailParent(parent: parent, isUnavailable: model.isParentUnavailable)
+                PostDetailParent(parent: parent, isUnavailable: model.isUnavailable(parent))
             }
 
             if let original = post.sharedPost {
@@ -52,6 +52,7 @@ struct PostDetailContent: View {
             PostDetailReplies(model: model)
         }
         .padding(.vertical)
+        .readableFeedWidth()
     }
 
     private func reload() {

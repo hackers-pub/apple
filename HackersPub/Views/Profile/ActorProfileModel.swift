@@ -70,7 +70,15 @@ final class ActorProfileModel {
         }
     }
 
-    func perform(_ action: RelationshipAction) async {
+    /// Starts before it returns, so that the action belongs to the account that
+    /// is signed in at the tap.
+    func start(_ action: RelationshipAction) {
+        Task.immediate {
+            await perform(action)
+        }
+    }
+
+    private func perform(_ action: RelationshipAction) async {
         relationshipFailure = nil
         let result = await visibility.relationships.perform(action, actorID: actor.id)
         if case let .failure(error) = result {

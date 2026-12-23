@@ -58,7 +58,7 @@ struct ActorProfileViewWrapper: View {
         .task(id: destinationContext) {
             await loadProfile(for: destinationContext)
         }
-        .toolbar(.hidden, for: .tabBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
     }
 
     private func beginLoad(for context: ActorProfileDestinationContext) -> ActorProfileDestinationRequest? {

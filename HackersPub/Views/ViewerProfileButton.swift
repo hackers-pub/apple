@@ -1,4 +1,3 @@
-import Kingfisher
 import SwiftUI
 
 enum ViewerProfileButtonPresentation: Equatable {
@@ -59,14 +58,7 @@ struct ViewerProfileButton: View {
     @ViewBuilder
     private func profileImage(avatarURL: String?) -> some View {
         if let avatarURL, let url = URL(string: avatarURL) {
-            KFImage(url)
-                .placeholder {
-                    Color.gray.opacity(0.2)
-                }
-                .resizable()
-                .scaledToFill()
-                .frame(width: 32, height: 32)
-                .clipShape(Circle())
+            ActorAvatar(url: url.absoluteString, size: 32)
         } else {
             Image(systemName: "person.crop.circle.fill")
                 .font(.title2)

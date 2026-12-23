@@ -59,15 +59,7 @@ struct ExploreView: View {
             .toolbar {
                 NotificationsCompanionToolbarItem()
 
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    ViewerProfileButton()
-
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Label(NSLocalizedString("common.settings", comment: "Settings button"), systemImage: "gear")
-                    }
-                }
+                AccountToolbar(showingSettings: $showingSettings)
 
                 ToolbarItem(placement: .principal) {
                     Picker(NSLocalizedString("explore.scope", comment: "Scope picker"), selection: $selectedScope) {

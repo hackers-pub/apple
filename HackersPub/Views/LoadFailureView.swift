@@ -26,7 +26,7 @@ struct InlineLoadFailureView: View {
         VStack(spacing: 8) {
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
                 .multilineTextAlignment(.center)
 
             Button(NSLocalizedString("common.retry", comment: "Retry button"), action: retry)

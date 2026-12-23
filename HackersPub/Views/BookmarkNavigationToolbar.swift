@@ -8,15 +8,7 @@ struct BookmarkNavigationToolbar: ToolbarContent {
     @Binding var showingArticleDrafts: Bool
 
     var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarLeading) {
-            ViewerProfileButton()
-
-            Button {
-                showingSettings = true
-            } label: {
-                Label(NSLocalizedString("common.settings", comment: "Settings button"), systemImage: "gear")
-            }
-        }
+        AccountToolbar(showingSettings: $showingSettings)
 
         ToolbarItem(placement: .principal) {
             Picker(

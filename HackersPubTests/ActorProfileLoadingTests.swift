@@ -207,10 +207,11 @@ struct ActorProfileLoadingTests {
     @Test("A failed relationship action can be shown and repeated")
     func relationshipFailure() async throws {
         let (model, _) = try await makeModel(profile([]), [:])
-        await model.perform(.follow)
-        #expect(model.relationshipFailure?.action == .follow)
+        model.start(.follow)
+        await expectEventually { model.relationshipFailure?.action == .follow }
         #expect(model.relationship.snapshot.primaryAction == .follow)
-        await model.perform(.follow)
-        #expect(model.relationshipFailure != nil)
+        model.start(.follow)
+        #expect(model.relationshipFailure == nil)
+        await expectEventually { model.relationshipFailure != nil }
     }
 }

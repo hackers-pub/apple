@@ -1,4 +1,3 @@
-import Kingfisher
 import SwiftUI
 
 private struct ActorRelationshipTagsView: View {
@@ -7,36 +6,31 @@ private struct ActorRelationshipTagsView: View {
     let viewerBlocks: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
-            if isRequested {
-                Text(NSLocalizedString("profile.tag.requested", comment: "Follow request awaits approval"))
-                    .font(.caption2)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.secondary.opacity(0.15))
-                    .foregroundStyle(.secondary)
-                    .clipShape(Capsule())
-            }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { tags }
+            VStack(spacing: 4) { tags }
+        }
+    }
 
-            if followsViewer {
-                Text(NSLocalizedString("profile.tag.followsViewer", comment: "Follows viewer tag"))
-                    .font(.caption2)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.blue.opacity(0.15))
-                    .foregroundStyle(.blue)
-                    .clipShape(Capsule())
-            }
-
-            if viewerBlocks {
-                Text(NSLocalizedString("profile.tag.viewerBlocks", comment: "Viewer blocks actor tag"))
-                    .font(.caption2)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.red.opacity(0.15))
-                    .foregroundStyle(.red)
-                    .clipShape(Capsule())
-            }
+    @ViewBuilder
+    private var tags: some View {
+        if isRequested {
+            ActorRelationshipTag(
+                title: NSLocalizedString("profile.tag.requested", comment: "Follow request awaits approval"),
+                color: .secondaryText
+            )
+        }
+        if followsViewer {
+            ActorRelationshipTag(
+                title: NSLocalizedString("profile.tag.followsViewer", comment: "Follows viewer tag"),
+                color: .blue
+            )
+        }
+        if viewerBlocks {
+            ActorRelationshipTag(
+                title: NSLocalizedString("profile.tag.viewerBlocks", comment: "Viewer blocks actor tag"),
+                color: .red
+            )
         }
     }
 }
@@ -78,7 +72,7 @@ private struct ActorProfileActionMenu: View {
             }
             .accessibilityIdentifier("profile.action.report")
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Label(NSLocalizedString("profile.actions", comment: "Menu with actions for a profile"), systemImage: "ellipsis.circle")
         }
         .accessibilityIdentifier("profile.actions")
     }
@@ -137,11 +131,11 @@ private struct ActorProfileRelationshipButton: View {
                 ProgressView()
             } else {
                 Text(title)
+                    .frame(minWidth: 168)
             }
         }
         .buttonStyle(.borderedProminent)
         .tint(action == .unfollow ? .red : nil)
-        .frame(width: 200)
         .disabled(isPerformingAction)
     }
 
@@ -236,6 +230,7 @@ struct ActorProfileView: View {
                 ActorProfilePostList(model: model, tab: selectedTab)
                     .id(selectedTab)
             }
+            .readableFeedWidth()
         }
         .onReceive(NotificationCenter.default.publisher(for: .postContentDidChange)) { notification in
             model.visibility.handlePostContentNotification(notification)
@@ -246,7 +241,7 @@ struct ActorProfileView: View {
                     ActorProfileActionMenu(
                         relationship: model.relationship.snapshot,
                         isPerformingAction: model.relationship.isPerformingAction,
-                        onAction: perform,
+                        onAction: model.start,
                         reportActionTitle: ReportL10n.reportActorAction,
                         onReport: {
                             reportTarget = ReportContentTarget(id: actor.id, kind: .actor, handle: actor.handle)
@@ -269,7 +264,7 @@ struct ActorProfileView: View {
         ) { failure in
             if failure.error.isRetryable {
                 Button(NSLocalizedString("common.retry", comment: "Retry button")) {
-                    perform(failure.action)
+                    model.start(failure.action)
                 }
             }
             Button(NSLocalizedString("compose.error.ok", comment: "OK button"), role: .cancel) {}
@@ -291,19 +286,12 @@ struct ActorProfileView: View {
         .refreshable {
             await model.refresh(selectedTab)
         }
-        .toolbar(.hidden, for: .tabBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
     }
 
     private var header: some View {
         VStack(spacing: 16) {
-            KFImage(URL(string: actor.avatarUrl))
-                .placeholder {
-                    Color.gray.opacity(0.2)
-                }
-                .resizable()
-                .scaledToFill()
-                .frame(width: 100, height: 100)
-                .clipShape(Circle())
+            ActorAvatar(url: actor.avatarUrl, size: 100)
 
             VStack(spacing: 8) {
                 let name = ActorNameFormatter.plain(name: actor.name, rawName: actor.rawName, handle: actor.handle)
@@ -313,18 +301,18 @@ struct ActorProfileView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                HStack(spacing: 8) {
-                    Text(actor.handle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                Text(actor.handle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
 
-                    if canShowRelationshipControls {
-                        ActorRelationshipTagsView(
-                            isRequested: model.relationship.snapshot.followState == .pending,
-                            followsViewer: model.relationship.snapshot.followsViewer,
-                            viewerBlocks: model.relationship.snapshot.viewerBlocks
-                        )
-                    }
+                if canShowRelationshipControls {
+                    ActorRelationshipTagsView(
+                        isRequested: model.relationship.snapshot.followState == .pending,
+                        followsViewer: model.relationship.snapshot.followsViewer,
+                        viewerBlocks: model.relationship.snapshot.viewerBlocks
+                    )
                 }
             }
 
@@ -339,7 +327,7 @@ struct ActorProfileView: View {
                 ActorProfileRelationshipButton(
                     action: model.relationship.snapshot.primaryAction,
                     isPerformingAction: model.relationship.isPerformingAction,
-                    perform: perform
+                    perform: model.start
                 )
             }
 
@@ -347,12 +335,6 @@ struct ActorProfileView: View {
                 ProfileBioContentView(html: bio)
                     .padding(.horizontal)
             }
-        }
-    }
-
-    private func perform(_ action: RelationshipAction) {
-        Task {
-            await model.perform(action)
         }
     }
 

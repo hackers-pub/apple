@@ -94,7 +94,6 @@ struct TimelineFeedContent<
     let loadNewer: () -> Void
     let loadMore: () -> Void
     @State private var loadMoreTrigger = TimelineLoadMoreTriggerState()
-    @Environment(\.feedMaximumWidth) private var feedMaximumWidth
 
     private var presentation: TimelineFeedPresentationState {
         TimelineFeedPresentationState(timelineState: timelineState)
@@ -175,8 +174,7 @@ struct TimelineFeedContent<
             }
             .padding(.top, 8)
             .scrollTargetLayout()
-            .frame(maxWidth: feedMaximumWidth ?? .infinity)
-            .frame(maxWidth: .infinity)
+            .readableFeedWidth()
         }
         .scrollPosition(id: $scrollPositionID)
         .safeAreaInset(edge: .top, spacing: 0) {

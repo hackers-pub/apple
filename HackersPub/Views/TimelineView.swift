@@ -69,17 +69,7 @@ struct TimelineView: View {
                 controller.handlePostContentNotification(notification)
             }
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    ViewerProfileButton()
-                }
-
-                ToolbarItem(placement: .navigation) {
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Label(NSLocalizedString("common.settings", comment: "Settings button"), systemImage: "gear")
-                    }
-                }
+                AccountToolbar(showingSettings: $showingSettings)
 
                 if authManager.isAuthenticated {
                     ToolbarItem(placement: .primaryAction) {
@@ -131,17 +121,7 @@ struct PersonalTimelineView: View {
             .toolbar {
                 NotificationsCompanionToolbarItem()
 
-                ToolbarItem(placement: .navigation) {
-                    ViewerProfileButton()
-                }
-
-                ToolbarItem(placement: .navigation) {
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Label(NSLocalizedString("common.settings", comment: "Settings button"), systemImage: "gear")
-                    }
-                }
+                AccountToolbar(showingSettings: $showingSettings)
 
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -220,17 +200,7 @@ struct LocalTimelineView: View {
                 controller.handlePostContentNotification(notification)
             }
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    ViewerProfileButton()
-                }
-
-                ToolbarItem(placement: .navigation) {
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Label(NSLocalizedString("common.settings", comment: "Settings button"), systemImage: "gear")
-                    }
-                }
+                AccountToolbar(showingSettings: $showingSettings)
 
                 if authManager.isAuthenticated {
                     ToolbarItem(placement: .primaryAction) {
