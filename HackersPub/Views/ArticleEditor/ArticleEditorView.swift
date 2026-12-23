@@ -283,6 +283,15 @@ struct ArticleEditorView: View {
                 }
             }
             .background(Color(.systemGroupedBackground))
+            .overlay {
+                if let progress = photoUploadCoordinator.progress {
+                    ComposeSubmissionProgressView(
+                        progress: progress,
+                        isCancelling: photoUploadCoordinator.isCancelling,
+                        onCancel: photoUploadCoordinator.cancel
+                    )
+                }
+            }
             .animation(pageAnimation, value: showPublishOptions)
             .navigationTitle(showPublishOptions ? publishOptionsTitle : navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -941,7 +950,8 @@ struct ArticleEditorView: View {
             var uploadQueue = ArticlePhotoUploadQueue(
                 attachmentIDs: attachmentsToUpload.map(\.id)
             )
-            for attachment in attachmentsToUpload {
+            for (index, attachment) in attachmentsToUpload.enumerated() {
+                try photoUploadCoordinator.startPhoto(index + 1, of: attachmentsToUpload.count)
                 let mediumID = try await ArticlePhotoAttachmentUploadCache.resolveMediumID(
                     for: attachment,
                     currentAttachments: { photoAttachments },
@@ -951,7 +961,9 @@ struct ArticleEditorView: View {
                         }
                     },
                     upload: { data in
-                        let medium = try await MediumUploadService.shared.uploadImageData(data)
+                        let medium = try await photoUploadCoordinator.transfer {
+                            try await MediumUploadService.shared.uploadImageData(data)
+                        }
                         workflow.didUpload(medium)
                         return medium.id
                     }
@@ -979,6 +991,8 @@ struct ArticleEditorView: View {
             }
         } catch let MediumUploadError.invalidInput(inputPath) {
             errorMessage = ArticlePhotoAttachErrorMessage.localizedMessage(for: inputPath)
+        } catch is CancellationError where photoUploadCoordinator.isCancelling {
+            // The remaining photos stay in the editor.
         } catch {
             errorMessage = ArticleErrorMessage.message(for: error)
         }

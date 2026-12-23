@@ -226,6 +226,61 @@ struct ArticlePhotoUploadCoordinatorTests {
         #expect(coordinator.requestAttachmentMutation())
     }
 
+    @Test func cancellingStopsTheTransferAndTheNextPhoto() async {
+        let coordinator = ArticlePhotoUploadCoordinator()
+        let started = AsyncStream.makeStream(of: Void.self)
+        var attached: [Int] = []
+        var stopped = false
+
+        let run = Task {
+            await coordinator.run {
+                do {
+                    for number in 1 ... 3 {
+                        try coordinator.startPhoto(number, of: 3)
+                        try await coordinator.transfer {
+                            guard number == 2 else { return }
+                            started.continuation.yield()
+                            try await Task.sleep(for: .seconds(60))
+                        }
+                        attached.append(number)
+                    }
+                } catch {
+                    stopped = error is CancellationError
+                }
+            }
+        }
+        for await _ in started.stream { break }
+        #expect(coordinator.progress == .uploading(photo: 2, count: 3))
+
+        coordinator.cancel()
+        #expect(coordinator.isCancelling)
+        _ = await run.value
+
+        #expect(attached == [1])
+        #expect(stopped)
+        #expect(coordinator.progress == nil)
+        #expect(!coordinator.isCancelling)
+        #expect(coordinator.requestAttachmentMutation())
+    }
+
+    @Test func cancellingWhileAPhotoIsAttachedStopsBeforeTheNextOne() async {
+        let coordinator = ArticlePhotoUploadCoordinator()
+        var attached: [Int] = []
+
+        _ = await coordinator.run {
+            do {
+                for number in 1 ... 2 {
+                    try coordinator.startPhoto(number, of: 2)
+                    try await coordinator.transfer {}
+                    coordinator.cancel()
+                    attached.append(number)
+                }
+            } catch {}
+        }
+
+        #expect(attached == [1])
+    }
+
     @Test func attachInvalidInputNeverReturnsTheRawServerPath() {
         let rawPath = "input.media[0].privateInternalField"
         let message = ArticlePhotoAttachErrorMessage.localizedMessage(for: rawPath)

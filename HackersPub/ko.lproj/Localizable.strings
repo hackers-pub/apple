@@ -839,6 +839,12 @@
 "post.unavailable" = "볼 수 없는 게시물";
 /* Cancel a pending follow request; button on a profile */
 "profile.action.cancelRequest" = "요청 취소";
+/* Photo upload progress: number of the current photo, then the total */
+"compose.progress.uploading" = "사진 %2$ld장 중 %1$ld번째 업로드 중";
+/* The note itself is being sent; it can no longer be cancelled */
+"compose.progress.sending" = "게시 중…";
+/* Number of the photo, then the cause as a full sentence (userError.*) */
+"compose.error.photoUpload" = "%1$ld번째 사진을 업로드하지 못했습니다. %2$@";
 /* Toolbar menu with visibility, quote policy and language on short screens */
 "compose.settings" = "단문 설정";
 /* Accessibility name of the Edit/Preview picker */

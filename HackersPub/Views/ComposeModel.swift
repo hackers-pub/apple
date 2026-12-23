@@ -37,6 +37,8 @@ final class ComposeModel {
     private(set) var recoverableDraft: RecoveryDraft<ComposeRecoveryContent>?
     /// The last attempt got no answer, so the note may already be public.
     private(set) var isDeliveryUnconfirmed = false
+    private(set) var submissionProgress: ComposeSubmissionProgress?
+    private(set) var isCancellingUpload = false
 
     private var account: ComposeAccount?
     @ObservationIgnored private var openedAccountID: String?
@@ -51,6 +53,7 @@ final class ComposeModel {
     @ObservationIgnored private let autosaver: RecoveryDraftAutosaver<ComposeRecoveryContent>
     @ObservationIgnored private let recoveryContext: RecoveryDraftKey.Context
     @ObservationIgnored private var hasStarted = false
+    @ObservationIgnored private var publication: Task<Bool, Never>?
 
     init(
         replyToPostId: String? = nil,
@@ -551,7 +554,13 @@ extension ComposeModel {
     private func uploadPhotos(for note: PreparedNote) async throws -> [HackersPub.CreateNoteMediumInput] {
         let adapter = ComposePhotoAttachmentUploadAdapter(attachments: photoAttachmentsBinding)
         return try await adapter.upload(snapshot: note.attachments) { attachment in
-            try await services.uploadImage(attachment.data).id
+            let number = (note.attachments.firstIndex { $0.id == attachment.id } ?? 0) + 1
+            submissionProgress = .uploading(photo: number, count: note.attachments.count)
+            do {
+                return try await services.uploadImage(attachment.data).id
+            } catch {
+                throw ComposePhotoUploadFailure(photoNumber: number, cause: error)
+            }
         }
     }
 
@@ -621,15 +630,32 @@ extension ComposeModel {
             guard let prepared else { return nil }
             // The uploads can find out that the session is over, which closes the composer.
             saveRecoveryDraft()
-            return Task {
-                await AuthRequestCredentialBinding.$current.withValue(binding) {
+            let publication = Task {
+                defer { finishPublication() }
+                return await AuthRequestCredentialBinding.$current.withValue(binding) {
                     await send(prepared)
                 }
             }
+            self.publication = publication
+            return publication
         } catch {
             showPublishError(error)
             return nil
         }
+    }
+
+    /// Stops the photo uploads and leaves the composer as it is. Does nothing once the note itself is
+    /// being sent, because then nobody could tell whether it was posted.
+    func cancelUpload() {
+        guard isSubmitting, submissionProgress != .sending, let publication else { return }
+        isCancellingUpload = true
+        publication.cancel()
+    }
+
+    private func finishPublication() {
+        publication = nil
+        submissionProgress = nil
+        isCancellingUpload = false
     }
 
     private func prepareNote(revision: ComposeSubmissionRevision) throws -> PreparedNote {
@@ -657,7 +683,9 @@ extension ComposeModel {
                     try await self.uploadPhotos(for: note)
                 },
                 submit: { note, media in
-                    try await self.submitMarked(note.request(media: media))
+                    // Nothing suspends between the last check for cancellation and this line.
+                    self.submissionProgress = .sending
+                    return try await self.submitMarked(note.request(media: media))
                 }
             )
             guard case let .completed(outcome) = attempt else { return false }
@@ -678,7 +706,7 @@ extension ComposeModel {
         } catch ComposeNoteDispatchError.unconfirmed {
             presentation.showsUnconfirmedDelivery = true
             return false
-        } catch is CancellationError {
+        } catch where Task.isCancelled {
             composeLogger.info("Cancelled note submission")
             return false
         } catch {
@@ -760,6 +788,10 @@ extension ComposeModel {
     private func showPublishError(_ error: any Error) {
         if case ComposeNoteDispatchError.unsupportedVisibility = error {
             presentation.showError(error.localizedDescription)
+            return
+        }
+        if let failure = error as? ComposePhotoUploadFailure {
+            presentation.showError(failure.message)
             return
         }
         presentation.showError(UserFacingErrorMapper.map(error, context: .compose).localizedDescription)

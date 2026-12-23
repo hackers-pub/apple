@@ -31,8 +31,14 @@ enum ArticlePhotoUploadRunResult<Value: Sendable>: Sendable {
 }
 
 @MainActor
+@Observable
 final class ArticlePhotoUploadCoordinator {
-    private var isRunning = false
+    private(set) var progress: ComposeSubmissionProgress?
+    /// Set until the run has stopped. A photo that is already being attached is still finished,
+    /// because nobody could tell whether the server had attached it.
+    private(set) var isCancelling = false
+    @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var cancelTransfer: (() -> Void)?
 
     func requestAttachmentMutation() -> Bool {
         !isRunning
@@ -43,8 +49,38 @@ final class ArticlePhotoUploadCoordinator {
     ) async -> ArticlePhotoUploadRunResult<Value> {
         guard !isRunning else { return .blocked }
         isRunning = true
-        defer { isRunning = false }
+        defer {
+            isRunning = false
+            isCancelling = false
+            progress = nil
+        }
         return .completed(await operation())
+    }
+
+    func cancel() {
+        guard isRunning else { return }
+        isCancelling = true
+        cancelTransfer?()
+    }
+
+    /// Throws `CancellationError` when the author stopped the run.
+    func startPhoto(_ number: Int, of count: Int) throws {
+        guard !isCancelling else { throw CancellationError() }
+        progress = .uploading(photo: number, count: count)
+    }
+
+    /// Runs the part of an upload that can be stopped without a trace in the article.
+    func transfer<Value: Sendable>(
+        _ operation: @escaping @MainActor () async throws -> Value
+    ) async throws -> Value {
+        let transfer = Task { try await operation() }
+        cancelTransfer = transfer.cancel
+        defer { cancelTransfer = nil }
+        do {
+            return try await transfer.value
+        } catch where isCancelling {
+            throw CancellationError()
+        }
     }
 }
 

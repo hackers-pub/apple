@@ -839,6 +839,12 @@
 "post.unavailable" = "Post unavailable";
 /* Cancel a pending follow request; button on a profile */
 "profile.action.cancelRequest" = "Cancel Request";
+/* Photo upload progress: number of the current photo, then the total */
+"compose.progress.uploading" = "Uploading %1$ld of %2$ld";
+/* The note itself is being sent; it can no longer be cancelled */
+"compose.progress.sending" = "Posting…";
+/* Number of the photo, then the cause as a full sentence (userError.*) */
+"compose.error.photoUpload" = "Photo %1$ld couldn't be uploaded. %2$@";
 /* Toolbar menu with visibility, quote policy and language on short screens */
 "compose.settings" = "Note Settings";
 /* Accessibility name of the Edit/Preview picker */

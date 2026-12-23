@@ -235,10 +235,11 @@ struct ComposeView: View {
             )
             .overlay {
                 if model.isSubmitting {
-                    ProgressView()
-                        .padding()
-                        .background(.regularMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    ComposeSubmissionProgressView(
+                        progress: model.submissionProgress,
+                        isCancelling: model.isCancellingUpload,
+                        onCancel: model.cancelUpload
+                    )
                 }
             }
             .sheet(isPresented: $isChoosingLanguage) {

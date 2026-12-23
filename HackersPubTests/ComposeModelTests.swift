@@ -175,6 +175,77 @@ struct ComposeModelTests {
 
     // MARK: - Cancelling
 
+    @Test(arguments: [true, false])
+    func cancellingAnUploadKeepsEverythingAndPostsNothing(serverStillAnswers: Bool) async throws {
+        let model = ComposeModel(services: stub.services)
+        await model.start()
+        model.content = "Two photos"
+        await model.addPhotos([
+            { ImagePayloadPolicyFixtures.jpeg },
+            { ImagePayloadPolicyFixtures.png }
+        ])?.value
+        try #require(model.photoAttachments.count == 2)
+        model.photoAttachments[0].alt = "First"
+        model.photoAttachments[1].alt = "Second"
+        let (secondUploads, secondUploadStarted) = AsyncStream.makeStream(of: Void.self)
+        stub.beforeUploadAnswers = { [stub] in
+            guard stub.uploads.count == 2 else { return }
+            secondUploadStarted.yield()
+            do {
+                try await Task.sleep(for: .seconds(3600))
+            } catch where serverStillAnswers {
+                // The answer was already on its way when the author cancelled.
+            }
+        }
+
+        let publication = try #require(model.publish())
+        for await _ in secondUploads { break }
+        #expect(model.submissionProgress == .uploading(photo: 2, count: 2))
+        model.cancelUpload()
+
+        #expect(await publication.value == false)
+        #expect(stub.mutations.isEmpty)
+        #expect(model.content == "Two photos")
+        #expect(model.photoAttachments.map(\.alt) == ["First", "Second"])
+        #expect(!model.isErrorPresented)
+        #expect(!model.isDeliveryUnconfirmed)
+        #expect(!model.isBusy)
+        #expect(!model.isCancellingUpload)
+        #expect(model.submissionProgress == nil)
+
+        // The next attempt only sends what is missing.
+        stub.beforeUploadAnswers = {}
+        #expect(try await #require(model.publish()).value)
+        #expect(stub.mutations.count == 1)
+        #expect(stub.uploads.count == (serverStillAnswers ? 2 : 3))
+    }
+
+    @Test func theNoteItselfCannotBeCancelled() async throws {
+        let model = ComposeModel(services: stub.services)
+        await model.start()
+        model.content = "Hello"
+        stub.createNote = {
+            #expect(model.submissionProgress == .sending)
+            model.cancelUpload()
+            #expect(!model.isCancellingUpload)
+            try Task.checkCancellation()
+            return .created(id: "note-1")
+        }
+
+        #expect(try await #require(model.publish()).value)
+    }
+
+    @Test func aFailedUploadSaysWhichPhotoAndWhy() async throws {
+        stub.beforeUploadAnswers = { throw URLError(.notConnectedToInternet) }
+        let model = try await modelWithPhoto(alt: "A square")
+
+        #expect(try await #require(model.publish()).value == false)
+
+        let failure = ComposePhotoUploadFailure(photoNumber: 1, cause: URLError(.notConnectedToInternet))
+        #expect(model.presentation.errorMessage == failure.message)
+        #expect(stub.mutations.isEmpty)
+    }
+
     // MARK: - Visibility and quote policy
 
     @Test func theAccountsDefaultsAreShownAndSent() async throws {
