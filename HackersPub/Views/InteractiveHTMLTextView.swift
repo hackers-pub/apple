@@ -151,6 +151,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
         var parent: InteractiveHTMLTextView
         weak var label: SelfSizingHTMLLabel?
         private var renderTask: Task<Void, Never>?
+        private var emojiTask: Task<Void, Never>?
         private var lastCacheKey: String?
         private var pendingCommitTarget: CommitTarget?
         private let relationshipMenu: HTMLRelationshipMenu
@@ -169,6 +170,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
 
         deinit {
             renderTask?.cancel()
+            emojiTask?.cancel()
         }
 
         func render(
@@ -183,8 +185,9 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             lastCacheKey = cacheKey
             renderGeneration &+= 1
             renderTask?.cancel()
+            emojiTask?.cancel()
             if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
-                apply(attributedText: cached, contentKey: cacheKey)
+                show(cached, html: html, uiFont: uiFont, contentKey: cacheKey)
                 return
             }
             let importer = parent.attributedStringImporter
@@ -215,7 +218,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
                         )
                     }
                     guard !Task.isCancelled else { return }
-                    self.apply(attributedText: attributed, contentKey: cacheKey)
+                    self.show(attributed, html: html, uiFont: uiFont, contentKey: cacheKey)
                 } catch {
                     guard !Task.isCancelled else { return }
                     self.apply(attributedText: HTMLTextRenderer.visibleTextFallback(
@@ -228,11 +231,43 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             }
         }
 
-        private func apply(attributedText: NSAttributedString, contentKey: String? = nil) {
+        /// Shows the text at once and puts the pictures of custom emoji in when they are loaded.
+        private func show(_ text: NSAttributedString, html: String, uiFont: UIFont, contentKey: String) {
+            let sources = HTMLCustomEmoji.sources(in: html)
+            let known = CustomEmojiImages.inMemory(sources)
+            apply(text, emoji: known, uiFont: uiFont, contentKey: contentKey)
+            guard known.count < sources.count else { return }
+            emojiTask = Task { [weak self] in
+                let loaded = await CustomEmojiImages.load(sources)
+                guard !Task.isCancelled, loaded.count > known.count else { return }
+                self?.apply(text, emoji: loaded, uiFont: uiFont, contentKey: contentKey)
+            }
+        }
+
+        private func apply(
+            _ text: NSAttributedString,
+            emoji: [String: UIImage],
+            uiFont: UIFont,
+            contentKey: String
+        ) {
+            // The text wraps differently with pictures, so its height is cached apart.
+            let key = emoji.isEmpty ? contentKey : "\(contentKey)|\(emoji.keys.sorted().joined())"
+            apply(
+                attributedText: CustomEmojiImages.text(text, with: emoji, font: uiFont),
+                spokenText: text,
+                contentKey: key
+            )
+        }
+
+        private func apply(
+            attributedText: NSAttributedString,
+            spokenText: NSAttributedString? = nil,
+            contentKey: String? = nil
+        ) {
             hasRendered = true
             label?.contentKey = contentKey
             label?.attributedText = attributedText
-            updateAccessibility(for: attributedText)
+            updateAccessibility(for: spokenText ?? attributedText)
             label?.invalidateIntrinsicContentSize()
             label?.setNeedsLayout()
             label?.layoutIfNeeded()

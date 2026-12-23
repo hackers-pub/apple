@@ -102,7 +102,7 @@ private struct NotificationPostPreviewHeader: View {
                 ActorAvatar(url: avatarURL.absoluteString, size: avatarSize)
             }
             if let name = presentation.authorName {
-                Text(name)
+                CustomEmojiText(text: name, emoji: presentation.authorNameEmoji)
                     .bold()
             }
             if let handle = presentation.authorHandle {

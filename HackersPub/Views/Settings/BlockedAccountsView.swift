@@ -85,7 +85,7 @@ private struct BlockedAccountRow: View {
             HStack(spacing: 12) {
                 ActorAvatar(url: account.avatarURL, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name)
+                    CustomEmojiText(text: account.name, emoji: account.nameEmoji)
                     Text(account.handle)
                         .font(.caption)
                         .foregroundStyle(.secondaryText)

@@ -34,11 +34,14 @@ struct NotificationPostPreviewRoute: Equatable {
 struct PostPreviewAuthor: Equatable {
     /// Plain text.
     let name: String?
+    /// The custom emoji in the name.
+    let nameEmoji: [String: URL]
     let handle: String?
     let avatarURL: URL?
 
-    init(name: String?, handle: String?, avatarURL: String?) {
+    init(name: String?, nameEmoji: [String: URL] = [:], handle: String?, avatarURL: String?) {
         self.name = name
+        self.nameEmoji = nameEmoji
         self.handle = handle
         self.avatarURL = previewImageURL(from: avatarURL)
     }
@@ -103,6 +106,7 @@ struct NotificationPostPreview: PostPreviewProtocol, Equatable {
                     rawName: post.actor.rawName,
                     handle: post.actor.handle
                 ),
+                nameEmoji: HTMLCustomEmoji.sources(in: post.actor.name),
                 handle: post.actor.handle,
                 avatarURL: post.actor.avatarUrl
             ),
@@ -132,6 +136,7 @@ enum NotificationPostPreviewAction: Equatable {
 
 struct NotificationPostPreviewPresentation: Equatable {
     let authorName: String?
+    let authorNameEmoji: [String: URL]
     let authorHandle: String?
     let authorAvatarURL: URL?
     let title: String?
@@ -158,6 +163,7 @@ struct NotificationPostPreviewPresentation: Equatable {
             authorAvatarURL = authorHandle == nil ? nil : preview.author?.avatarURL
         }
 
+        authorNameEmoji = preview.author?.nameEmoji ?? [:]
         title = preview.title.flatMap(previewPlainText)
         body = preview.summary.flatMap(previewPlainText) ?? preview.excerpt.flatMap(collapsedPreviewText)
         published = nonemptyPreviewText(preview.published)

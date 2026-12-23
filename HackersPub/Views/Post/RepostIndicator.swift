@@ -22,7 +22,7 @@ struct RepostIndicator: View {
                 Button(action: openProfile) {
                     HStack(spacing: 6) {
                         ActorAvatar(url: actor.avatarUrl, size: avatarSize)
-                        Text(verbatim: actor.plainName)
+                        ActorNameText(actor)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }

@@ -26,7 +26,7 @@ struct AuthorHeader: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     if actor.plainName != actor.handle {
-                        Text(verbatim: actor.plainName)
+                        ActorNameText(actor)
                             .font(style.nameFont)
                             .fontWeight(style.nameWeight)
                     }

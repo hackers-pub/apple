@@ -36,7 +36,7 @@ struct SearchResultRow: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         if let name = actor.name {
-                            Text(name)
+                            CustomEmojiText(text: name, emoji: actor.nameEmoji)
                                 .font(.headline)
                         }
                         Text(actor.handle)

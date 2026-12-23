@@ -185,7 +185,8 @@ struct ComposeQuotedPostSection: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 if let name = post.actor.name {
-                    HTMLTextView(html: name, font: .caption)
+                    ActorNameText(name: name, rawName: post.actor.rawName, handle: post.actor.handle)
+                        .font(.caption)
                         .lineLimit(1)
                 }
                 Text(post.actor.handle)

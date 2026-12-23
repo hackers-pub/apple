@@ -54,19 +54,28 @@ struct SearchActor: Identifiable, Hashable {
     let id: String
     /// Plain text; `nil` when there is only the handle.
     let name: String?
+    /// The custom emoji in the name.
+    let nameEmoji: [String: URL]
     let handle: String
     let avatarURL: String
 
-    init(id: String, name: String?, handle: String, avatarURL: String) {
+    init(id: String, name: String?, nameEmoji: [String: URL] = [:], handle: String, avatarURL: String) {
         self.id = id
         self.name = name
+        self.nameEmoji = nameEmoji
         self.handle = handle
         self.avatarURL = avatarURL
     }
 
     private init(id: String, name: String?, rawName: String?, handle: String, avatarURL: String) {
         let plainName = ActorNameFormatter.plain(name: name, rawName: rawName, handle: handle)
-        self.init(id: id, name: plainName == handle ? nil : plainName, handle: handle, avatarURL: avatarURL)
+        self.init(
+            id: id,
+            name: plainName == handle ? nil : plainName,
+            nameEmoji: HTMLCustomEmoji.sources(in: name),
+            handle: handle,
+            avatarURL: avatarURL
+        )
     }
 
     init(_ actor: HackersPub.PostFields.Actor) {

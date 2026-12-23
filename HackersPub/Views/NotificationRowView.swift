@@ -28,6 +28,13 @@ struct NotificationRowView: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
     }
 
+    /// The custom emoji in the names that the message mentions.
+    private var nameEmoji: [String: URL] {
+        notification.actors.edges.reduce(into: [:]) { emoji, edge in
+            emoji.merge(HTMLCustomEmoji.sources(in: edge.node.name)) { first, _ in first }
+        }
+    }
+
     var body: some View {
         let presentation = NotificationRowPresentation(notification)
         layout {
@@ -46,7 +53,7 @@ struct NotificationRowView: View {
                 if let presentation {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         NotificationIcon(notification: notification, presentation: presentation)
-                        Text(presentation.message(for: notification))
+                        CustomEmojiText(text: presentation.message(for: notification), emoji: nameEmoji)
                             .font(.subheadline)
                     }
                     attachment(presentation.currentAttachment(in: store))

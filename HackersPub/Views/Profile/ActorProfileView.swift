@@ -325,7 +325,7 @@ struct ActorProfileView: View {
             VStack(spacing: 8) {
                 let name = ActorNameFormatter.plain(name: actor.name, rawName: actor.rawName, handle: actor.handle)
                 if name != actor.handle {
-                    Text(name)
+                    ActorNameText(name: actor.name, rawName: actor.rawName, handle: actor.handle)
                         .font(.title)
                         .multilineTextAlignment(.center)
                 }

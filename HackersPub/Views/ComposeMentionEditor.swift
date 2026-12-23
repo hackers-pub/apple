@@ -81,7 +81,8 @@ private struct ComposeMentionSuggestionRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 if let name = actor.name, !name.isEmpty {
-                    HTMLTextView(html: name, font: .subheadline)
+                    ActorNameText(name: name, rawName: actor.rawName, handle: actor.handle)
+                        .font(.subheadline)
                         .lineLimit(1)
                 } else {
                     Text(actor.handle)

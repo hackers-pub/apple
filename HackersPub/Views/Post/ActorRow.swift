@@ -16,7 +16,7 @@ struct ActorRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 if plainName != handle {
-                    Text(verbatim: plainName)
+                    ActorNameText(name: name, handle: handle)
                         .font(.subheadline)
                         .fontWeight(nameWeight)
                 }

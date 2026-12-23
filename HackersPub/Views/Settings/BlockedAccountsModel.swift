@@ -5,6 +5,7 @@ import Observation
 struct BlockedAccount: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
+    var nameEmoji: [String: URL] = [:]
     let handle: String
     let avatarURL: String
     let relationship: ActorRelationshipSnapshot
@@ -69,6 +70,7 @@ private extension BlockedAccount {
         self.init(
             id: actor.id,
             name: ActorNameFormatter.plain(name: actor.name, rawName: actor.rawName, handle: actor.handle),
+            nameEmoji: HTMLCustomEmoji.sources(in: actor.name),
             handle: actor.handle,
             avatarURL: actor.avatarUrl,
             relationship: ActorRelationshipSnapshot(node.fragments.relationshipFields)
