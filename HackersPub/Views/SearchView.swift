@@ -1,4 +1,3 @@
-import Kingfisher
 import SwiftUI
 
 enum SearchResultType: Identifiable, Hashable {
@@ -79,181 +78,31 @@ struct SearchView: View {
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(AuthManager.self) private var authManager
 
-    private var recentSearches: [String] {
-        recentSearchStore.searches
+    /// Guests cannot search accounts.
+    private var initialDescription: String {
+        authManager.isAuthenticated
+            ? NSLocalizedString("search.initial.description", comment: "Initial search description")
+            : NSLocalizedString("search.initial.guestDescription", comment: "Initial search description for guests")
     }
 
     var body: some View {
         NavigationStack(path: navigationCoordinator.pathBinding(for: .search)) {
             Group {
                 if searchText.isEmpty {
-                    if !recentSearches.isEmpty {
-                        List {
-                            Section {
-                                ForEach(recentSearches, id: \.self) { query in
-                                    Button {
-                                        searchText = query
-                                        searchSession.selectRecent(query)
-                                    } label: {
-                                        HStack {
-                                            Image(systemName: "clock")
-                                                .foregroundStyle(.secondary)
-                                            Text(query)
-                                                .foregroundStyle(.primary)
-                                            Spacer()
-                                        }
-                                        .contentShape(Rectangle())
-                                    }
-                                    .accessibilityIdentifier("search.recent.\(query)")
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                        Button(role: .destructive) {
-                                            recentSearchStore.delete(query)
-                                        } label: {
-                                            Label(
-                                                NSLocalizedString(
-                                                    "search.recent.delete",
-                                                    comment: "Delete recent search"
-                                                ),
-                                                systemImage: "trash"
-                                            )
-                                        }
-                                        .accessibilityIdentifier("search.recent.delete.\(query)")
-                                    }
-                                }
-                            } header: {
-                                HStack {
-                                    Text(NSLocalizedString("search.recentSearches", comment: "Recent searches section"))
-                                    Spacer()
-                                    Button(NSLocalizedString("search.recent.clear", comment: "Clear recent searches")) {
-                                        recentSearchStore.clear()
-                                    }
-                                    .accessibilityIdentifier("search.recent.clear")
-                                    .textCase(nil)
-                                }
-                            }
-                        }
-                        .listStyle(.plain)
-                    } else {
+                    if recentSearchStore.searches.isEmpty {
                         ContentUnavailableView(
                             NSLocalizedString("nav.search", comment: "Search navigation title"),
                             systemImage: "magnifyingglass",
-                            description: Text(
-                                NSLocalizedString("search.initial.description", comment: "Initial search description")
-                            )
+                            description: Text(initialDescription)
                         )
                         .accessibilityIdentifier("search.initial")
+                    } else {
+                        SearchRecentList(store: recentSearchStore, select: selectRecent)
                     }
                 } else if let errorMessage = searchSession.failureMessage, searchSession.results.isEmpty {
-                    LoadFailureView(message: errorMessage) {
-                        searchSession.retry()
-                    }
-                } else if !isLoading && directActors.isEmpty && relatedActors.isEmpty && posts.isEmpty {
-                    ContentUnavailableView(
-                        NSLocalizedString("search.noResults.title", comment: "No search results title"),
-                        systemImage: "magnifyingglass",
-                        description: Text(
-                            NSLocalizedString("search.noResults.description", comment: "No search results description")
-                        )
-                    )
+                    LoadFailureView(message: errorMessage, retry: searchSession.retry)
                 } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            if let errorMessage = searchSession.errorMessage {
-                                InlineLoadFailureView(message: errorMessage) {
-                                    searchSession.retry()
-                                }
-                            }
-
-                            if showsDirectActorSection {
-                                sectionHeader(NSLocalizedString("search.accounts", comment: "Accounts section"))
-
-                                ForEach(directActors, id: \.id) { result in
-                                    SearchResultRow(result: result)
-                                        .padding()
-                                    Divider()
-                                }
-
-                                if isLoadingDirectActors {
-                                    HStack {
-                                        Spacer()
-                                        ProgressView()
-                                        Spacer()
-                                    }
-                                    .padding()
-                                }
-
-                                if let errorMessage = searchSession.failureMessage(for: .accounts) {
-                                    InlineLoadFailureView(message: errorMessage) {
-                                        searchSession.retry()
-                                    }
-                                }
-                            }
-
-                            if showsRelatedActorSection {
-                                sectionHeader(
-                                    NSLocalizedString("search.relatedAccounts", comment: "Related accounts section")
-                                )
-
-                                ForEach(relatedActors, id: \.id) { result in
-                                    SearchResultRow(result: result)
-                                        .padding()
-                                    Divider()
-                                }
-
-                                if isLoadingRelatedActors {
-                                    HStack {
-                                        Spacer()
-                                        ProgressView()
-                                        Spacer()
-                                    }
-                                    .padding()
-                                }
-
-                                if let errorMessage = searchSession.failureMessage(for: .relatedAccounts) {
-                                    InlineLoadFailureView(message: errorMessage) {
-                                        searchSession.retry()
-                                    }
-                                }
-                            }
-
-                            if showsPostSection {
-                                sectionHeader(NSLocalizedString("search.posts", comment: "Posts section"))
-
-                                ForEach(posts, id: \.id) { result in
-                                    switch result {
-                                    case .post:
-                                        SearchResultRow(result: result)
-                                            .padding()
-                                    case .resolvedPost:
-                                        NavigationLink(value: result.navigationPlan.destination) {
-                                            SearchResultRow(result: result)
-                                                .padding()
-                                        }
-                                    case .actor:
-                                        EmptyView()
-                                    }
-                                    Divider()
-                                }
-
-                                if isLoadingPosts {
-                                    HStack {
-                                        Spacer()
-                                        ProgressView()
-                                        Spacer()
-                                    }
-                                    .padding()
-                                } else {
-                                    PagingFooter(loader: searchSession.loader)
-                                }
-
-                                if let errorMessage = searchSession.failureMessage(for: .posts) {
-                                    InlineLoadFailureView(message: errorMessage) {
-                                        searchSession.retry()
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    SearchResultsList(session: searchSession, visibility: visibility)
                 }
             }
             .navigationTitle(NSLocalizedString("nav.search", comment: "Search navigation title"))
@@ -275,7 +124,10 @@ struct SearchView: View {
                 }
             }
             .onChange(of: authManager.accountIdentity?.id, initial: true) { _, accountID in
-                recentSearchStore.showSearches(ofAccount: accountID)
+                recentSearchStore.showSearches(ofAccount: accountID, isSignedIn: authManager.isAuthenticated)
+            }
+            .onChange(of: authManager.isAuthenticated) { _, isSignedIn in
+                recentSearchStore.showSearches(ofAccount: authManager.accountIdentity?.id, isSignedIn: isSignedIn)
             }
             .onChange(of: searchText) { _, newValue in
                 handleSearchTextChange(newValue)
@@ -327,59 +179,9 @@ extension SearchView {
 }
 
 private extension SearchView {
-    var isLoading: Bool {
-        searchSession.isLoading
-    }
-
-    var directActors: [SearchResultType] {
-        searchSession.directActors
-    }
-
-    var relatedActors: [SearchResultType] {
-        searchSession.relatedActors
-    }
-
-    var posts: [SearchResultType] {
-        searchSession.posts.filter { !visibility.isHidden($0.postRowSubject) }
-    }
-
-    var isLoadingPosts: Bool {
-        searchSession.isLoading
-    }
-
-    var isLoadingDirectActors: Bool {
-        searchSession.isLoading
-    }
-
-    var isLoadingRelatedActors: Bool {
-        searchSession.isLoading
-    }
-
-    var showsDirectActorSection: Bool {
-        !directActors.isEmpty || isLoadingDirectActors ||
-            searchSession.failureMessage(for: .accounts) != nil
-    }
-
-    var showsRelatedActorSection: Bool {
-        !relatedActors.isEmpty || isLoadingRelatedActors ||
-            searchSession.failureMessage(for: .relatedAccounts) != nil
-    }
-
-    /// The section stays while hidden rows leave it empty but more pages follow.
-    var showsPostSection: Bool {
-        !posts.isEmpty || isLoadingPosts || searchSession.loader.phase != .exhausted ||
-            searchSession.failureMessage(for: .posts) != nil
-    }
-
-    func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.footnote)
-            .fontWeight(.semibold)
-            .foregroundStyle(.secondary)
-            .textCase(.uppercase)
-            .padding(.horizontal)
-            .padding(.top, 16)
-            .padding(.bottom, 8)
+    func selectRecent(_ query: String) {
+        searchText = query
+        searchSession.selectRecent(query)
     }
 
     func handleSearchTextChange(_ newValue: String) {
@@ -400,68 +202,5 @@ private extension SearchView {
             return
         }
         onRouterSearchRequestHandled(request)
-    }
-}
-
-struct SearchResultRow: View {
-    let result: SearchResultType
-
-    var body: some View {
-        switch result {
-        case let .post(post):
-            PostView(post: post, contentRenderMode: .lightweightText)
-
-        case let .resolvedPost(id, url):
-            HStack(spacing: 12) {
-                Image(systemName: "doc.text.magnifyingglass")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 50, height: 50)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(NSLocalizedString("search.resolvedPost", comment: "Resolved search post result title"))
-                        .font(.headline)
-                    Text(url)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-            .accessibilityIdentifier("search.result.resolved.\(id)")
-
-        case let .actor(actor):
-            NavigationLink(value: result.navigationPlan.destination) {
-                HStack(spacing: 12) {
-                    KFImage(URL(string: actor.avatarURL))
-                        .placeholder {
-                            Color.gray.opacity(0.2)
-                        }
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 50, height: 50)
-                        .clipShape(Circle())
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let name = actor.name {
-                            Text(name)
-                                .font(.headline)
-                        }
-                        Text(actor.handle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(actorAccessibilityLabel(actor))
-            .accessibilityIdentifier("search.result.actor.\(actor.id)")
-        }
-    }
-
-    private func actorAccessibilityLabel(_ actor: SearchActor) -> String {
-        [actor.name, actor.handle]
-            .compactMap(\.self)
-            .joined(separator: ", ")
     }
 }

@@ -253,7 +253,7 @@ struct SearchService {
         case let .success(actors):
             appendDirectActors(actors, to: &results, seenActorIDs: &seenActorIDs)
         case let .failure(error):
-            results.sectionFailures[.accounts] = error.localizedDescription
+            results.sectionFailures[.accounts] = message(for: error)
         }
 
         switch postOutcome {
@@ -263,9 +263,7 @@ struct SearchService {
             seenPostIdentities.formUnion(page.matches.map(\.postID))
             appendRelatedActors(from: page.matches, to: &results, seenActorIDs: &seenActorIDs)
         case let .failure(error):
-            let message = error.localizedDescription
-            results.sectionFailures[.posts] = message
-            results.sectionFailures[.relatedAccounts] = message
+            results.sectionFailures[.posts] = message(for: error)
         }
 
         switch objectOutcome {
@@ -279,10 +277,14 @@ struct SearchService {
                 )
             }
         case let .failure(error):
-            results.errorMessage = error.localizedDescription
+            results.errorMessage = message(for: error)
         }
 
         return results
+    }
+
+    private func message(for error: any Error) -> String {
+        UserFacingErrorMapper.map(error, context: .search).localizedDescription
     }
 
     private func appendDirectActors(
@@ -320,7 +322,7 @@ struct SearchService {
             case let .success(actors):
                 appendDirectActors(actors, to: &results, seenActorIDs: &seenActorIDs)
             case let .failure(error):
-                results.sectionFailures[.accounts] = error.localizedDescription
+                results.sectionFailures[.accounts] = message(for: error)
             }
             return
         }
@@ -332,7 +334,7 @@ struct SearchService {
             guard seenPostIdentities.insert(postID).inserted else { return }
             results.posts.append(.resolvedPost(id: postID, url: objectURL))
         case let .failure(error):
-            results.errorMessage = error.localizedDescription
+            results.errorMessage = message(for: error)
         }
     }
 

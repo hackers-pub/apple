@@ -754,6 +754,8 @@
 "profile.tag.requested" = "Requested";
 /* Name of the menu with block, report and remove follower */
 "profile.actions" = "Profile Actions";
+/* Search screen before a search, signed out; guests cannot search accounts */
+"search.initial.guestDescription" = "Search notes or URLs.";
 /* The person may no longer review its translations */
 "notifications.message.translationSourceChanged" = "The original of a translated article changed.";
 /* The article's title and the languages follow below */

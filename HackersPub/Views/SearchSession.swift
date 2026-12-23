@@ -3,7 +3,6 @@ import Observation
 
 enum SearchResultSection: Hashable {
     case accounts
-    case relatedAccounts
     case posts
 }
 
@@ -31,7 +30,6 @@ struct SearchResults {
         errorMessage
             ?? sectionFailures[.posts]
             ?? sectionFailures[.accounts]
-            ?? sectionFailures[.relatedAccounts]
     }
 }
 

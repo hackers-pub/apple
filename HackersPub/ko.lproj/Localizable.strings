@@ -754,6 +754,8 @@
 "profile.tag.requested" = "승인 대기 중";
 /* Name of the menu with block, report and remove follower */
 "profile.actions" = "프로필 작업";
+/* Search screen before a search, signed out; guests cannot search accounts */
+"search.initial.guestDescription" = "단문 또는 URL을 검색하세요.";
 /* The person may no longer review its translations */
 "notifications.message.translationSourceChanged" = "번역된 게시글의 원문이 변경되었습니다.";
 /* The article's title and the languages follow below */

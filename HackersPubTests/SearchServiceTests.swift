@@ -166,14 +166,15 @@ struct SearchServiceTests {
                 avatarURL: "https://example.com/avatar.png"
             )
         )
-        let network = SearchNetworkSpy(posts: [post], actorError: SearchServiceFailure.offline)
+        let network = SearchNetworkSpy(posts: [post], actorError: URLError(.notConnectedToInternet))
         let service = SearchService(network: network.makeNetwork())
 
         let results = try await service.search(query: "swift")
 
         #expect(results.posts.map(\.id) == ["resolved-post-post"])
         #expect(results.relatedActors.map(\.id) == ["actor-actor"])
-        #expect(results.sectionFailures[.accounts] == "offline")
+        #expect(results.sectionFailures[.accounts]
+            == UserFacingError(category: .offline, context: .search).localizedDescription)
         #expect(results.sectionFailures[.posts] == nil)
     }
 

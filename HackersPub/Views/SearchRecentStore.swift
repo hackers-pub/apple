@@ -9,25 +9,25 @@ final class SearchRecentStore {
     private static let maximumSearches = 10
 
     private let defaults: UserDefaults
-    private var accountID: String?
-    private var key: String {
-        Self.key(forAccount: accountID)
-    }
+    /// `nil` while someone is signed in and it is not known who. Those searches are not kept, because
+    /// a guest would see them later.
+    private var key: String?
 
     private(set) var searches: [String] = []
 
     /// - Parameter accountID: `nil` for a guest.
     init(defaults: UserDefaults = .standard, accountID: String? = nil) {
         self.defaults = defaults
-        self.accountID = accountID
+        key = Self.key(forAccount: accountID)
         // Nobody can tell whose searches these are.
         defaults.removeObject(forKey: Self.sharedKey)
         load()
     }
 
-    func showSearches(ofAccount accountID: String?) {
-        guard accountID != self.accountID else { return }
-        self.accountID = accountID
+    func showSearches(ofAccount accountID: String?, isSignedIn: Bool) {
+        let key = accountID == nil && isSignedIn ? nil : Self.key(forAccount: accountID)
+        guard key != self.key else { return }
+        self.key = key
         load()
     }
 
@@ -51,7 +51,7 @@ final class SearchRecentStore {
                 return
             }
         #endif
-        let storedData = defaults.data(forKey: key) ?? Data()
+        let storedData = key.flatMap(defaults.data(forKey:)) ?? Data()
         let storedSearches = (try? JSONDecoder().decode([String].self, from: storedData)) ?? []
         searches = Self.canonicalized(storedSearches)
     }
@@ -79,11 +79,11 @@ final class SearchRecentStore {
     func clear() {
         guard !searches.isEmpty else { return }
         searches = []
-        defaults.removeObject(forKey: key)
+        if let key { defaults.removeObject(forKey: key) }
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(searches) else { return }
+        guard let key, let data = try? JSONEncoder().encode(searches) else { return }
         defaults.set(data, forKey: key)
     }
 
