@@ -133,7 +133,6 @@
 "compose.preview.rendering" = "미리보기를 불러오는 중…";
 "compose.mentions.searching" = "계정 검색 중…";
 "compose.photos.add" = "사진 추가";
-"compose.photos.title" = "사진";
 "compose.photos.delete" = "사진 삭제";
 "compose.photos.altPlaceholder" = "대체 텍스트";
 "compose.photos.alt.add" = "대체 텍스트 추가";

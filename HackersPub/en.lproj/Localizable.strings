@@ -133,7 +133,6 @@
 "compose.preview.rendering" = "Loading preview…";
 "compose.mentions.searching" = "Searching accounts…";
 "compose.photos.add" = "Add Photos";
-"compose.photos.title" = "Photos";
 "compose.photos.delete" = "Remove Photo";
 "compose.photos.altPlaceholder" = "Alt text";
 "compose.photos.alt.add" = "Add Alt Text";

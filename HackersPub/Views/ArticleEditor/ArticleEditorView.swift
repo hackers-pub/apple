@@ -238,7 +238,7 @@ struct ArticleEditorView: View {
                                     )
 
                                     ArticlePhotoAttachmentEditor(
-                                        attachments: $photoAttachments,
+                                        attachments: photoAttachments,
                                         isLoading: isLoadingPhotoAttachments,
                                         isUploading: isUploadingPhotoAttachments,
                                         canAttachMedia: !isBusy,
@@ -283,15 +283,6 @@ struct ArticleEditorView: View {
                 }
             }
             .background(Color(.systemGroupedBackground))
-            .overlay {
-                if let progress = photoUploadCoordinator.progress {
-                    ComposeSubmissionProgressView(
-                        progress: progress,
-                        isCancelling: photoUploadCoordinator.isCancelling,
-                        onCancel: photoUploadCoordinator.cancel
-                    )
-                }
-            }
             .animation(pageAnimation, value: showPublishOptions)
             .navigationTitle(showPublishOptions ? publishOptionsTitle : navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -462,6 +453,16 @@ struct ArticleEditorView: View {
             }
             .interactiveDismissDisabled(hasChanges || isBusy)
         }
+        .overlay {
+            if let progress = photoUploadCoordinator.progress {
+                ComposeSubmissionProgressView(
+                    progress: progress,
+                    isCancelling: photoUploadCoordinator.isCancelling,
+                    onCancel: photoUploadCoordinator.cancel
+                )
+            }
+        }
+        .animation(.default, value: photoUploadCoordinator.progress == nil)
     }
 
     private var publishOptionsTitle: String {

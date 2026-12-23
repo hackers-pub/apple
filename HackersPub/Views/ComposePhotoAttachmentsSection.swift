@@ -4,7 +4,7 @@ struct ComposePhotoAttachmentsSection: View {
     let attachments: [PendingPhotoAttachment]
     let isLoading: Bool
     let isDisabled: Bool
-    /// Low rows instead of tall cards, for screens with little height.
+    /// Low rows instead of tiles, for screens with little height.
     let usesRows: Bool
     let onEdit: (PendingPhotoAttachment.ID) -> Void
     let onDelete: (PendingPhotoAttachment.ID) -> Void
@@ -23,31 +23,22 @@ struct ComposePhotoAttachmentsSection: View {
                     ProgressView()
                 }
             } else {
-                HStack {
-                    Label(
-                        NSLocalizedString("compose.photos.title", comment: "Selected photos title"),
-                        systemImage: "photo"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    Spacer()
-                    if isLoading {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                }
-
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(attachments) { attachment in
-                            ComposePhotoAttachmentCard(
-                                attachment: attachment,
+                            PhotoAttachmentTile(
+                                image: attachment.image,
+                                alt: attachment.alt,
+                                altState: attachment.altState,
                                 onEdit: { onEdit(attachment.id) },
                                 onDelete: { onDelete(attachment.id) }
                             )
                         }
+                        if isLoading {
+                            ProgressView()
+                                .frame(width: 44, height: 120)
+                        }
                     }
-                    .padding(.vertical, 2)
                 }
                 .scrollIndicators(.hidden)
             }
@@ -57,30 +48,6 @@ struct ComposePhotoAttachmentsSection: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.06))
-    }
-}
-
-private struct ComposePhotoAttachmentCard: View {
-    let attachment: PendingPhotoAttachment
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(uiImage: attachment.image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 156, height: 132)
-                .clipShape(.rect(cornerRadius: 10))
-                .overlay(alignment: .topTrailing) {
-                    ComposePhotoDeleteButton(action: onDelete)
-                }
-            ComposePhotoAltButton(attachment: attachment, action: onEdit)
-        }
-        .padding(10)
-        .frame(width: 176, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(.rect(cornerRadius: 12))
     }
 }
 
@@ -97,24 +64,8 @@ private struct ComposePhotoAttachmentRow: View {
                 .frame(width: 44, height: 44)
                 .clipShape(.rect(cornerRadius: 8))
             ComposePhotoAltButton(attachment: attachment, action: onEdit)
-            ComposePhotoDeleteButton(action: onDelete)
+            PhotoDeleteButton(action: onDelete)
         }
-    }
-}
-
-private struct ComposePhotoDeleteButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "xmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .black.opacity(0.62))
-                .font(.title3)
-                .minimumHitTarget()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(NSLocalizedString("compose.photos.delete", comment: "Delete photo button"))
     }
 }
 
@@ -158,5 +109,12 @@ private struct ComposePhotoAltButton: View {
             .clipShape(.rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
+    }
+}
+
+private extension PendingPhotoAttachment {
+    var altState: PhotoAttachmentTile.AltState {
+        if needsAltReview { return .needsReview }
+        return hasAltText ? .written : .missing
     }
 }

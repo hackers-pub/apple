@@ -15,6 +15,7 @@ struct ComposeView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var editingPhotoAttachment: PhotoAttachmentEditorTarget?
     @State private var isChoosingLanguage = false
+    @State private var contentHeight: CGFloat = 0
 
     init(
         replyToPostId: String? = nil,
@@ -90,8 +91,8 @@ struct ComposeView: View {
                         }
                     }
                     .animation(.easeInOut(duration: 0.25), value: model.isPreviewing)
-                    // Room for a few lines. In portrait, everything else shares the rest and scrolls.
-                    .frame(minHeight: isShort ? nil : 110)
+                    // In portrait the text gets at least half. Everything else shares the rest and scrolls.
+                    .frame(minHeight: isShort ? nil : max(110, contentHeight / 2))
 
                     if isShort {
                         if model.quotedPostId != nil || hasPhotos {
@@ -109,10 +110,12 @@ struct ComposeView: View {
                             ScrollView {
                                 photosAndSettings
                             }
+                            .scrollDismissesKeyboard(.interactively)
                         }
                         .layoutPriority(1)
                     }
                 }
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
 
                 if !model.isSubmitting {
                     ComposePublishBlockerView(blocker: model.publishBlocker)
@@ -233,15 +236,6 @@ struct ComposeView: View {
                     discard: model.discardRecoveredDraft
                 )
             )
-            .overlay {
-                if model.isSubmitting {
-                    ComposeSubmissionProgressView(
-                        progress: model.submissionProgress,
-                        isCancelling: model.isCancellingUpload,
-                        onCancel: model.cancelUpload
-                    )
-                }
-            }
             .sheet(isPresented: $isChoosingLanguage) {
                 ComposeLanguagePickerSheet(selection: $model.language)
             }
@@ -273,6 +267,16 @@ struct ComposeView: View {
             }
             .interactiveDismissDisabled(model.isDismissalBlocked)
         }
+        .overlay {
+            if model.isSubmitting {
+                ComposeSubmissionProgressView(
+                    progress: model.submissionProgress,
+                    isCancelling: model.isCancellingUpload,
+                    onCancel: model.cancelUpload
+                )
+            }
+        }
+        .animation(.default, value: model.isSubmitting)
     }
 
     @ViewBuilder

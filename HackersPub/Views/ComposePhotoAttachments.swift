@@ -182,91 +182,49 @@ struct ComposePhotoAttachmentDetailsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Image(uiImage: attachment.image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .listRowInsets(
-                            EdgeInsets(
-                                top: 12,
-                                leading: 12,
-                                bottom: 12,
-                                trailing: 12
-                            )
-                        )
-                }
-
-                Section {
-                    TextField(
+            PhotoAltTextForm(image: attachment.image, alt: $attachment.alt) {
+                if attachment.needsAltReview {
+                    Label(
                         NSLocalizedString(
-                            "compose.photos.altPlaceholder",
-                            comment: "Photo alt text placeholder"
+                            "compose.photos.alt.reviewHint",
+                            comment: "Asks the author to check generated alt text; Done is the button title"
                         ),
-                        text: $attachment.alt,
-                        axis: .vertical
+                        systemImage: "exclamationmark.circle"
                     )
-                    .lineLimit(3 ... 6)
-
-                    if attachment.needsAltReview {
-                        Label(
-                            NSLocalizedString(
-                                "compose.photos.alt.reviewHint",
-                                comment: "Asks the author to check generated alt text; Done is the button title"
-                            ),
-                            systemImage: "exclamationmark.circle"
-                        )
-                        .font(.footnote)
-                    }
-
-                    Button {
-                        Task { @MainActor in
-                            isGeneratingAltText = true
-                            defer { isGeneratingAltText = false }
-                            do {
-                                try await onGenerateAltText()
-                            } catch is CancellationError {
-                                return
-                            } catch {
-                                generationError = UserFacingErrorMapper
-                                    .map(error, context: .compose)
-                                    .localizedDescription
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            if isGeneratingAltText {
-                                ProgressView()
-                            } else {
-                                Image(systemName: "wand.and.sparkles")
-                            }
-                            Text(
-                                NSLocalizedString(
-                                    "compose.photos.alt.generate",
-                                    comment: "Generate photo alt text button"
-                                )
-                            )
-                        }
-                    }
-                    .disabled(isGeneratingAltText)
-                } footer: {
-                    Text(
-                        NSLocalizedString(
-                            "compose.photos.alt.footer",
-                            comment: "Alt text guidance"
-                        )
-                    )
+                    .font(.footnote)
                 }
+
+                Button {
+                    Task { @MainActor in
+                        isGeneratingAltText = true
+                        defer { isGeneratingAltText = false }
+                        do {
+                            try await onGenerateAltText()
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            generationError = UserFacingErrorMapper
+                                .map(error, context: .compose)
+                                .localizedDescription
+                        }
+                    }
+                } label: {
+                    HStack {
+                        if isGeneratingAltText {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "wand.and.sparkles")
+                        }
+                        Text(
+                            NSLocalizedString(
+                                "compose.photos.alt.generate",
+                                comment: "Generate photo alt text button"
+                            )
+                        )
+                    }
+                }
+                .disabled(isGeneratingAltText)
             }
-            .navigationTitle(
-                NSLocalizedString(
-                    "compose.photos.details",
-                    comment: "Photo details title"
-                )
-            )
-            .navigationBarTitleDisplayMode(.inline)
             .alert(
                 NSLocalizedString(
                     "compose.photos.alt.generateError.title",
