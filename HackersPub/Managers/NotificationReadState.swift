@@ -51,22 +51,6 @@ private struct NotificationReadBoundary: Hashable {
     let created: String
 }
 
-enum NotificationReadError: LocalizedError {
-    case missingViewer
-    case unexpectedViewer
-    case missingMarkResult
-    case graphQLError(String)
-
-    var errorDescription: String? {
-        switch self {
-        case let .graphQLError(message) where !message.isEmpty:
-            return message
-        case .missingViewer, .unexpectedViewer, .missingMarkResult, .graphQLError:
-            return NSLocalizedString("notifications.read.error", comment: "Unable to sync notification read status")
-        }
-    }
-}
-
 @Observable
 @MainActor
 final class NotificationReadState {
@@ -85,6 +69,8 @@ final class NotificationReadState {
     private var newestRequestGeneration = 0
     private var processingID: UUID?
     private var pendingBoundary: NotificationReadBoundary?
+    /// Whether a list still shows the pending boundary. Several windows can show it.
+    private var pendingIsDisplayed: @MainActor () -> Bool = { false }
     private var inFlightBoundary: NotificationReadBoundary?
     private var completedBoundaries: Set<NotificationReadBoundary> = []
     private var completedBoundaryOrder: [NotificationReadBoundary] = []
@@ -147,10 +133,14 @@ final class NotificationReadState {
         }
     }
 
+    /// Marks everything up to a displayed notification as read. A mark can wait
+    /// behind another one, so `isDisplayed` is asked right before it is sent; a
+    /// list that has gone away withdraws its mark.
     func markDisplayedNotificationsAsRead(
         upTo notificationUUID: String,
         created: String,
-        for session: NotificationReadSession?
+        for session: NotificationReadSession?,
+        isDisplayed: @escaping @MainActor () -> Bool = { true }
     ) async -> NotificationReadMarkOutcome {
         activate(session)
         guard let session, !Task.isCancelled else { return .ignored }
@@ -161,13 +151,16 @@ final class NotificationReadState {
             created: created
         )
         // swiftlint:disable opening_brace
-        if !completedBoundaries.contains(boundary),
-           inFlightBoundary != boundary,
-           pendingBoundary != boundary
+        if pendingBoundary == boundary {
+            let isDisplayedElsewhere = pendingIsDisplayed
+            pendingIsDisplayed = { isDisplayed() || isDisplayedElsewhere() }
+        } else if !completedBoundaries.contains(boundary),
+                  inFlightBoundary != boundary
         {
             // Notification connections are newest-first. While an older boundary
             // is in flight, the latest visible boundary supersedes older pending work.
             pendingBoundary = boundary
+            pendingIsDisplayed = isDisplayed
         }
         // swiftlint:enable opening_brace
 
@@ -212,6 +205,7 @@ final class NotificationReadState {
               boundary.session == activeSession
         {
             pendingBoundary = nil
+            guard pendingIsDisplayed() else { break }
             inFlightBoundary = boundary
             unreadEpoch += 1
 
@@ -272,9 +266,7 @@ final class NotificationReadState {
                     return .ignored
                 }
 
-                let message = error.localizedDescription.isEmpty
-                    ? NSLocalizedString("notifications.read.error", comment: "Unable to sync notification read status")
-                    : error.localizedDescription
+                let message = UserFacingErrorMapper.map(error, context: .notifications).localizedDescription
                 markReadErrorMessage = message
                 inFlightBoundary = nil
                 self.processingID = nil
@@ -331,14 +323,14 @@ func fetchNotificationUnreadCount(for session: NotificationReadSession) async th
         cachePolicy: .networkOnly
     )
 
-    if let error = response.errors?.first {
-        throw NotificationReadError.graphQLError(error.message ?? "")
+    if let errors = response.errors, !errors.isEmpty {
+        throw ServiceResponseError.graphQL(errors)
     }
     guard let viewer = response.data?.viewer else {
-        throw NotificationReadError.missingViewer
+        throw ServiceResponseError.notAuthenticated
     }
     guard viewer.id == session.accountID else {
-        throw NotificationReadError.unexpectedViewer
+        throw ServiceResponseError.unexpectedResponse
     }
     return viewer.unreadNotificationsCount
 }
@@ -348,10 +340,10 @@ func markNotificationsAsRead(upTo notificationUUID: String) async throws {
         mutation: HackersPub.MarkNotificationsAsReadMutation(upTo: .some(notificationUUID))
     )
 
-    if let error = response.errors?.first {
-        throw NotificationReadError.graphQLError(error.message ?? "")
+    if let errors = response.errors, !errors.isEmpty {
+        throw ServiceResponseError.graphQL(errors)
     }
     guard response.data?.markNotificationsAsRead != nil else {
-        throw NotificationReadError.missingMarkResult
+        throw ServiceResponseError.unexpectedResponse
     }
 }

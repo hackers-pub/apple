@@ -68,20 +68,25 @@ private final class NotificationServer {
     func markNewest(visible: Set<String>, isActive: Bool = true) async {
         await controller.markNewestAsRead(
             visibleRowIDs: visible,
-            isActive: isActive,
+            isActive: { isActive },
             session: alice,
             readState: readState
         )
     }
 }
 
-private func notificationEdges(_ ids: [String]) async throws -> [NotificationEdge] {
+private func notificationEdges(
+    _ ids: [String],
+    actors: [String] = [],
+    hasMore: Bool = false
+) async throws -> [NotificationEdge] {
+    let actorEdges = actors.map { #"{"__typename": "Edge", "node": \#(PostJSON.actor($0))}"# }.joined(separator: ",")
     let edges = ids.map { id in
         """
         {"__typename": "AccountNotificationsConnectionEdge", "cursor": "cursor-\(id)", "node":
           {"__typename": "FollowNotification", "id": "\(id)", "uuid": "uuid-\(id)", "created": "2026-01-01T00:00:00Z",
-           "actors": {"__typename": "NotificationActorsConnection", "edges": [],
-                      "pageInfo": {"__typename": "PageInfo", "hasNextPage": false}}}}
+           "actors": {"__typename": "NotificationActorsConnection", "edges": [\(actorEdges)],
+                      "pageInfo": {"__typename": "PageInfo", "hasNextPage": \(hasMore)}}}}
         """
     }
     let json = """

@@ -20,7 +20,7 @@ struct NotificationsView: View {
 
     @State private var showingSettings = false
     @State private var scrollPositionID: String?
-    @State private var visibleRows = VisibleNotificationRows()
+    @State private var display = NotificationListDisplay()
     @Environment(AuthManager.self) private var authManager
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(NotificationReadState.self) private var notificationReadState
@@ -53,20 +53,7 @@ struct NotificationsView: View {
             managedFeed
                 .navigationTitle(NSLocalizedString("nav.notifications", comment: "Notifications navigation title"))
                 .toolbar {
-                    ToolbarItem(placement: .navigation) {
-                        ViewerProfileButton()
-                    }
-
-                    ToolbarItem(placement: .navigation) {
-                        Button {
-                            showingSettings = true
-                        } label: {
-                            Label(
-                                NSLocalizedString("common.settings", comment: "Settings button"),
-                                systemImage: "gear"
-                            )
-                        }
-                    }
+                    AccountToolbar(showingSettings: $showingSettings)
                 }
                 .sheet(isPresented: $showingSettings) {
                     SettingsView()
@@ -80,7 +67,7 @@ struct NotificationsView: View {
         openPrimary: @escaping () -> Void
     ) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: 0) {
                 Text(NSLocalizedString("nav.notifications", comment: "Notifications companion title"))
                     .font(.headline)
 
@@ -95,6 +82,7 @@ struct NotificationsView: View {
                         systemImage: "arrow.up.left.and.arrow.down.right"
                     )
                     .labelStyle(.iconOnly)
+                    .minimumHitTarget()
                 }
 
                 Button(action: close) {
@@ -103,6 +91,7 @@ struct NotificationsView: View {
                         systemImage: "xmark"
                     )
                     .labelStyle(.iconOnly)
+                    .minimumHitTarget()
                 }
             }
             .buttonStyle(.plain)
@@ -118,9 +107,6 @@ struct NotificationsView: View {
 
     private var managedFeed: some View {
         feed
-            .safeAreaInset(edge: .top, spacing: 0) {
-                PushNotificationExplanationCard()
-            }
             .task(id: ListTrigger(session: session, isActive: isActive)) {
                 await controller.listDidChange(
                     session: session,
@@ -133,9 +119,13 @@ struct NotificationsView: View {
             }
             // A row can already be on screen when the list becomes active, and a
             // refresh can make a visible row the newest one.
-            .onChange(of: isActive) {
+            .onChange(of: isActive, initial: true) {
+                display.isActive = isActive
                 markVisibleAsRead()
             }
+            // The companion column goes away without changing `isActive`.
+            .onAppear { display.isActive = isActive }
+            .onDisappear { display.isActive = false }
             .onChange(of: controller.newestActivity) {
                 markVisibleAsRead()
             }
@@ -156,12 +146,12 @@ struct NotificationsView: View {
                 readState: notificationReadState,
                 refresh: refresh,
                 rowAppeared: { rowID in
-                    visibleRows.ids.insert(rowID)
+                    display.rowIDs.insert(rowID)
                     if rowID == controller.notifications.first?.node.id {
                         markVisibleAsRead()
                     }
                 },
-                rowDisappeared: { visibleRows.ids.remove($0) },
+                rowDisappeared: { display.rowIDs.remove($0) },
                 retryMarkingAsRead: markVisibleAsRead,
                 navigate: navigate,
                 scrollPositionID: $scrollPositionID
@@ -178,10 +168,10 @@ struct NotificationsView: View {
                 description: NSLocalizedString(
                     "notifications.empty.description",
                     comment: "No notifications description"
-                )
-            ) {
-                await controller.refresh()
-            }
+                ),
+                refresh: { await controller.refresh() },
+                header: { PushNotificationExplanationCard() }
+            )
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -195,10 +185,10 @@ struct NotificationsView: View {
     }
 
     private func markVisibleAsRead() {
-        Task {
+        Task { [display] in
             await controller.markNewestAsRead(
-                visibleRowIDs: visibleRows.ids,
-                isActive: isActive,
+                visibleRowIDs: display.rowIDs,
+                isActive: { display.isActive },
                 session: session,
                 readState: notificationReadState
             )
@@ -220,8 +210,10 @@ private struct ListTrigger: Equatable {
     let isActive: Bool
 }
 
-/// The rows on screen. Not observed, because it changes with every scrolled row.
+/// What the reader sees now, for work that ends later than the view update that
+/// started it. Not observed, because it changes with every scrolled row.
 @MainActor
-private final class VisibleNotificationRows {
-    var ids: Set<String> = []
+private final class NotificationListDisplay {
+    var rowIDs: Set<String> = []
+    var isActive = false
 }

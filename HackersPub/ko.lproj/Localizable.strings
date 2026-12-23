@@ -754,10 +754,18 @@
 "profile.tag.requested" = "승인 대기 중";
 /* Name of the menu with block, report and remove follower */
 "profile.actions" = "프로필 작업";
+/* The person may no longer review its translations */
+"notifications.message.translationSourceChanged" = "번역된 게시글의 원문이 변경되었습니다.";
 /* The article's title and the languages follow below */
 "notifications.message.translationSourceChanged.review" = "게시글의 원문이 변경되었습니다. 번역을 검토해 주세요.";
+/* PLURAL, also in L4.stringsdict; invitations to sign people up */
+"notifications.message.invitationsGranted" = "초대장 %d장을 받았습니다";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
 "notifications.message.invitationsGranted.byActor" = "%1$@님이 초대장 %2$d장을 보냈습니다";
+/* An article without a title */
+"notifications.article.untitled" = "제목 없는 게시글";
+/* The article was deleted */
+"notifications.article.unavailable" = "더 이상 볼 수 없는 게시글입니다.";
 /* Button that opens the reply composer */
 "post.reply.action" = "답글 쓰기";
 /* Button that reposts a post to followers; not the system share sheet */

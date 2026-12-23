@@ -173,7 +173,7 @@ struct NotificationPostPreviewPresentation: Equatable {
         [
             authorName, title,
             isSensitive ? NSLocalizedString("sensitive.post.title", comment: "Hidden post heading") : nil,
-            body, thumbnailAlt, published
+            body, thumbnailAlt, published.map { DateFormatHelper.relativeTime(from: $0) }
         ]
             .compactMap { $0 }
             .joined(separator: ", ")

@@ -193,16 +193,20 @@ final class PostInteractionEntry {
 }
 
 /// Holds one entry per post. The dictionary is not observed: a row observes only
-/// its own entry.
+/// its own entry. A view without an entry can observe the deleted posts.
 @MainActor
+@Observable
 final class PostInteractionStore {
     /// Shared by all windows.
     nonisolated static let shared = PostInteractionStore()
 
-    private var entries: [String: PostInteractionEntry] = [:]
-    private var clock: UInt64 = 0
+    /// Posts deleted here since the last reset.
+    private(set) var deletedPostIDs: Set<String> = []
+
+    @ObservationIgnored private var entries: [String: PostInteractionEntry] = [:]
+    @ObservationIgnored private var clock: UInt64 = 0
     /// Changes on reset, which makes older tickets and responses void.
-    private(set) var session: UInt64 = 0
+    @ObservationIgnored private(set) var session: UInt64 = 0
 
     nonisolated init() {}
 
@@ -260,6 +264,9 @@ final class PostInteractionStore {
             sentAt: sentAt ?? ticket.startedAt,
             at: clock
         )
+        if ticket.change == .delete {
+            deletedPostIDs.insert(ticket.postID)
+        }
     }
 
     func rollback(_ ticket: PostInteractionTicket) {
@@ -286,6 +293,7 @@ final class PostInteractionStore {
             entry.forgetViewer()
         }
         entries = [:]
+        deletedPostIDs = []
     }
 }
 

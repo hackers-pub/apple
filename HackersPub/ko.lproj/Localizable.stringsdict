@@ -58,5 +58,33 @@
 			<string>단문에는 사진을 최대 10장까지 첨부할 수 있어 %ld장을 추가하지 않았습니다.</string>
 		</dict>
 	</dict>
+	<key>notifications.message.invitationsGranted</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>other</key>
+			<string>초대장 %d장을 받았습니다</string>
+		</dict>
+	</dict>
+	<key>notifications.message.invitationsGranted.byActor</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@님이 %2$#@count@을 보냈습니다</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>other</key>
+			<string>초대장 %d장</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -130,14 +130,15 @@ final class NotificationFeedController {
 
     /// Marks everything up to the newest notification as read, if the reader can
     /// see that notification. The server order is newest first, so the first row
-    /// is the only safe boundary.
+    /// is the only safe boundary. `isActive` is asked again before a mark that had
+    /// to wait is sent.
     func markNewestAsRead(
         visibleRowIDs: Set<String>,
-        isActive: Bool,
+        isActive: @escaping @MainActor () -> Bool,
         session: NotificationReadSession?,
         readState: NotificationReadState
     ) async {
-        guard isActive,
+        guard isActive(),
               let session, session == loadedSession,
               let newest = notifications.first?.node,
               visibleRowIDs.contains(newest.id)
@@ -147,7 +148,8 @@ final class NotificationFeedController {
             _ = await readState.markDisplayedNotificationsAsRead(
                 upTo: newest.uuid,
                 created: newest.created,
-                for: session
+                for: session,
+                isDisplayed: isActive
             )
         }.value
     }

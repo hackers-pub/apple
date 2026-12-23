@@ -754,10 +754,18 @@
 "profile.tag.requested" = "Requested";
 /* Name of the menu with block, report and remove follower */
 "profile.actions" = "Profile Actions";
+/* The person may no longer review its translations */
+"notifications.message.translationSourceChanged" = "The original of a translated article changed.";
 /* The article's title and the languages follow below */
 "notifications.message.translationSourceChanged.review" = "The original of an article changed. Please review its translations.";
+/* PLURAL, also in L4.stringsdict; invitations to sign people up */
+"notifications.message.invitationsGranted" = "You received %d invitations";
 /* PLURAL, also in L4.stringsdict; a moderator's name, then the number */
 "notifications.message.invitationsGranted.byActor" = "%1$@ gave you %2$d invitations";
+/* An article without a title */
+"notifications.article.untitled" = "Untitled Article";
+/* The article was deleted */
+"notifications.article.unavailable" = "This article is no longer available.";
 /* Button that opens the reply composer */
 "post.reply.action" = "Reply";
 /* Button that reposts a post to followers; not the system share sheet */

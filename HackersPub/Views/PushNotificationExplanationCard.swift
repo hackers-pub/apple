@@ -47,29 +47,33 @@ struct PushNotificationExplanationCard: View {
                         .font(.headline)
                     Text(NSLocalizedString("push.explanation.message", comment: "Push explanation message"))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(.secondaryText)
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 12) {
-                Spacer()
-                Button(NSLocalizedString("push.explanation.notNow", comment: "Dismiss push explanation")) {
-                    isDismissed = true
-                }
-                .buttonStyle(.bordered)
-                .disabled(isRequesting)
-                Button(NSLocalizedString("push.explanation.turnOn", comment: "Enable push notifications")) {
-                    turnOn()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isRequesting)
+            // Large text leaves no room for both side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { buttons }
+                VStack(alignment: .trailing, spacing: 12) { buttons }
             }
+            .disabled(isRequesting)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding()
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal)
         .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        Button(NSLocalizedString("push.explanation.notNow", comment: "Dismiss push explanation")) {
+            isDismissed = true
+        }
+        .buttonStyle(.bordered)
+        Button(NSLocalizedString("push.explanation.turnOn", comment: "Enable push notifications"), action: turnOn)
+            .buttonStyle(.borderedProminent)
     }
 
     private func turnOn() {

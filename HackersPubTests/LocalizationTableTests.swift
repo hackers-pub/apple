@@ -8,7 +8,9 @@ struct LocalizationTableTests {
         "news.opinions.count",
         "fontPicker.fontsCount",
         "compose.photos.error.loadFailedCount",
-        "compose.photos.error.limitOmittedCount"
+        "compose.photos.error.limitOmittedCount",
+        "notifications.message.invitationsGranted",
+        "notifications.message.invitationsGranted.byActor"
     ]
 
     @Test func bothLanguagesShipTheSameKeys() throws {
@@ -65,7 +67,8 @@ struct LocalizationTableTests {
             (
                 "compose.photos.error.loadFailedCount", 1,
                 "Failed to load 1 photo.", "1장의 사진을 불러오지 못했습니다."
-            )
+            ),
+            ("notifications.message.invitationsGranted", 1, "You received 1 invitation", "초대장 1장을 받았습니다")
         ]
 
         for (key, count, englishText, koreanText) in expected {
@@ -74,6 +77,16 @@ struct LocalizationTableTests {
             #expect(String(format: englishFormat, count) == englishText)
             #expect(String(format: koreanFormat, count) == koreanText)
         }
+    }
+
+    @Test func pluralFormsFollowTheCountAfterAName() throws {
+        let key = "notifications.message.invitationsGranted.byActor"
+        let english = try bundle("en").localizedString(forKey: key, value: nil, table: nil)
+        let korean = try bundle("ko").localizedString(forKey: key, value: nil, table: nil)
+
+        #expect(String(format: english, "Bob", 1) == "Bob gave you 1 invitation")
+        #expect(String(format: english, "Bob", 3) == "Bob gave you 3 invitations")
+        #expect(String(format: korean, "Bob", 3) == "Bob님이 초대장 3장을 보냈습니다")
     }
 
     @Test func pluralHelperFormatsInTheAppLanguage() throws {
@@ -110,9 +123,15 @@ struct LocalizationTableTests {
         try #require(try table("Localizable", "stringsdict", language) as? [String: [String: Any]])
     }
 
+    /// Each plural form inside the sentence that uses it.
     private func forms(of entry: [String: Any]) -> [String] {
         let variable = entry["count"] as? [String: String] ?? [:]
-        return ["zero", "one", "two", "few", "many", "other"].compactMap { variable[$0] }
+        let sentence = entry["NSStringLocalizedFormatKey"] as? String ?? ""
+        return ["zero", "one", "two", "few", "many", "other"].compactMap { variable[$0] }.map { form in
+            sentence.replacing(/%(\d+\$)?#@count@/) { match in
+                form.replacing("%d", with: "%\(match.1 ?? "")d")
+            }
+        }
     }
 
     /// Argument conversions keyed by argument position, so reordered positional

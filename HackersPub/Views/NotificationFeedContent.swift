@@ -9,7 +9,6 @@ struct NotificationFeedContent: View {
     let retryMarkingAsRead: () -> Void
     let navigate: (NotificationNavigationAction) -> Void
     @Binding var scrollPositionID: String?
-    @Environment(\.feedMaximumWidth) private var feedMaximumWidth
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,30 +27,35 @@ struct NotificationFeedContent: View {
             }
 
             ScrollView {
+                // With large text the card is taller than the screen, so it has to scroll.
+                PushNotificationExplanationCard()
+                    .readableFeedWidth()
                 LazyVStack(spacing: 0) {
                     if controller.pendingGapInsertionIndex == 0 {
                         gapRow
                     }
 
-                    ForEach(Array(controller.notifications.enumerated()), id: \.element.node.id) { index, notification in
-                        NotificationRowView(notification: notification.node, navigate: navigate)
+                    ForEach(controller.notifications.enumerated(), id: \.element.node.id) { index, edge in
+                        // One view per row.
+                        VStack(spacing: 0) {
+                            NotificationRowView(
+                                notification: edge.node,
+                                navigate: navigate
+                            )
                             .padding()
-                            .id(notification.node.id)
-                            .onAppear { rowAppeared(notification.node.id) }
-                            .onDisappear { rowDisappeared(notification.node.id) }
-
-                        Divider()
-
-                        if controller.pendingGapInsertionIndex == index + 1 {
-                            gapRow
+                            Divider()
+                            if controller.pendingGapInsertionIndex == index + 1 {
+                                gapRow
+                            }
                         }
+                        .onAppear { rowAppeared(edge.node.id) }
+                        .onDisappear { rowDisappeared(edge.node.id) }
                     }
 
                     PagingFooter(loader: controller.loader)
                 }
                 .scrollTargetLayout()
-                .frame(maxWidth: feedMaximumWidth ?? .infinity)
-                .frame(maxWidth: .infinity)
+                .readableFeedWidth()
             }
             .scrollPosition(id: $scrollPositionID)
         }
@@ -118,7 +122,7 @@ struct NotificationReadSyncFailureBanner: View {
                 .fontWeight(.semibold)
             Text(message)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
 
             Button(action: onRetry) {
                 HStack(spacing: 6) {

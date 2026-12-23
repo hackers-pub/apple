@@ -38,6 +38,8 @@ struct NotificationPostPreviewTests {
         #expect(presentation.authorName == "Ada <b>")
         #expect(presentation.authorHandle == "@ada@example.com")
         #expect(presentation.published == "2026-07-12T10:30:00Z")
+        #expect(!presentation.accessibilityLabel.contains("2026-07-12"), "VoiceOver reads the relative date")
+        #expect(presentation.accessibilityLabel.contains(DateFormatHelper.relativeTime(from: "2026-07-12T10:30:00Z")))
         #expect(presentation.thumbnailURL == URL(string: "https://example.com/thumb.png"))
         #expect(presentation.thumbnailAlt == "A test thumbnail")
     }

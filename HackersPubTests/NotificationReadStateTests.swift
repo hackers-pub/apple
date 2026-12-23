@@ -105,6 +105,58 @@ struct NotificationReadStateTests {
         #expect(!state.isMarkingNotificationsRead)
     }
 
+    @Test("A mark that waits behind another one is withdrawn when its list goes away")
+    func queuedMarkIsWithdrawnWithItsList() async {
+        let backend = ControlledNotificationMarkBackend()
+        let state = NotificationReadState(mark: backend.mark, fetchUnreadCount: { _ in 0 })
+        let display = Display()
+
+        func mark(_ uuid: String) async -> NotificationReadMarkOutcome {
+            await state.markDisplayedNotificationsAsRead(
+                upTo: uuid,
+                created: "2026-01-01T00:00:00Z",
+                for: session,
+                isDisplayed: { display.isActive }
+            )
+        }
+
+        let first = Task { await mark("a") }
+        await backend.waitForMarkCount(1)
+        _ = await mark("b")
+        display.isActive = false
+        backend.succeed(request: 0)
+        await expectEventually(timeout: .seconds(5)) { !state.isMarkingNotificationsRead }
+        #expect(backend.markedUUIDs == ["a"])
+        guard backend.markedUUIDs == ["a"] else { return }
+        #expect(await first.value == .marked, "A request that was already sent finishes")
+
+        display.isActive = true
+        let second = Task { await mark("b") }
+        await expectEventually { backend.markedUUIDs == ["a", "b"] }
+        backend.succeed(request: 1)
+        #expect(await second.value == .marked)
+    }
+
+    @Test("A queued mark stays while another window still shows its notification")
+    func queuedMarkSurvivesInAnotherWindow() async {
+        let backend = ControlledNotificationMarkBackend()
+        let state = NotificationReadState(mark: backend.mark, fetchUnreadCount: { _ in 0 })
+        let created = "2026-01-01T00:00:00Z"
+        let first = Task {
+            await state.markDisplayedNotificationsAsRead(upTo: "a", created: created, for: session)
+        }
+        await backend.waitForMarkCount(1)
+        for isDisplayed in [true, false] {
+            _ = await state.markDisplayedNotificationsAsRead(
+                upTo: "b", created: created, for: session, isDisplayed: { isDisplayed }
+            )
+        }
+        backend.succeed(request: 0)
+        await expectEventually { backend.markedUUIDs == ["a", "b"] }
+        backend.succeed(request: 1)
+        _ = await first.value
+    }
+
     @Test func coalescingKeyIncludesTheAccountSession() async {
         let backend = ControlledNotificationMarkBackend()
         let nextSession = NotificationReadSession(accountID: "viewer", sessionToken: "session-b")
@@ -151,7 +203,7 @@ struct NotificationReadStateTests {
         backend.fail(request: 0, with: NotificationReadStateTestError.markFailed)
         let failed = await failing.value
 
-        #expect(failed == .failed(NotificationReadStateTestError.markFailed.localizedDescription))
+        #expect(failed == .failed(UserFacingError(category: .unknown, context: .notifications).localizedDescription))
         #expect(state.presentation.badgeCount == 4)
         #expect(state.presentation.showsReadRetry)
         #expect(state.presentation.readErrorMessage != nil)
@@ -280,6 +332,11 @@ struct NotificationReadStateTests {
             }
         }
     }
+}
+
+@MainActor
+private final class Display {
+    var isActive = true
 }
 
 @MainActor

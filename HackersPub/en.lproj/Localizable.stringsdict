@@ -66,5 +66,37 @@
 			<string>%ld photos were not added because a note supports up to 10 photos.</string>
 		</dict>
 	</dict>
+	<key>notifications.message.invitationsGranted</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>You received %#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d invitation</string>
+			<key>other</key>
+			<string>%d invitations</string>
+		</dict>
+	</dict>
+	<key>notifications.message.invitationsGranted.byActor</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@ gave you %2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%d invitation</string>
+			<key>other</key>
+			<string>%d invitations</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

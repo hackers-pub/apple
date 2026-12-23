@@ -1,7 +1,9 @@
 import Apollo
 import Foundation
 @testable import HackersPub
+import Observation
 import SwiftUI
+import Synchronization
 import Testing
 
 @Suite("Notification row presentation")
@@ -43,16 +45,46 @@ struct NotificationRowPresentationTests {
         let (typename, kind, icon, color) = Self.postTypes[index]
         let available = try await notification(typename, extra: #", "post": \#(PostJSON.note("post"))"#)
         let presentation = try #require(NotificationRowPresentation(available))
-        #expect(presentation.kind == kind)
+        #expect(presentation.message == .actors(kind))
         #expect(presentation.icon == icon)
         #expect(presentation.color == color)
-        guard case .preview = presentation.post else {
+        guard case .preview = presentation.attachment else {
             Issue.record("Expected a preview of the post")
             return
         }
 
         let missing = try await notification(typename, extra: #", "post": null"#)
-        guard case .unavailable = try #require(NotificationRowPresentation(missing)).post else {
+        guard case .unavailable = try #require(NotificationRowPresentation(missing)).attachment else {
+            Issue.record("Expected the post to be reported as unavailable")
+            return
+        }
+    }
+
+    @Test("A post deleted after the notification was loaded is no longer shown")
+    @MainActor
+    func deletedPost() async throws {
+        let store = PostInteractionStore()
+        let item = try await notification("MentionNotification", extra: #", "post": \#(PostJSON.note("post"))"#)
+        let presentation = try #require(NotificationRowPresentation(item))
+        let isRedrawn = Mutex(false)
+        let shown = withObservationTracking {
+            presentation.currentAttachment(in: store)
+        } onChange: {
+            isRedrawn.withLock { $0 = true }
+        }
+        guard case .preview = shown else {
+            Issue.record("Expected a preview of the post")
+            return
+        }
+
+        // The post is opened only after the notification was drawn.
+        _ = store.entry(for: PostInteractionSeed(
+            postID: "post", actorID: "viewer", viewerHasShared: false, viewerHasBookmarked: false,
+            shares: 0, quotes: 0, replies: 0, reactions: 1
+        ))
+        try store.commit(#require(store.begin(.delete, on: "post")), server: nil)
+        #expect(isRedrawn.withLock { $0 })
+        guard case .unavailable = presentation.currentAttachment(in: store) else {
             Issue.record("Expected the post to be reported as unavailable")
             return
         }
@@ -68,12 +100,55 @@ struct NotificationRowPresentationTests {
     ])
     func summaryTypes(typename: String, extra: String, kind: NotificationMessageKind, icon: String) async throws {
         let presentation = try #require(try await NotificationRowPresentation(notification(typename, extra: extra)))
-        #expect(presentation.kind == kind)
+        #expect(presentation.message == .actors(kind))
         #expect(presentation.icon == icon)
-        guard case .none = presentation.post else {
-            Issue.record("Expected no post")
+        guard case .none = presentation.attachment else {
+            Issue.record("Expected nothing below the sentence")
             return
         }
+    }
+
+    @Test("UX-5p: a changed article names the languages to review")
+    func translationSourceChanged() async throws {
+        func presentation(_ extra: String) async throws -> NotificationRowPresentation {
+            try #require(try await NotificationRowPresentation(
+                notification("ArticleTranslationSourceChangedNotification", extra: extra, actors: 0)
+            ))
+        }
+        let article = #""article": {"__typename": "Article", "id": "article", "name": "Title", "url": null}"#
+        let changed = try await presentation(#", "languages": ["ko", "ja"], \#(article)"#)
+        #expect(changed.message == .translationSourceChanged(needsReview: true))
+        guard case let .article(id, title, languages) = changed.attachment else {
+            Issue.record("Expected the article")
+            return
+        }
+        #expect(id == "article")
+        #expect(title == "Title")
+        #expect(languages == ["ko", "ja"].compactMap { Locale.current.localizedString(forIdentifier: $0) })
+
+        // The server sends no languages to someone who lost access.
+        let withoutAccess = try await presentation(#", "languages": [], \#(article)"#)
+        #expect(withoutAccess.message == .translationSourceChanged(needsReview: false))
+        let deleted = try await presentation(#", "languages": ["ko"], "article": null"#)
+        #expect(deleted.message == .translationSourceChanged(needsReview: false))
+        guard case .deletedArticle = deleted.attachment else {
+            Issue.record("Expected the article to be reported as deleted")
+            return
+        }
+    }
+
+    @Test("UX-5p: granted invitations name a moderator only when there is exactly one", arguments: [
+        (false, 1, false, "actor0"), (true, 0, false, nil), (false, 2, false, nil), (false, 1, true, nil)
+    ] as [(Bool, Int, Bool, String?)])
+    func invitationsGranted(automatic: Bool, actors: Int, hasMore: Bool, name: String?) async throws {
+        let item = try await notification(
+            "InvitationGrantedNotification",
+            extra: #", "amount": 3, "automatic": \#(automatic)"#,
+            actors: actors,
+            hasMoreActors: hasMore
+        )
+        let presentation = try #require(NotificationRowPresentation(item))
+        #expect(presentation.message == .invitationsGranted(3, grantedBy: name))
     }
 
     @Test("BUG-15n: names are plain text, with entities decoded once")
