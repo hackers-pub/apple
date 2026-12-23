@@ -6,6 +6,8 @@ enum PostL10n {
     static let repliesTitle = localized("post.replies.title")
     static let viewRepliesAction = localized("post.replies.viewAction")
     static let loadMoreReplies = localized("post.replies.loadMore")
+    static let continueThread = localized("post.thread.continue")
+    static let loadingEarlierPosts = localized("post.thread.loadingEarlier")
     static let postTitle = localized("post.title")
     static let openAction = localized("notifications.post.open")
     static let replyAction = localized("post.reply.action")

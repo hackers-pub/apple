@@ -32,6 +32,15 @@ final class PostDetailModel {
     @ObservationIgnored private var runningRepliesRefresh: Int?
     /// Set when the reader asks for more replies during such a request.
     @ObservationIgnored private var wantsMoreReplies = false
+    /// From the parent up. The response with the post has the parent only.
+    @ObservationIgnored private lazy var ancestorRows = PagedRows<HackersPub.PostFields>(
+        context: .postDetail,
+        mergesRefresh: true,
+        id: \.id
+    ) { [weak self] cursor in
+        guard let self else { throw CancellationError() }
+        return try await fetchAncestors(after: cursor)
+    }
 
     init(
         loader: any PostDetailLoading = LivePostDetailLoader(),
@@ -47,9 +56,27 @@ final class PostDetailModel {
         replies.filter { !visibility.isHidden(PostRowSubject(post: $0)) }
     }
 
-    /// Whether the parent was deleted or its author is blocked.
-    func isUnavailable(_ parent: HackersPub.PostFields) -> Bool {
-        visibility.isHidden(PostRowSubject(post: parent))
+    /// The posts above the parent, with the start of the thread first.
+    var ancestors: [HackersPub.PostFields] {
+        guard let parent else { return [] }
+        return ancestorRows.rows.filter { $0.id != parent.id }.reversed()
+    }
+
+    var ancestorLoader: PagedLoader<String> {
+        ancestorRows.loader
+    }
+
+    var hasMoreAncestors: Bool {
+        ancestorLoader.hasLoaded && ancestorLoader.phase != .exhausted && ancestorLoader.phase != .loading(.first)
+    }
+
+    /// Whether a post above this one was deleted or its author is blocked.
+    func isUnavailable(_ ancestor: HackersPub.PostFields) -> Bool {
+        visibility.isHidden(PostRowSubject(post: ancestor))
+    }
+
+    func hasReplies(_ reply: HackersPub.PostFields) -> Bool {
+        store.entry(showing: reply).replies > 0
     }
 
     /// Grows when any screen deletes one of the loaded replies.
@@ -94,9 +121,11 @@ final class PostDetailModel {
             if post?.interactionID != page.post.interactionID {
                 setReplies([], next: nil)
             }
+            let previousParentID = parent?.id
             post = page.post
             parent = page.parent
             article = page.article
+            refreshAncestors(previousParentID: previousParentID)
 
             if page.post.sharedPost == nil {
                 hasLoaded = true
@@ -133,6 +162,18 @@ final class PostDetailModel {
         } catch {
             guard request == lastRepliesRequest, !UserFacingErrorMapper.isCancellation(error) else { return }
             refreshError = UserFacingErrorMapper.map(error, context: .postDetail)
+        }
+    }
+
+    /// Call it when the top of the thread comes on screen.
+    func loadAncestors() {
+        guard parent != nil else { return }
+        if ancestorLoader.hasLoaded {
+            ancestorLoader.lastRowAppeared()
+        } else if ancestorLoader.phase == .idle {
+            Task {
+                await ancestorRows.refresh()
+            }
         }
     }
 
@@ -197,6 +238,25 @@ final class PostDetailModel {
         return page
     }
 
+    private func fetchAncestors(after cursor: String?) async throws -> RowsPage<HackersPub.PostFields> {
+        guard let post else { throw CancellationError() }
+        let generation = store.beginFetch()
+        let page = try await loader.ancestors(ofPost: post.id, after: cursor)
+        visibility.seed(page.posts, generation: generation)
+        return RowsPage(rows: page.posts, endCursor: page.nextCursor, hasNextPage: page.nextCursor != nil)
+    }
+
+    /// Keeps the loaded posts above the parent up to date with the rest.
+    private func refreshAncestors(previousParentID: String?) {
+        if parent?.id != previousParentID {
+            ancestorRows.reset()
+        } else if ancestorLoader.hasLoaded {
+            Task {
+                await ancestorRows.refresh()
+            }
+        }
+    }
+
     /// Replaces the list that running requests for replies belong to.
     private func beginRepliesRequest() -> Int {
         lastRepliesRequest += 1
@@ -237,6 +297,7 @@ final class PostDetailModel {
         post = nil
         parent = nil
         article = nil
+        ancestorRows.reset()
         loadError = nil
         refreshError = nil
         setReplies([], next: nil)

@@ -18,6 +18,9 @@ struct PostDetailReplies: View {
                 ForEach(replies, id: \.id) { reply in
                     VStack(alignment: .leading, spacing: 12) {
                         PostView(post: reply)
+                        if model.hasReplies(reply) {
+                            ContinueThreadButton(postID: reply.interactionID)
+                        }
                         Divider()
                     }
                     .padding(.horizontal)

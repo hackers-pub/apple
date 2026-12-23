@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The post that a reply answers.
+/// A post higher up in a thread, which the next one answers.
 struct PostDetailParent: View {
     let parent: HackersPub.PostFields
     let isUnavailable: Bool

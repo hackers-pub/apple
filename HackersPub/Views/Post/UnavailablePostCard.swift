@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Stands in for a quoted post or a parent that was deleted or whose author the
-/// viewer blocks.
+/// Stands in for a quoted post or a post higher up in a thread that was deleted or
+/// whose author the viewer blocks.
 struct UnavailablePostCard: View {
     var body: some View {
         Label(PostL10n.postUnavailable, systemImage: "eye.slash")

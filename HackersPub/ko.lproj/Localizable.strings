@@ -924,3 +924,7 @@
 "profile.edit.loadFailed" = "프로필을 불러오지 못했습니다";
 /* Menu item that blocks at once, inside the Block submenu; the handle. Its subtitle is profile.block.confirm.message */
 "sneakpeek.block.confirm" = "%@ 님 차단";
+/* Button below a reply that was answered itself; opens that reply */
+"post.thread.continue" = "이어지는 답글 보기";
+/* VoiceOver label of the spinner at the top of a thread */
+"post.thread.loadingEarlier" = "이전 게시물을 불러오는 중";

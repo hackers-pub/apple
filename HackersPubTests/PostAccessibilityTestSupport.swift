@@ -31,25 +31,38 @@ final class PostViewHost {
     private let window: UIWindow
     private let controller: UIHostingController<AnyView>
     private let previousAutomation: Int32
+    let navigation = NavigationCoordinator()
 
-    init(
+    convenience init(
         _ view: some View,
         width: CGFloat,
         textSize: UIContentSizeCategory = .large
+    ) throws {
+        try self.init(
+            ScrollView {
+                view
+                    .frame(width: width)
+            },
+            textSize: textSize
+        )
+    }
+
+    /// Shows a whole screen, which scrolls itself.
+    init(
+        _ screen: some View,
+        textSize: UIContentSizeCategory = .large,
+        store: PostInteractionStore = PostInteractionStore()
     ) throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         previousAutomation = try #require(UIAutomation.set(1))
         let authManager = AuthManager(authenticatedSessionToken: "session") { _ in throw CancellationError() }
         controller = UIHostingController(rootView: AnyView(
-            ScrollView {
-                view
-                    .frame(width: width)
-            }
-            .environment(authManager)
-            .environment(NavigationCoordinator())
-            .environment(ExternalURLRouter())
-            .environment(\.postInteractionStore, PostInteractionStore())
-            .environmentObject(FontSettingsManager.shared)
+            screen
+                .environment(authManager)
+                .environment(navigation)
+                .environment(ExternalURLRouter())
+                .environment(\.postInteractionStore, store)
+                .environmentObject(FontSettingsManager.shared)
         ))
         window = UIWindow(windowScene: scene)
         window.traitOverrides.preferredContentSizeCategory = textSize
@@ -70,6 +83,42 @@ final class PostViewHost {
 
     var buttons: [NSObject] {
         elements.filter { $0.accessibilityTraits.contains(.button) }
+    }
+
+    var windowBounds: CGRect {
+        window.bounds
+    }
+
+    var scrollView: UIScrollView? {
+        Self.scrollView(in: controller.view)
+    }
+
+    /// Scrolls as a finger does, so that SwiftUI takes it for the reader's own.
+    func scroll(to offset: CGFloat) async throws {
+        let scrollView = try #require(scrollView)
+        scrollView.delegate?.scrollViewWillBeginDragging?(scrollView)
+        let start = scrollView.contentOffset.y
+        for step in 1 ... 20 {
+            scrollView.contentOffset.y = start + (offset - start) * CGFloat(step) / 20
+            try await Task.sleep(for: .milliseconds(17))
+        }
+        scrollView.delegate?.scrollViewDidEndDragging?(scrollView, willDecelerate: false)
+        try await settleLayout()
+    }
+
+    /// Lets rows that measure their text reach their final height.
+    func settleLayout() async throws {
+        for _ in 0 ..< 30 {
+            controller.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(17))
+        }
+    }
+
+    private static func scrollView(in view: UIView) -> UIScrollView? {
+        if let scrollView = view as? UIScrollView {
+            return scrollView
+        }
+        return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
     }
 
     func element(id: String) -> NSObject? {

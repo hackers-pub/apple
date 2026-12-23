@@ -814,7 +814,7 @@ struct HTMLWebView: UIViewRepresentable {
     }
 }
 
-private extension UIView {
+extension UIView {
     var enclosingContentScrollView: UIScrollView? {
         sequence(first: self, next: \.superview).dropFirst().lazy.compactMap { $0 as? UIScrollView }.first
     }

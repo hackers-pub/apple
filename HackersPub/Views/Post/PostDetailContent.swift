@@ -9,10 +9,36 @@ struct PostDetailContent: View {
     let model: PostDetailModel
     let post: HackersPub.PostFields
     let scrollProxy: ScrollViewProxy
+    /// The height that the thread can fill without scrolling.
+    let visibleHeight: CGFloat
+    let anchor: PostThreadAnchor
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let ancestors = model.ancestors
+
+        VStack(alignment: .leading, spacing: 0) {
+            if let parent = model.parent {
+                PostThreadTop(model: model)
+                    .id(parent.id)
+            }
+
+            ForEach(ancestors, id: \.id) { ancestor in
+                PostDetailParent(parent: ancestor, isUnavailable: model.isUnavailable(ancestor))
+                    .padding(.top)
+                    .threadItem(.ancestor(ancestor.id), anchor: anchor)
+            }
+
+            thread
+                // Room to keep a short thread where it is once posts are above it.
+                .frame(minHeight: ancestors.isEmpty ? nil : visibleHeight, alignment: .top)
+                .threadItem(.post(post.id), anchor: anchor)
+        }
+        .readableFeedWidth()
+    }
+
+    private var thread: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let parent = model.parent {
                 PostDetailParent(parent: parent, isUnavailable: model.isUnavailable(parent))
@@ -52,7 +78,6 @@ struct PostDetailContent: View {
             PostDetailReplies(model: model)
         }
         .padding(.vertical)
-        .readableFeedWidth()
     }
 
     private func reload() {

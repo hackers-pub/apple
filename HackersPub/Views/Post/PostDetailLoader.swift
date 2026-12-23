@@ -12,8 +12,15 @@ struct PostDetailPage: Sendable {
     var nextRepliesCursor: String?
 }
 
+/// Posts that a reply belongs to, from its parent up to the start of the thread.
+struct PostAncestorPage: Sendable {
+    let posts: [HackersPub.PostFields]
+    let nextCursor: String?
+}
+
 protocol PostDetailLoading: Sendable {
     func page(postID: String, repliesAfter cursor: String?) async throws -> PostDetailPage
+    func ancestors(ofPost postID: String, after cursor: String?) async throws -> PostAncestorPage
 }
 
 struct LivePostDetailLoader: PostDetailLoading {
@@ -35,6 +42,18 @@ struct LivePostDetailLoader: PostDetailLoading {
             article: node.asArticle,
             replies: post.replies.edges.map(\.node.fragments.postFields),
             nextRepliesCursor: pageInfo.hasNextPage ? pageInfo.endCursor : nil
+        )
+    }
+
+    func ancestors(ofPost postID: String, after cursor: String?) async throws -> PostAncestorPage {
+        let query = HackersPub.PostAncestorQuery(id: postID, first: 10, after: cursor.map { .some($0) } ?? .none)
+        guard let ancestors = try await apolloClient.data(of: query, cachePolicy: .networkOnly).node?.asPost?.ancestors else {
+            throw ServiceResponseError.notFound
+        }
+        let pageInfo = ancestors.pageInfo
+        return PostAncestorPage(
+            posts: ancestors.edges.map(\.node.fragments.postFields),
+            nextCursor: pageInfo.hasNextPage ? pageInfo.endCursor : nil
         )
     }
 }

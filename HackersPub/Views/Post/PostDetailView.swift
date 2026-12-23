@@ -5,6 +5,8 @@ struct PostDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var model: PostDetailModel
+    @State private var anchor = PostThreadAnchor()
+    @State private var visibleHeight: CGFloat = 0
 
     init(postId: String, model: PostDetailModel? = nil) {
         self.postId = postId
@@ -17,13 +19,24 @@ struct PostDetailView: View {
                 // The model learns about a new destination only after this view
                 // was drawn, so check that its content is for this one.
                 if model.destinationID == postId, let post = model.post {
-                    PostDetailContent(model: model, post: post, scrollProxy: scrollProxy)
+                    PostDetailContent(
+                        model: model,
+                        post: post,
+                        scrollProxy: scrollProxy,
+                        visibleHeight: visibleHeight,
+                        anchor: anchor
+                    )
                 } else if model.destinationID == postId, let error = model.loadError {
                     PostLoadFailure(message: error.localizedDescription, retry: reload)
                 } else {
                     ProgressView()
                         .padding()
                 }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.height
+            } action: { _, height in
+                visibleHeight = height
             }
         }
         .navigationTitle(PostL10n.postTitle)

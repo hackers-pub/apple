@@ -19,6 +19,10 @@ private final class DetailLoaderStub: PostDetailLoading {
         try await receive(Request(postID: postID, cursor: cursor))
     }
 
+    func ancestors(ofPost _: String, after _: String?) async throws -> PostAncestorPage {
+        throw ServiceResponseError.unexpectedResponse
+    }
+
     private func receive(_ request: Request) async throws -> PostDetailPage {
         requests.append(request)
         return try await withCheckedThrowingContinuation { waiting.append($0) }
