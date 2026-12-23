@@ -13,7 +13,7 @@ enum HTMLVisibleTextFallback {
     }
 
     static func text(from html: String) -> String {
-        scan(html).text
+        scan(HTMLRuby.bracketed(html)).text
     }
 
     static func scan(_ html: String) -> ScanResult {

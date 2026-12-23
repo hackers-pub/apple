@@ -279,7 +279,7 @@ struct InteractiveHTMLTextView: UIViewRepresentable {
             guard let label else { return }
             let opensPost = parent.onTap != nil
             label.isAccessibilityElement = true
-            label.accessibilityLabel = attributedText.string
+            label.accessibilityLabel = HTMLRuby.bracketed(attributedText).string
             label.accessibilityTraits = opensPost ? .button : .staticText
             label.onAccessibilityActivate = { [weak self] in
                 guard let onTap = self?.parent.onTap else { return false }

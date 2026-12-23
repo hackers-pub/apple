@@ -105,7 +105,7 @@ enum HTMLTextRenderer {
                 readMoreText: readMoreText
             )
         } else {
-            let sanitizedHTML = HTMLServerContentSanitizer.sanitize(html, for: .text)
+            let sanitizedHTML = HTMLServerContentSanitizer.sanitize(HTMLRuby.marked(html), for: .text)
             guard let data = sanitizedHTML.data(using: .utf8) else {
                 return styledAttributedString(
                     from: NSMutableAttributedString(string: sanitizedHTML),
@@ -124,7 +124,7 @@ enum HTMLTextRenderer {
                 documentAttributes: nil
             )
             rendered = styledAttributedString(
-                from: parsed,
+                from: HTMLRuby.annotated(parsed),
                 uiFont: uiFont,
                 uiColor: uiColor,
                 readMoreText: readMoreText
@@ -158,6 +158,7 @@ enum HTMLTextRenderer {
                     range: range
                 )
             }
+            HTMLRuby.spaceOutWords(in: mutableAttributed)
             mutableAttributed.addAttribute(.foregroundColor, value: uiColor, range: fullRange)
 
             mutableAttributed.enumerateAttribute(.paragraphStyle, in: fullRange) { value, range, _ in
@@ -404,7 +405,7 @@ struct HTMLTextView: View {
             if let attributedText {
                 Text(attributedText)
             } else if let cached = HTMLAttributedStringCache.shared.value(for: renderConfigurationKey) {
-                Text(AttributedString(cached))
+                Text(swiftUIText(cached))
             } else {
                 Text(fallbackText)
             }
@@ -424,6 +425,11 @@ struct HTMLTextView: View {
         .task(id: renderConfigurationKey) {
             await parseHTML(cacheKey: renderConfigurationKey)
         }
+    }
+
+    /// `Text` leaves out readings above words.
+    private func swiftUIText(_ text: NSAttributedString) -> AttributedString {
+        AttributedString(HTMLRuby.bracketed(text))
     }
 
     private var fallbackText: String {
@@ -462,7 +468,7 @@ struct HTMLTextView: View {
     @MainActor
     private func parseHTML(cacheKey: String) async {
         if let cached = HTMLAttributedStringCache.shared.value(for: cacheKey) {
-            attributedText = AttributedString(cached)
+            attributedText = swiftUIText(cached)
             return
         }
 
@@ -475,7 +481,7 @@ struct HTMLTextView: View {
             uiFont: uiFont,
             uiColor: uiColor
         )
-        attributedText = AttributedString(rendered)
+        attributedText = swiftUIText(rendered)
     }
 
     @MainActor
