@@ -2,11 +2,13 @@ import SwiftUI
 
 /// Who shared a post.
 struct SharesListSheet: View {
+    let restriction: String?
     @State private var state: EngagementListSheetState<ShareActorInfo>
     @Environment(\.dismiss) private var dismiss
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
 
-    init(postID: String) {
+    init(postID: String, restriction: String? = nil) {
+        self.restriction = restriction
         _state = State(
             initialValue: EngagementListSheetState(id: \.id) { cursor in
                 await PostEngagementSheetLoader.shares(postID: postID, after: cursor)
@@ -18,21 +20,15 @@ struct SharesListSheet: View {
         NavigationStack {
             List {
                 if state.items.isEmpty {
-                    VStack {
-                        if let message = state.initialErrorMessage {
-                            PostLoadFailure(message: message, retry: reload)
-                        } else if state.isLoadingInitial || !state.hasAttemptedInitialLoad {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                        } else {
-                            ContentUnavailableView(
-                                PostEngagementSheetL10n.sharesEmpty,
-                                systemImage: "person.2.slash"
-                            )
-                        }
+                    if let message = state.initialErrorMessage {
+                        PostLoadFailure(message: message, retry: reload)
+                            .listRowSeparator(.hidden)
                     }
-                    .listRowSeparator(.hidden)
                 } else {
+                    if let restriction {
+                        EngagementListReason(text: restriction)
+                            .listRowSeparator(.hidden)
+                    }
                     ForEach(state.items) { actor in
                         Button {
                             open(actor)
@@ -53,6 +49,14 @@ struct SharesListSheet: View {
                 }
             }
             .listStyle(.plain)
+            .overlay {
+                EngagementListPlaceholder(
+                    state: state,
+                    title: PostEngagementSheetL10n.sharesEmpty,
+                    systemImage: "person.2.slash",
+                    restriction: restriction
+                )
+            }
             .refreshable {
                 await state.reload()
             }
@@ -64,6 +68,7 @@ struct SharesListSheet: View {
                 }
             }
         }
+        .presentationDetents([.medium, .large])
         .task {
             await state.loadInitialIfNeeded()
         }

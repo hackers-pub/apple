@@ -1,7 +1,9 @@
 import SwiftUI
 
 enum PostEngagementSheet: Identifiable, Equatable {
-    case reply, quote, shares, quotes
+    case reply, quote
+    /// The lists say why the viewer got them instead of the action, if there is a reason.
+    case shares(restriction: String?), quotes(restriction: String?)
     case report(ReportContentTarget)
 
     var id: String {
@@ -26,10 +28,10 @@ struct PostEngagementSheetContent: View {
             ComposeView(replyToPostId: postID)
         case .quote:
             ComposeView(quotedPostId: postID)
-        case .shares:
-            SharesListSheet(postID: postID)
-        case .quotes:
-            QuotesListSheet(postID: postID, onPostSelected: onPostSelected)
+        case let .shares(restriction):
+            SharesListSheet(postID: postID, restriction: restriction)
+        case let .quotes(restriction):
+            QuotesListSheet(postID: postID, restriction: restriction, onPostSelected: onPostSelected)
         case let .report(target):
             ReportContentSheet(target: target)
         }

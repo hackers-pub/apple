@@ -2,21 +2,24 @@ import SwiftUI
 
 /// The posts that quote a post.
 struct QuotesListSheet: View {
+    let restriction: String?
     let onPostSelected: (String) -> Void
     @State private var state: EngagementListSheetState<PostEngagementSheetLoader.Quote>
     @Environment(\.dismiss) private var dismiss
     @State private var visibility = PostRowVisibility()
 
-    init(postID: String, onPostSelected: @escaping (String) -> Void) {
-        self.init(onPostSelected: onPostSelected) { cursor in
+    init(postID: String, restriction: String? = nil, onPostSelected: @escaping (String) -> Void) {
+        self.init(restriction: restriction, onPostSelected: onPostSelected) { cursor in
             await PostEngagementSheetLoader.quotes(postID: postID, after: cursor)
         }
     }
 
     init(
+        restriction: String? = nil,
         onPostSelected: @escaping (String) -> Void,
         loader: @escaping EngagementListSheetState<PostEngagementSheetLoader.Quote>.Loader
     ) {
+        self.restriction = restriction
         self.onPostSelected = onPostSelected
         _state = State(initialValue: EngagementListSheetState(id: \.id, loader: loader))
     }
@@ -31,20 +34,14 @@ struct QuotesListSheet: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if state.items.isEmpty {
-                        VStack {
-                            if let message = state.initialErrorMessage {
-                                PostLoadFailure(message: message, retry: reload)
-                            } else if state.isLoadingInitial || !state.hasAttemptedInitialLoad {
-                                ProgressView()
-                            } else {
-                                ContentUnavailableView(
-                                    PostEngagementSheetL10n.quotesEmpty,
-                                    systemImage: "quote.bubble"
-                                )
-                            }
+                        if let message = state.initialErrorMessage {
+                            PostLoadFailure(message: message, retry: reload)
+                                .padding()
                         }
-                        .padding()
                     } else {
+                        if let restriction {
+                            EngagementListReason(text: restriction)
+                        }
                         ForEach(visibleQuotes, id: \.id) { quote in
                             VStack(spacing: 0) {
                                 QuoteRow(quote: quote) {
@@ -62,6 +59,14 @@ struct QuotesListSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
             }
+            .overlay {
+                EngagementListPlaceholder(
+                    state: state,
+                    title: PostEngagementSheetL10n.quotesEmpty,
+                    systemImage: "quote.bubble",
+                    restriction: restriction
+                )
+            }
             .refreshable {
                 await state.reload()
             }
@@ -73,6 +78,7 @@ struct QuotesListSheet: View {
                 }
             }
         }
+        .presentationDetents([.medium, .large])
         .task {
             await state.loadInitialIfNeeded()
         }

@@ -29,6 +29,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
     @State private var isShowingReactions = false
     @State private var isConfirmingShare = false
     @State private var isConfirmingDeletion = false
+    @State private var isExplainingReply = false
     @State private var failure: PostActionFailure?
     @State private var isShowingFailure = false
     @State private var isSharing = false
@@ -76,6 +77,10 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
             }
         } message: { failure in
             Text(failure.error.localizedDescription)
+        }
+        .alert(PostL10n.replyUnavailable, isPresented: $isExplainingReply) {
+            Button(PostL10n.viewRepliesAction, action: onViewReplies)
+            Button(PostL10n.ok, role: .cancel) {}
         }
         .modifier(
             PostActionConfirmations(
@@ -193,9 +198,15 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
     private func reply() {
         if state(of: entry).mayReply {
             present(.reply)
+        } else if isAuthenticated {
+            isExplainingReply = true
         } else {
             onViewReplies()
         }
+    }
+
+    private func restriction(of kind: EngagementAction.Kind) -> String? {
+        EngagementAction.all(in: state(of: entry)).first { $0.kind == kind }?.restriction
     }
 
     private func share(_ trigger: PostEngagementTrigger) {
@@ -206,7 +217,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
             confirmsFirst: confirmBeforeShare
         ) {
         case .viewShares:
-            present(.shares)
+            present(.shares(restriction: restriction(of: .share)))
         case .confirm:
             isConfirmingShare = !isSharing
         case .toggle:
@@ -223,7 +234,7 @@ struct PostEngagementBar<P: PostProtocol & ReactionCapablePostProtocol>: View
         case .compose:
             present(.quote)
         case .viewQuotes:
-            present(.quotes)
+            present(.quotes(restriction: restriction(of: .quote)))
         }
     }
 
